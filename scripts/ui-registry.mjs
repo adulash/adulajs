@@ -209,7 +209,7 @@ async function register() {
   const components = {
     'can': { registry: [], npm: [] },
     'resource-value': { registry: ['badge'], npm: ['lucide-react'] },
-    'resource-actions': { registry: ['button', 'dialog', 'can'], npm: ['axios', 'sonner'] },
+    'resource-actions': { registry: ['button', 'dialog', 'can', 'label', 'textarea'], npm: ['axios', 'sonner'] },
     'resource-field': {
       registry: ['input', 'textarea', 'button', 'label', 'select', 'switch', 'popover', 'calendar', 'command', 'resource-value', 'user-avatar'],
       npm: ['axios', 'date-fns', 'lucide-react'],
