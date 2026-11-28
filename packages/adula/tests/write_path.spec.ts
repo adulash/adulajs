@@ -109,7 +109,12 @@ const voucher = defineResource({
   submittable: true,
   fields: {
     title: { type: 'string', required: true, label: { ar: 'البيان', en: 'Title' } },
-    cancelReason: { type: 'text', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' } },
+    // Readable from permission level 1 only: the activity hides it from others too.
+    cancelReason: {
+      type: 'text',
+      permissionLevel: 1,
+      label: { ar: 'سبب الإلغاء', en: 'Cancel reason' },
+    },
   },
   list: ['title'],
   form: ['title'],
@@ -541,6 +546,17 @@ test.group('Cancel reason (#135)', (group) => {
     assert.equal(entry.action, 'cancel')
     assert.equal(entry.reason, 'خطأ في المبلغ')
     assert.deepEqual(entry.fields, ['cancelReason'])
+    // A viewer below the field's level reads neither the field nor the reason in the log.
+    const viewer = {
+      ...admin,
+      id: 2,
+      permissionLevel: 0,
+      rules: [{ subject: 'vouchers', action: 'view' }],
+    }
+    const [seen] = await service.activity('vouchers', Number(document.id), viewer)
+    assert.equal(seen.action, 'cancel')
+    assert.isNull(seen.reason)
+    assert.deepEqual(seen.fields, [])
     // The amended draft starts without the original's reason.
     const copy = await service.amend('vouchers', Number(document.id), admin)
     assert.isNull(copy.cancelReason ?? null)

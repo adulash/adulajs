@@ -498,6 +498,10 @@ async function activityOf(
       if (resource.fields[key]?.type === 'hasMany' && !keys.includes(key)) keys.push(key)
     return keys
   }
+  // A cancel reason stored in a field is that field's value: shown only to who may read it.
+  const reasonField = resource.cancel?.reasonField
+  const reasonReadable =
+    !reasonField || readableField(resource, record, ability, actor, reasonField)
   return rows.map((row) => ({
     id: Number(row.id),
     action: String(row.action) as Action,
@@ -507,7 +511,10 @@ async function activityOf(
     actorName: row.actor_name ? String(row.actor_name) : null,
     actorAvatarUrl: avatarUrlFor(row.actor_id, row.avatar_version),
     /** Why the action was taken: a cancel reason (#135) or the reason module code gave. */
-    reason: typeof row.changes?.reason === 'string' ? (row.changes.reason as string) : null,
+    reason:
+      typeof row.changes?.reason === 'string' && (row.action !== 'cancel' || reasonReadable)
+        ? (row.changes.reason as string)
+        : null,
     /**
      * @deprecated Always null. Kept so project-owned copies of resource-show from
      * earlier releases still compile; they fall back to the actor id.
