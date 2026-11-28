@@ -43,7 +43,11 @@ let appearanceService: Appearance | undefined
 
 export function adula() {
   const knex = db.connection().getWriteClient()
-  const resources = new ResourceService(knex, registry, { attachments: adulaConfig.attachments })
+  // The system time zone decides 'today' defaults and date limits (#115).
+  const resources = new ResourceService(knex, registry, {
+    attachments: adulaConfig.attachments,
+    timeZone: adulaConfig.timeZone,
+  })
   const actors = new ActorStore(knex, registry, {
     get: async (key) => (await cache.get<Actor>({ key })) ?? undefined,
     set: async (key, value) => {

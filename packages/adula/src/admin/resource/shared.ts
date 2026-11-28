@@ -30,6 +30,13 @@ export type ResourceContext = {
   db: Knex
   registry: ResourceRegistry
   attachments?: AttachmentPreviewOptions
+  /** The system time zone of 'today' defaults and date limits (#115). */
+  timeZone?: string
+}
+
+/** The clock of function and 'today' defaults and relative date limits: now, in the system zone. */
+export function clockOf(ctx: ResourceContext) {
+  return { timeZone: ctx.timeZone ?? 'UTC', now: new Date() }
 }
 
 /**

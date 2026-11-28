@@ -65,6 +65,7 @@ import {
   PERCENT_LABEL,
   fieldOptions,
   fileSize,
+  inputValue,
   isAttachment,
   moneyDisplay,
   moneyInput,
@@ -581,6 +582,19 @@ function MultiSelectControl({
   )
 }
 
+/** A date limit of a date or datetime field as the viewer's calendar day (YYYY-MM-DD). */
+function dayBound(field: Field, side: 'min' | 'max') {
+  const bound = (field as { min?: unknown; max?: unknown })[side]
+  if (typeof bound !== 'string' || !bound) return undefined
+  return field.type === 'datetime' ? inputValue(field, bound).slice(0, 10) : bound.slice(0, 10)
+}
+
+/** A datetime limit in the `datetime-local` input's own local format. */
+function timeBound(field: Field, side: 'min' | 'max') {
+  const bound = (field as { min?: unknown; max?: unknown })[side]
+  return typeof bound === 'string' && bound ? inputValue(field, bound) : undefined
+}
+
 function DateControl({ id, value, onChange, disabled, error, field, label }: FieldProps) {
   const { calendar: preference } = useUiPreferences()
   const { t, label: localized } = useMessages()
@@ -604,6 +618,13 @@ function DateControl({ id, value, onChange, disabled, error, field, label }: Fie
     ? new Date(`${normalized}T00:00:00`)
     : undefined
   const valid = selected !== undefined && !Number.isNaN(selected.getTime())
+  // Limits the editor resolved for today (#115); the server refuses a value outside them.
+  const first = dayBound(field, 'min')
+  const last = dayBound(field, 'max')
+  const outside = [
+    ...(first ? [{ before: new Date(`${first}T00:00:00`) }] : []),
+    ...(last ? [{ after: new Date(`${last}T00:00:00`) }] : []),
+  ]
   return (
     <div className="space-y-1">
       {preference === 'both' && (
@@ -675,6 +696,8 @@ function DateControl({ id, value, onChange, disabled, error, field, label }: Fie
             {calendar === 'islamic-umalqura' ? (
               <HijriCalendar
                 value={valid ? normalized : ''}
+                min={first}
+                max={last}
                 onSelect={(iso) => {
                   onChange(iso)
                   setOpen(false)
@@ -685,6 +708,7 @@ function DateControl({ id, value, onChange, disabled, error, field, label }: Fie
                 mode="single"
                 selected={valid ? selected : undefined}
                 defaultMonth={valid ? selected : undefined}
+                disabled={outside.length ? outside : undefined}
                 onSelect={(date) => {
                   onChange(date ? format(date, 'yyyy-MM-dd') : '')
                   setOpen(false)
@@ -721,6 +745,8 @@ function DatetimeControl(props: FieldProps) {
         dir="ltr"
         className="h-10"
         value={props.value}
+        min={timeBound(props.field, 'min')}
+        max={timeBound(props.field, 'max')}
         disabled={props.disabled}
         required={props.field.required}
         aria-label={props.label}

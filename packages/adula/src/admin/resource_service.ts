@@ -10,6 +10,7 @@ import * as query from './resource/query.js'
 import * as form from './resource/editor.js'
 import * as write from './resource/write.js'
 import { transition } from './resource/lifecycle.js'
+import { assertTimeZone } from '../workflows/calendar.js'
 import { restore } from './resource/trash.js'
 import {
   exportCsv,
@@ -41,13 +42,22 @@ export type { SystemSaveOptions } from './resource/write.js'
 export class ResourceService {
   private context: ResourceContext
 
-  /** `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047). */
+  /**
+   * `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047).
+   * `timeZone` (an IANA name, UTC by default) decides the day of `'today'` defaults and
+   * date limits; pass the system's `timeZone`.
+   */
   constructor(
     private db: Knex,
     private registry: ResourceRegistry,
-    options: { attachments?: AttachmentPreviewOptions } = {}
+    options: { attachments?: AttachmentPreviewOptions; timeZone?: string } = {}
   ) {
-    this.context = { db, registry, attachments: options.attachments }
+    this.context = {
+      db,
+      registry,
+      attachments: options.attachments,
+      timeZone: assertTimeZone(options.timeZone ?? 'UTC'),
+    }
   }
 
   /**

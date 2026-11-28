@@ -1,5 +1,6 @@
 import type { Field, Resource } from '../resource/types.js'
 import { decimalShape } from '../resource/values.js'
+import { staticDefault } from '../resource/dynamic.js'
 
 const EMBEDDED = /(createResourceTable\([^,]+,\s*)(\{[\s\S]*\})(\s*\)\s*\})/
 
@@ -25,8 +26,8 @@ export function fieldSnapshot(field: Field): Field {
     ...(field.type === 'decimal' || field.type === 'percent' ? decimalShape(field) : {}),
     // Decides nullability: a required field that visibleWhen may hide is a nullable column.
     ...(field.visibleWhen !== undefined ? { visibleWhen: field.visibleWhen } : {}),
-    ...(field.default !== undefined && !Array.isArray(field.default)
-      ? { default: field.default }
+    ...(staticDefault(field) !== undefined && !Array.isArray(staticDefault(field))
+      ? { default: staticDefault(field) }
       : {}),
     ...('options' in field ? { options: field.options } : {}),
     // A multiple attachment field is a jsonb column instead of a foreign key.

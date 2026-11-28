@@ -3,12 +3,8 @@ import type { Knex } from 'knex'
 import type { Action, Field, RecordData, Resource, SerializedRecord } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
 import { isMultipleAttachment } from '../../resource/values.js'
-import {
-  applyVisibility,
-  missingDefaults,
-  resourceValidator,
-  TEXT_LIKE,
-} from '../../resource/definition.js'
+import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
+import { isRelativeBound, missingDefaults, resolveBound } from '../../resource/dynamic.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
 import { buildAbility, type Actor } from '../../auth/ability.js'
 import { accessibleBy } from '../../auth/sql.js'
@@ -16,6 +12,7 @@ import { fromRow, serialize, systemInput, writableInput } from '../contracts.js'
 import {
   AdulaError,
   documentLocked,
+  fieldError,
   forbiddenField,
   inlineScope,
   invalidDocumentState,
@@ -34,6 +31,7 @@ import {
 } from '../../attachments/attachment_service.js'
 import {
   authorizeAction,
+  clockOf,
   eligibleUsers,
   fieldLevel,
   find,
@@ -266,7 +264,10 @@ export async function persist(
   }
   const validator = resourceValidator(resource)
   // Declared defaults fill the keys a create leaves out, before validation (see Field.default).
-  const defaults = id === undefined ? missingDefaults(resource, form) : {}
+  // Function and 'today' defaults are evaluated now, for the user choosing the values (#115).
+  const clock = clockOf(ctx)
+  const defaults =
+    id === undefined ? await missingDefaults(resource, form, system?.chooser ?? actor, clock) : {}
   const formDefaults = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => resource.form.includes(key))
   )
@@ -464,6 +465,21 @@ export async function persist(
             'E_USER_FIELD',
             `${key}: اختر مستخدماً نشطاً من الوحدة التنظيمية للسجل أو الوحدات الأعلى منها`
           )
+      }
+      // A relative date limit ('today', 'now') is checked on a create or a changed value only,
+      // so a record dated yesterday under `min: 'today'` stays editable (#115).
+      if (
+        (field.type === 'date' || field.type === 'datetime') &&
+        typeof candidate[key] === 'string' &&
+        (id === undefined || candidate[key] !== existing[key])
+      ) {
+        const value = candidate[key] as string
+        const min = isRelativeBound(field.min) ? resolveBound(field, 'min', clock) : undefined
+        const max = isRelativeBound(field.max) ? resolveBound(field, 'max', clock) : undefined
+        if (min !== undefined && value < min)
+          throw fieldError(key, 'date.afterOrEqual', { expectedValue: min })
+        if (max !== undefined && value > max)
+          throw fieldError(key, 'date.beforeOrEqual', { expectedValue: max })
       }
       // Shared lock: a value disabled or deleted by an administrator in a concurrent transaction
       // cannot be stored after the check (LookupsAdmin refuses while a stored record uses it).

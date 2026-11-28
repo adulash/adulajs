@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+* Create-form defaults can be dynamic, and date fields have a range (#115). `default: 'today'`
+  on a date field and a function default `({ actor, today, timeZone }) => value` (sync or
+  async) are evaluated per create and per create form instead of when the definition loads;
+  they have no column default. `date` and `datetime` take `min` and `max`: a canonical value,
+  `'today'` or, on datetime, `'now'`. A value outside them is 422 on the field (rules
+  `date.afterOrEqual` and `date.beforeOrEqual`); relative limits are checked on a create and
+  on a changed value only, so an unchanged older value never blocks an edit. The editor sends
+  the limits resolved for today and the date picker (Gregorian and Hijri) disables the days
+  outside them. A required belongsTo whose actor can choose one record already starts on it.
+  `today` is the day in the system time zone: `ResourceService` takes a `timeZone` option
+  (UTC by default) and new systems pass `adulaConfig.timeZone`; an existing system adds
+  `timeZone: adulaConfig.timeZone` to the `ResourceService` options in its
+  `app/services/adula.ts`. The suppliers fixture adds supplier evaluations as the consumer
+  (fixture migration `1792200000000`). `pnpm check:api` reports `Field` and `ResourceField`
+  as changed (date limits, the function default; `ResourceField` never carries a function)
+  and the new types `DateConstraints`, `DefaultContext` and `DefaultFunction`; it also lists
+  `CloseNotePolicy`, `DecisionOutcome` and `WorkflowDecisionForm`, whose printed literal union
+  only changed order (`'required' | 'optional'`).
+
 ## 2.4.0 — 2026-11-20
 
 * AdulaJS UI is shadcn/ui on Radix throughout (ADR 055, #168). The workspace sidebar is

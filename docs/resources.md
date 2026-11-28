@@ -107,8 +107,8 @@ below and is exercised by `apps/reference/tests/functional/field_types.spec.ts`.
 | `decimal` | numeric(precision, scale) | decimal string with exactly `scale` digits, e.g. `"12.50"`; numbers and shorter strings are accepted and normalized. A JSON number of magnitude `Number.MAX_SAFE_INTEGER` or more, or with more than 15 significant digits, is refused (422 `unsafeNumber`): send such values as strings | `precision` (default 18, 1 to 1000), `scale` (default 2, 0 to precision), `min`, `max` | equality |
 | `percent` | numeric(precision, scale) | like decimal; `"12.50"` means 12.5 % | as decimal, defaults precision 7 and scale 2 | equality |
 | `boolean` | boolean | boolean | | equality |
-| `date` | date | `YYYY-MM-DD` | | equality |
-| `datetime` | timestamptz | UTC ISO string with milliseconds | | equality |
+| `date` | date | `YYYY-MM-DD` | `min`, `max` (a date or `'today'`) | equality |
+| `datetime` | timestamptz | UTC ISO string with milliseconds | `min`, `max` (a timestamp, `'today'` or `'now'`) | equality |
 | `json` | jsonb | JSON value | | none |
 | `enum` | varchar(255) | one option `value` | `options` (required) | equality |
 | `multiSelect` | jsonb | distinct option values in `options` order | `options` (required), `min`, `max` (count) | contains the value; `null` = empty |
@@ -128,6 +128,45 @@ languages optional.
 wrapped in `^(?:…)$`, so `'\\d{10}'` means exactly ten digits. Text lengths are capped by
 the column (255 for string, 254 for email, 32 for phone, 2048 for url); a longer value is
 refused with 422 instead of a database error.
+
+### Per-request defaults and date limits
+
+A default fixed in the definition is decided when the definition loads. `default: 'today'` on
+a date field, and a function default, are evaluated for each create and each create form
+instead, with the user creating the record and the system's day:
+
+```ts
+reportedOn: {
+  type: 'date',
+  required: true,
+  default: 'today',
+  max: 'today', // never in the future
+  label: { ar: 'تاريخ البلاغ' },
+},
+followUpOn: {
+  type: 'date',
+  min: 'today',
+  default: ({ today }) => addDays(today, 7),
+  label: { ar: 'موعد المتابعة' },
+},
+```
+
+The function receives `{ actor, today, timeZone }` and may be async; its value must be a valid
+value of the field (a create form whose function returns one fails with an error naming the
+field). Neither has a column default, and the schema snapshot leaves them out.
+
+`min` and `max` on `date` and `datetime` take a canonical value (`'2026-01-01'`, or a UTC
+timestamp with milliseconds) or a relative token: `'today'` (on a datetime, the start of today
+as `min` and its last millisecond as `max`) and, on datetime, `'now'`. Static limits belong to
+the derived validator. Relative ones are checked when a record is created and when the value
+changes, system writes included, so an unchanged older value never blocks an edit. A value
+outside a limit is 422 `E_VALIDATION_ERROR` on the field (rule `date.afterOrEqual` or
+`date.beforeOrEqual`). The editor sends the limits resolved for today, and the date picker
+disables the days outside them.
+
+`today` is the calendar day in the system time zone: pass it as
+`new ResourceService(db, registry, { timeZone })` (an IANA name, UTC by default). New systems
+pass `adulaConfig.timeZone` in `app/services/adula.ts`.
 
 A `manyToMany` field stores no column. Its join table is `table`, or
 `<owner table>_<field key in snake_case>`, with the columns `<owner>_id` and `<target>_id`
@@ -164,7 +203,7 @@ names joined with «، »; import does not accept attachment columns. See ADR 04
 |---|---|
 | `label` | Required `Label` (`{ ar, en?, … }`). |
 | `required` | A value is needed (at least one for multiSelect and manyToMany). The column is `NOT NULL` unless the field has `visibleWhen`; optional fields are nullable columns. A column created `NOT NULL` before `visibleWhen` was added keeps the constraint until `adula:resource:migration` drops it (the doctor reports it); meanwhile a save that hides the field is 422 `E_NOT_NULL` naming the field. |
-| `default` | Applied on create when the input omits the key (before validation), prefilled in the create form (`editor.defaults`) and the column default for scalar types. Must be a canonical value of the type (`'0.00'` for a scale-2 percent); an array only for multiSelect. Not allowed on belongsTo, user, attachment, json, hasMany, manyToMany or sequence fields. A default is the definition's value, not a field write by the actor. |
+| `default` | Applied on create when the input omits the key (before validation), prefilled in the create form (`editor.defaults`) and the column default for scalar types. Must be a canonical value of the type (`'0.00'` for a scale-2 percent); an array only for multiSelect. Not allowed on belongsTo, user, attachment, json, hasMany, manyToMany or sequence fields. A default is the definition's value, not a field write by the actor. `'today'` on a date field, or a function `({ actor, today, timeZone }) => value` (may be async), is evaluated per request instead: see [Per-request defaults and date limits](#per-request-defaults-and-date-limits). |
 | `visibleWhen` | `{ sibling: value \| value[] }`: the field applies only while every named sibling equals the value or one of the listed values (a multiSelect sibling must contain it; `null` matches an empty value, and for a multiSelect sibling no selection). A field whose sibling is itself hidden is evaluated with that sibling cleared, repeated until stable, on the server and in the generated form (inline rows included). Each value must be a canonical value of the controlling field (`'12.50'` for a scale-2 decimal, an option value for enum and multiSelect), checked by `defineResource`; the server makes the record's value canonical before comparing. While the field does not apply the form hides it, `required` is not enforced and the server stores null (an empty list for manyToMany) on create and on update, whatever was submitted, except that an update keeps the stored value or links of a field the actor may not write. Siblings must exist and cannot be hasMany, manyToMany, json or attachment. |
 | `unique` | Partial unique index over live rows (`WHERE deleted_at IS NULL`). On a submittable resource cancelled documents do not count (`AND doc_status <> 2`), so an amended copy keeps the value of its cancelled original. |
 | `sortable` | Allowed in `sort`. Not on multiSelect, manyToMany or hasMany. |

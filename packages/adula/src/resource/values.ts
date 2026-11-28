@@ -313,6 +313,16 @@ export function fieldValue(field: Field, value: unknown): unknown {
           : value
       if (!canonicalDate(normalized, field.type))
         throw new Error('Expected a valid ISO date or canonical UTC timestamp')
+      // Static limits; relative ones ('today', 'now') are checked when the value is written.
+      const fixed = (bound: string | undefined) =>
+        bound !== undefined && bound !== 'today' && bound !== 'now' ? bound : undefined
+      const min = fixed(field.min)
+      const max = fixed(field.max)
+      // Canonical dates and UTC timestamps compare in time order as text.
+      if (min !== undefined && (normalized as string) < min)
+        throw new FieldValueError('date.afterOrEqual', { expectedValue: min })
+      if (max !== undefined && (normalized as string) > max)
+        throw new FieldValueError('date.beforeOrEqual', { expectedValue: max })
       return normalized
     }
     case 'json':

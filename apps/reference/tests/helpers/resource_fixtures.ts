@@ -268,6 +268,30 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       },
     }
   },
+  // The next review may not be in the past (#115): a day well after today in any zone.
+  supplier_evaluations: async ({ userId, orgUnitId, unique }) => {
+    const runtime = adula()
+    const actor = await runtime.actors.load(userId)
+    const supplier = await runtime.resources.save('suppliers', actor, {
+      code: `SUP-${String(++supplierCodes % 10000).padStart(4, '0')}`,
+      name: `مورد مقيَّم ${unique}`,
+      commercialRegister: '1010123456',
+      orgUnitId,
+    })
+    const review = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+    const values = {
+      supplierId: Number(supplier.id),
+      evaluatedOn: '2026-01-15',
+      nextReviewOn: review,
+      notes: `تقييم ${unique}`,
+    }
+    return {
+      input: values,
+      expected: values,
+      update: { ...values, notes: `تقييم محدث ${unique}` },
+      updated: { ...values, notes: `تقييم محدث ${unique}` },
+    }
+  },
 }
 /** Supplier codes are unique per unit; the contract creates several in one unit. */
 let supplierCodes = Math.floor(Math.random() * 5000)

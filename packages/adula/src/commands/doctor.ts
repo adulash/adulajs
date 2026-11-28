@@ -11,6 +11,7 @@ import type { Rule } from '../auth/ability.js'
 import { describeDrift, inSync, migratable, schemaDrift } from '../database/schema_diff.js'
 import type { WorkflowDefinition } from '../workflows/define_workflow.js'
 import type { RuntimeHealth } from '../core/health.js'
+import { staticDefault } from '../resource/dynamic.js'
 
 export type Finding = {
   check: string
@@ -339,8 +340,8 @@ function tableShape(resource: TableShape) {
         : []),
       ...(field.unique ? ['unique'] : []),
       ...(field.searchable ? ['searchable'] : []),
-      ...(field.default !== undefined && !Array.isArray(field.default)
-        ? [`default ${JSON.stringify(field.default)}`]
+      ...(staticDefault(field) !== undefined && !Array.isArray(staticDefault(field))
+        ? [`default ${JSON.stringify(staticDefault(field))}`]
         : []),
     ]
     shape.set(column, `${column} (${traits.join(', ')})`)

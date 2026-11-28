@@ -2,6 +2,7 @@ import type { Knex } from 'knex'
 import type { LucidModel } from '@adonisjs/lucid/types/model'
 import type { WorkflowDefinition } from '../workflows/define_workflow.js'
 import type { Conditions } from '../auth/conditions.js'
+import type { Actor } from '../auth/ability.js'
 
 /**
  * A display label. Arabic is required: it is the base language of every system.
@@ -41,6 +42,33 @@ export type NumberConstraints = {
   /** Largest allowed value. */
   max?: number | string
 }
+/**
+ * Limits of a date or datetime field: a canonical value (`'2026-01-01'`, or a UTC timestamp
+ * with milliseconds for datetime) or a relative token resolved when the value is written,
+ * in the system time zone (`ResourceService` option `timeZone`): `'today'` (for datetime,
+ * the start of today as `min` and its end as `max`) and, for datetime, `'now'`. A relative
+ * limit is checked on a create and on a changed value only, so an unchanged older value
+ * never blocks an edit.
+ */
+export type DateConstraints = {
+  /** Earliest allowed value. */
+  min?: string
+  /** Latest allowed value, for example `'today'` for «never in the future». */
+  max?: string
+}
+/** What a function `default` receives when it is evaluated, once per create or create form. */
+export type DefaultContext = {
+  /** The user creating the record (module code's author for a system write). */
+  actor: Actor
+  /** Today's date (YYYY-MM-DD) in the system time zone. */
+  today: string
+  /** The system time zone (an IANA name, UTC by default). */
+  timeZone: string
+}
+/** A default computed per request, for example from the actor. */
+export type DefaultFunction = (
+  context: DefaultContext
+) => Scalar | string[] | Promise<Scalar | string[]>
 export type Field = {
   /** Field label in forms, list headers and messages. */
   label: Label
@@ -92,8 +120,11 @@ export type Field = {
    * Applied on create when the input omits the key (server side, before validation),
    * prefilled in the create form, and the column default for scalar types. An array
    * only for multiSelect. Not allowed on relations, attachments, json or sequences.
+   * `'today'` on a date field and a function (see DefaultFunction) are evaluated per
+   * request in the system time zone instead of when the definition loads; they have no
+   * column default.
    */
-  default?: Scalar | string[]
+  default?: Scalar | string[] | DefaultFunction
   /**
    * The field applies only while every named sibling field equals the value (or one of
    * the listed values; a multiSelect sibling must contain it). While it does not apply
@@ -133,11 +164,13 @@ export type Field = {
          */
         scale?: number
       } & NumberConstraints)
+    /** `boolean`: true or false. `json`: any JSON value (jsonb). */
+    | { type: 'boolean' | 'json' }
     /**
-     * `boolean`: true or false. `date`: a calendar date `YYYY-MM-DD`. `datetime`: a UTC
-     * ISO timestamp with milliseconds. `json`: any JSON value (jsonb).
+     * `date`: a calendar date `YYYY-MM-DD`. `datetime`: a UTC ISO timestamp with
+     * milliseconds. `min` and `max` limit the value (see DateConstraints).
      */
-    | { type: 'boolean' | 'date' | 'datetime' | 'json' }
+    | ({ type: 'date' | 'datetime' } & DateConstraints)
     /** One value from `options`, stored as its `value`. */
     | {
         type: 'enum'

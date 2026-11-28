@@ -2,6 +2,7 @@ import type { Knex } from 'knex'
 import type { Field, Resource, Scalar } from '../resource/types.js'
 import { identifier, columnName, joinTable } from '../resource/define_resource.js'
 import { decimalShape, TEXT_LIMITS } from '../resource/values.js'
+import { staticDefault } from '../resource/dynamic.js'
 
 export async function createCoreSchema(db: Knex) {
   await db.raw('CREATE EXTENSION IF NOT EXISTS ltree WITH SCHEMA public')
@@ -267,9 +268,10 @@ function notNull(field: Field) {
 
 /** Whether a field `default` becomes the column default (scalars only, not multiSelect). */
 function columnDefault(field: Field): Scalar | undefined {
-  if (field.default === undefined || field.default === null || Array.isArray(field.default))
-    return undefined
-  return field.default as Scalar
+  // A function or 'today' default is evaluated per create, never fixed in the column.
+  const value = staticDefault(field)
+  if (value === undefined || value === null || Array.isArray(value)) return undefined
+  return value
 }
 
 /**
