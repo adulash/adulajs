@@ -289,10 +289,13 @@ test.group('Kept sequence numbers (#136)', (group) => {
   test('users still cannot write a sequence field; module code may correct one with a reason', async ({
     assert,
   }) => {
+    // A sequence field is not part of the form, so a user write naming it is refused.
     const user = await failure(() =>
       service.save('sq_invoices', admin, { number: 'HAND-1', title: 'يدوي' })
     )
-    assert.equal(user.code, 'E_SEQUENCE_READONLY')
+    assert.equal(user.status, 422)
+    assert.equal(user.code, 'E_FIELD_NOT_WRITABLE')
+    assert.notExists(await db('sq_invoices').where('number', 'HAND-1').first())
 
     const record = await service.save('sq_invoices', admin, { title: 'للتصحيح' })
     // Resending the stored number is not a change and needs no reason.

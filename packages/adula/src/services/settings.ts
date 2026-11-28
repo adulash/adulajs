@@ -46,6 +46,7 @@ export function defaultSequenceFormat(key: string) {
 export function sequenceFormatProblem(format: unknown): string | null {
   if (typeof format !== 'string' || !format.trim() || format.length > 200)
     return 'sequenceFormat must be a non-empty string of at most 200 characters'
+  if (/[{}]/.test(format.replace(TOKENS, ''))) return 'sequenceFormat has an unmatched brace'
   const tokens = format.match(TOKENS) ?? []
   const counters = tokens.filter((token) => COUNTER_TOKEN.test(token))
   if (counters.length !== 1) return 'sequenceFormat needs exactly one counter such as {0000}'
@@ -54,7 +55,6 @@ export function sequenceFormatProblem(format: unknown): string | null {
   if (unknown) return `sequenceFormat has an unknown token ${unknown}; use {YYYY} and {0000}`
   if (tokens.filter((token) => token === '{YYYY}').length > 1)
     return 'sequenceFormat may show {YYYY} once'
-  if (/[{}]/.test(format.replace(TOKENS, ''))) return 'sequenceFormat has an unmatched brace'
   return null
 }
 
