@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* New systems type the API serializer's pagination metadata with `LucidPaginatorMetaData`
+  from `@adonisjs/core/types/transformers`. `@adonisjs/http-transformers` 2.3.3 (resolved by
+  any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
+  fail `tsc` in `providers/api_provider.ts`; this is the upstream starter fix (starter-kits
+  `d37ba5d2`). Existing systems apply the same three-line change to that file.
+
 ## 2.4.0 — 2026-11-20
 
 * AdulaJS UI is shadcn/ui on Radix throughout (ADR 055, #168). The workspace sidebar is
