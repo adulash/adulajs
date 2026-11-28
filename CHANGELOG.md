@@ -7,6 +7,11 @@
   any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
   fail `tsc` in `providers/api_provider.ts`; this is the upstream starter fix (starter-kits
   `d37ba5d2`). Existing systems apply the same three-line change to that file.
+* `adula:resource:snapshot` and `adula:resource:migration` keep every type-specific key of a
+  field in the embedded definition, not only the lookup `group`: a string's `format` and
+  limits, numeric limits, `options`, the attachment's `accept`, `maxSize`, `multiple` and
+  `max`, and the relation target and join table (#98). Shared presentation keys
+  (`sortable`, `filterable`, `permissionLevel`) stay out.
 
 ## 2.4.0 — 2026-11-20
 

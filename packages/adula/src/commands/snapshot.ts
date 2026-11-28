@@ -4,18 +4,49 @@ import { decimalShape } from '../resource/values.js'
 const EMBEDDED = /(createResourceTable\([^,]+,\s*)(\{[\s\S]*\})(\s*\)\s*\})/
 
 /**
- * The parts of one field that decide its table shape (and keep the snapshot a valid
- * Field): type and label, relation target and join table, column, constraints that
- * become indexes or NOT NULL, numeric shape, the column default and enum options.
+ * The keys every field type shares (see Field). Every other key belongs to one type, such
+ * as a lookup's group, an enum's options or a string's format.
+ */
+const SHARED_FIELD_KEYS = new Set([
+  'type',
+  'label',
+  'column',
+  'required',
+  'unique',
+  'sortable',
+  'searchable',
+  'filterable',
+  'permissionLevel',
+  'sequence',
+  'default',
+  'visibleWhen',
+])
+
+/**
+ * Every key specific to the field's type, as the definition sets it: the snapshot stays a
+ * valid Field of that type (a lookup without its group fails tsc, #98) and keeps the
+ * relation target, join table, options, numeric shape and limits.
+ */
+function typeSpecificKeys(field: Field): Record<string, unknown> {
+  if (field.type === 'hasMany') return {}
+  return Object.fromEntries(
+    Object.entries(field).filter(
+      ([key, value]) => !SHARED_FIELD_KEYS.has(key) && value !== undefined
+    )
+  )
+}
+
+/**
+ * One field as a generated migration embeds it: type and label, every type-specific key
+ * (relation target and join table, lookup group, options, numeric shape, limits), and the
+ * shared keys that decide the table shape: column, constraints that become indexes or NOT
+ * NULL, the column default and visibleWhen.
  */
 export function fieldSnapshot(field: Field): Field {
   return {
     type: field.type,
     label: field.label,
-    ...('resource' in field && field.type !== 'hasMany' ? { resource: field.resource } : {}),
-    // Required by the lookup Field type: without it the generated migration fails tsc (#98).
-    ...(field.type === 'lookup' ? { group: field.group } : {}),
-    ...(field.type === 'manyToMany' && field.table ? { table: field.table } : {}),
+    ...typeSpecificKeys(field),
     ...(field.column ? { column: field.column } : {}),
     ...(field.required ? { required: true } : {}),
     ...(field.unique ? { unique: true } : {}),
@@ -28,9 +59,6 @@ export function fieldSnapshot(field: Field): Field {
     ...(field.default !== undefined && !Array.isArray(field.default)
       ? { default: field.default }
       : {}),
-    ...('options' in field ? { options: field.options } : {}),
-    // A multiple attachment field is a jsonb column instead of a foreign key.
-    ...(field.type === 'attachment' && field.multiple ? { multiple: true } : {}),
   } as Field
 }
 
