@@ -56,7 +56,7 @@ export class ResourceService {
       db,
       registry,
       attachments: options.attachments,
-      timeZone: assertTimeZone(options.timeZone ?? 'UTC'),
+      ...(options.timeZone ? { timeZone: assertTimeZone(options.timeZone) } : {}),
     }
   }
 
