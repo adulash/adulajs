@@ -63,6 +63,8 @@ test.group('Database errors (#139)', (group) => {
   })
   group.teardown(async () => {
     await db.schema.dropTableIfExists('error_strict')
+    await db.raw('DROP TRIGGER IF EXISTS error_parents_guard ON error_parents')
+    await db.raw('DROP FUNCTION IF EXISTS error_parents_guard()')
   })
 
   test('a foreign key still referenced is told apart from other relation errors', async ({
@@ -95,5 +97,31 @@ test.group('Database errors (#139)', (group) => {
     const empty = await failureOf(() => db('error_strict').insert({ name: null }))
     assert.equal(databaseError(empty)?.status, 422)
     assert.equal(databaseError(empty)?.code, 'E_NOT_NULL')
+  })
+
+  test("a trigger's own foreign-key refusal keeps its message", async ({ assert }) => {
+    // An application trigger refuses an orphaning delete with its own words.
+    await db.raw(`
+      CREATE OR REPLACE FUNCTION error_parents_guard() RETURNS trigger AS $$
+      BEGIN
+        IF OLD.name = 'guarded' THEN
+          RAISE foreign_key_violation USING MESSAGE = 'لا يمكن حذف هذا الأصل لأن له سندات مفتوحة';
+        END IF;
+        RETURN OLD;
+      END
+      $$ LANGUAGE plpgsql
+    `)
+    await db.raw(`
+      CREATE TRIGGER error_parents_guard BEFORE DELETE ON error_parents
+      FOR EACH ROW EXECUTE FUNCTION error_parents_guard()
+    `)
+    const guarded = await service.save('error_parents', admin, { name: 'guarded' })
+    const caught = await failureOf(() =>
+      db('error_parents').where('id', Number(guarded.id)).delete()
+    )
+    const refusal = databaseError(caught)
+    assert.equal(refusal?.status, 422)
+    assert.equal(refusal?.code, 'E_RELATION')
+    assert.equal(refusal?.message, 'لا يمكن حذف هذا الأصل لأن له سندات مفتوحة')
   })
 })

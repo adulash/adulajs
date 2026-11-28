@@ -26,7 +26,8 @@
   existing applications add the same negotiation to their project-owned
   `app/exceptions/handler.ts` to show their pages. A foreign-key failure whose row is still
   referenced is 409 `E_HAS_DEPENDENTS` naming the referencing resource, apart from the
-  generic 422 `E_RELATION`; `databaseError()` maps PostgreSQL constraint failures (#139).
+  generic 422 `E_RELATION`, and a 23503 a trigger raises itself keeps the trigger's message;
+  `databaseError()` maps PostgreSQL constraint failures (#139).
 
 ## 2.4.0 — 2026-11-20
 
