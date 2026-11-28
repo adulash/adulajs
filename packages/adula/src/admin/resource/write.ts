@@ -9,7 +9,7 @@ import type {
   SerializedRecord,
 } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
-import { isMultipleAttachment } from '../../resource/values.js'
+import { fieldValue, isMultipleAttachment } from '../../resource/values.js'
 import {
   applyVisibility,
   missingDefaults,
@@ -173,6 +173,20 @@ function changedKeys(resource: Resource, existing: RecordData | null, record: Re
       return JSON.stringify(existing[key] ?? null) !== JSON.stringify(after)
     })
     .map(([key]) => key)
+}
+
+/**
+ * Whether a value equals the stored one, both read as stored values (a validator may return
+ * another representation of the same value, such as a Date for a stored date string).
+ */
+function sameStoredValue(field: Field, stored: unknown, value: unknown) {
+  try {
+    const read = (input: unknown) =>
+      input === null || input === undefined ? null : fieldValue(field, input)
+    return JSON.stringify(read(stored)) === JSON.stringify(read(value))
+  } catch {
+    return false
+  }
 }
 
 /** Replaces the links of one manyToMany field by difference: removed pairs go, new pairs come. */
@@ -375,11 +389,14 @@ export async function persist(
         : [
             ...Object.keys(form),
             // A declared default is the definition's choice, not the actor's write; a stored
-            // value merged into a partial update is not the actor's write either (#131).
+            // value merged into a partial update is not the actor's write either while it is
+            // stored unchanged (#131). One a validator derives anew is written, so checked.
             ...Object.keys(validated).filter(
               (key) =>
                 key in resource.fields &&
-                (id === undefined || !(key in validatedInput)) &&
+                (id === undefined ||
+                  !(key in validatedInput) ||
+                  !sameStoredValue(resource.fields[key], existing[key], validated[key])) &&
                 !(
                   key in defaults &&
                   !(key in form) &&

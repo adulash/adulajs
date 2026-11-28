@@ -34,10 +34,34 @@ const ticket = defineResource({
     },
   },
 })
+// A custom validator derives `code` from `name` (#131): the derived value is a write.
+const badge = defineResource({
+  name: 'badges',
+  label: { ar: 'الشارات', en: 'Badges' },
+  model: BaseModel,
+  scoped: false,
+  version: true,
+  fields: {
+    code: { type: 'string', label: { ar: 'الرمز', en: 'Code' } },
+    name: { type: 'string', required: true, label: { ar: 'الاسم', en: 'Name' } },
+    note: { type: 'string', label: { ar: 'ملاحظة', en: 'Note' } },
+  },
+  list: ['code', 'name'],
+  form: ['code', 'name', 'note'],
+  show: ['code', 'name', 'note'],
+  actions: ['view', 'create', 'update', 'delete'],
+  validator: {
+    validate: async (data) => {
+      const record = data as RecordData
+      return { ...record, code: String(record.name ?? '').toUpperCase() }
+    },
+  },
+})
 const registry = new ResourceRegistry().register([
   { name: 'customers', label: customer.label, dependsOn: [], resources: [customer] },
   { name: 'orders', label: order.label, dependsOn: ['customers'], resources: [order, line] },
   { name: 'tickets', label: ticket.label, dependsOn: [], resources: [ticket] },
+  { name: 'badges', label: badge.label, dependsOn: [], resources: [badge] },
 ])
 const service = new ResourceService(db, registry)
 
@@ -130,6 +154,39 @@ test.group('Partial update (#131)', (group) => {
   group.setup(async () => {
     await setup()
     await createResourceTable(db, ticket)
+    await createResourceTable(db, badge)
+  })
+
+  test('a stored value a validator derives anew is permission-checked', async ({ assert }) => {
+    // The editor may update badges, but never their code.
+    const editor = {
+      ...admin,
+      id: 2,
+      rules: [
+        { subject: 'badges', action: ['view', 'create', 'update'] },
+        { subject: 'badges', action: 'update', fields: ['code'], inverted: true },
+      ],
+    }
+    const created = await service.save('badges', admin, { name: 'abc', note: 'n' })
+    assert.equal(created.code, 'ABC')
+    // The derived code stays as stored: merging it is not the editor's write.
+    const kept = await service.save(
+      'badges',
+      editor,
+      { note: 'm', version: created.version },
+      Number(created.id)
+    )
+    assert.equal(kept.note, 'm')
+    assert.equal(kept.code, 'ABC')
+    // Renaming derives another code, a field the editor may not write.
+    assert.equal(
+      await outcome(() =>
+        service.save('badges', editor, { name: 'xyz', version: kept.version }, Number(created.id))
+      ),
+      '403 E_FIELD_FORBIDDEN'
+    )
+    const row = await db('badges').where('id', Number(created.id)).first('code', 'name')
+    assert.deepEqual({ code: row.code, name: row.name }, { code: 'ABC', name: 'abc' })
   })
 
   test('an update naming only the changed field keeps the stored required values', async ({
