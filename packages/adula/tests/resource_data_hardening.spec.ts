@@ -17,6 +17,7 @@ import {
   inSync,
   missingStandardColumns,
 } from '../src/database/schema_diff.js'
+import { diagnoseResourceSchemas } from '../src/commands/doctor.js'
 import { admin, db, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 import { addUserProfileColumns } from './helpers/actors.js'
@@ -518,20 +519,28 @@ test.group('Resource migrations generated from definitions', (group) => {
       form: ['name', 'note'],
     })
     const drift = await schemaDrift(db, versioned)
+    // The doctor's resources.schema check names the missing column and the command.
+    const finding = await diagnoseResourceSchemas(db, [versioned])
+    assert.equal(finding.status, 'warn')
+    assert.include(finding.message, 'rd_versioned.version: column is missing')
+    assert.include(finding.message, 'node ace adula:resource:migration rd_versioned')
     const standard = missingStandardColumns(drift)
-    assert.deepEqual(standard, {
-      statements: [
-        'ALTER TABLE rd_versioned ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1',
-      ],
-      unsupported: [],
-    })
+    assert.deepEqual(standard, { statements: [], unsupported: [] })
     const addition = resourceAddition(versioned, drift)
+    assert.isTrue(addition.addVersion)
+    assert.deepEqual(Object.keys(addition.fields ?? {}), ['note'])
     const source = additionMigrationSource(versioned.name, addition, standard.statements)
-    assert.include(source, standard.statements[0])
-    assert.include(source, "alterResourceTable(db, 'rd_versioned', {")
+    assert.include(source, '"addVersion": true')
+    assert.include(source, "alterResourceTable(this.db.getWriteClient(), 'rd_versioned', {")
     // Applying what the migration runs brings the table in line with the definition.
-    for (const sql of standard.statements) await db.raw(sql)
     await alterResourceTable(db, versioned.name, addition)
+    const column = await db.raw(
+      `SELECT is_nullable, column_default FROM information_schema.columns
+        WHERE table_schema = 'adula_test' AND table_name = 'rd_versioned' AND column_name = 'version'`
+    )
+    assert.deepEqual(column.rows, [{ is_nullable: 'NO', column_default: '1' }])
+    // Replaying the migration is harmless (ADD COLUMN IF NOT EXISTS).
+    await alterResourceTable(db, versioned.name, { addVersion: true })
     assert.isTrue(inSync(await schemaDrift(db, versioned)))
     const local = new ResourceService(
       db,
@@ -548,10 +557,14 @@ test.group('Resource migrations generated from definitions', (group) => {
       Number(listed.data[0].id)
     )
     assert.equal(updated.version, 2)
-    // A version column alone still gets a migration, without alterResourceTable.
-    const only = additionMigrationSource('rd_versioned', {}, standard.statements)
-    assert.include(only, standard.statements[0])
-    assert.notInclude(only, 'alterResourceTable')
+    // A version column alone is a migration of its own: only addVersion.
+    assert.deepEqual(
+      resourceAddition(plain, {
+        ...drift,
+        missingColumns: drift.missingColumns.filter((entry) => entry.field === null),
+      }),
+      { addVersion: true }
+    )
   })
 
   test('a relation to a table created by a later migration is reported before writing', ({

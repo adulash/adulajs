@@ -49,7 +49,7 @@ export default class ResourceMigration extends BaseCommand {
         `${this.name}.${entry.column} is ${entry.actual}, the definition expects ${entry.expected}; types are never changed automatically (write an expand/contract migration).`
       )
     const addition = resourceAddition(resource, drift)
-    // Standard columns are not fields: the version column is added by a fixed statement
+    // Standard columns are not fields: the version column is `addVersion` in the addition
     // (#138); the others need a hand-written expand migration and fail the command.
     const standard = missingStandardColumns(drift)
     for (const column of standard.unsupported) {

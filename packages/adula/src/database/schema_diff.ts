@@ -198,7 +198,11 @@ export function resourceAddition(
     index: entry.index,
     columns: entry.expected.columns,
   }))
+  const addVersion = drift.missingColumns.some(
+    (column) => column.field === null && column.name === 'version'
+  )
   return {
+    ...(addVersion ? { addVersion: true } : {}),
     ...(drift.notNullColumns.length ? { dropNotNull: [...drift.notNullColumns] } : {}),
     ...(Object.keys(fields).length ? { fields } : {}),
     ...(unique.length ? { unique } : {}),
@@ -207,23 +211,17 @@ export function resourceAddition(
 }
 
 /**
- * Standard columns the definition expects but the table lacks. alterResourceTable adds
- * field columns only; for the `version` column of `version: true` (#138) the generated
- * migration adds it with a fixed statement (existing rows start at version 1). The other
- * standard columns (org_unit_id, doc_status, ...) carry meaning no default can supply,
- * so they are reported for a hand-written expand migration.
+ * Standard columns the definition expects but the table lacks and no ResourceAddition key
+ * adds. The `version` column of `version: true` is `addVersion` (#138), so it is not listed;
+ * the other standard columns (org_unit_id, doc_status, ...) carry meaning no default can
+ * supply, so they are reported for a hand-written expand migration. `statements` stays
+ * empty; it is kept for callers of additionMigrationSource.
  */
 export function missingStandardColumns(drift: SchemaDrift) {
   const statements: string[] = []
   const unsupported: string[] = []
-  for (const column of drift.missingColumns) {
-    if (column.field) continue
-    if (column.name === 'version')
-      statements.push(
-        `ALTER TABLE ${drift.table} ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`
-      )
-    else unsupported.push(column.name)
-  }
+  for (const column of drift.missingColumns)
+    if (!column.field && column.name !== 'version') unsupported.push(column.name)
   return { statements, unsupported }
 }
 
