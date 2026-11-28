@@ -451,7 +451,8 @@ test.group('Navigation and pages follow view permissions', () => {
     const record = await client.get('/resources/tasks/1').loginAs(limited.user).headers(html)
     record.assertStatus(403)
     assert.include(record.header('content-type'), 'text/html')
-    assert.include(record.text(), 'errors/forbidden')
+    // The page object is embedded in the HTML, its slash escaped as JSON or as an entity.
+    assert.match(record.text(), /errors.{0,6}forbidden/)
     const recordApi = await client
       .get('/resources/tasks/1')
       .loginAs(limited.user)
