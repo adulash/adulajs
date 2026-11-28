@@ -19,6 +19,18 @@
   exactly as before. On an existing table `adula:resource:migration` writes the index
   (`uniqueIgnoreCase` in `ResourceAddition`), `adula:doctor` reports it while missing, and
   the migration stops with the values to resolve while live rows already differ only by case.
+* Sequence fields keep imported numbers and have a fixed pattern (#136). `systemSave` with a
+  `reason` stores an explicit value in a sequence field (an import keeps `OLD-17`) when no
+  other record of the resource holds it, deleted ones included (409 `E_DUPLICATE`); without
+  a reason it stays 422 `E_FIELD_NOT_WRITABLE`, and users still cannot write one. The new
+  field option `sequenceFormat` (for example `'ORD-{YYYY}-{0000}'`) sets the issued pattern
+  with a counter per year; the year follows the new `ResourceService` `timeZone` option,
+  which the starter sets from `config/adula.ts`. A kept number in the sequence's own
+  pattern moves the counter past it, so the next create gets the next pattern value. The
+  numbering administration lists the current year's counter (`ORD.2026`) with its next
+  number. Without `sequenceFormat` numbers are issued as before (`ORD-000042`). Existing
+  systems pass `timeZone: adulaConfig.timeZone` to `new ResourceService(...)` and to
+  `new SequencesAdmin(...)` in their own `app/services/adula.ts` and sequences controller.
 
 ## 2.4.0 — 2026-11-20
 

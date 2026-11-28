@@ -1,4 +1,5 @@
 import type { Knex } from 'knex'
+import { calendarDate } from '../workflows/calendar.js'
 
 export class Settings {
   constructor(private db: Knex) {}
@@ -13,16 +14,129 @@ export class Settings {
       .merge(['value'])
   }
 }
-/** The number a sequence value is issued as: `ORD-000042`. */
-export function formatSequence(key: string, value: string | number | bigint) {
-  return `${key}-${String(value).padStart(6, '0')}`
+/** The counter token of a sequence format: one run of zeros in braces, `{0000}`. */
+const COUNTER_TOKEN = /^\{0+\}$/
+const TOKENS = /\{[^{}]*\}/g
+
+/** How a sequence issues numbers: its `Field.sequenceFormat` and the year's time zone. */
+export type SequenceOptions = {
+  /**
+   * `Field.sequenceFormat`, for example `'ORD-{YYYY}-{0000}'`.
+   * @default `<key>-{000000}` (ORD-000042)
+   */
+  format?: string
+  /**
+   * IANA time zone that decides the `{YYYY}` year.
+   * @default 'UTC'
+   */
+  timeZone?: string
+  /** The instant whose year `{YYYY}` takes (tests). @default now */
+  now?: Date
 }
-export async function sequence(trx: Knex.Transaction, key: string) {
+
+/** The format of a sequence without `sequenceFormat`: `ORD-{000000}` issues ORD-000042. */
+export function defaultSequenceFormat(key: string) {
+  return `${key}-{000000}`
+}
+
+/**
+ * Why a `sequenceFormat` is invalid, or null. It holds exactly one counter `{0…0}` (the
+ * counter padded to that many digits), no token other than `{YYYY}` and no stray brace.
+ */
+export function sequenceFormatProblem(format: unknown): string | null {
+  if (typeof format !== 'string' || !format.trim() || format.length > 200)
+    return 'sequenceFormat must be a non-empty string of at most 200 characters'
+  const tokens = format.match(TOKENS) ?? []
+  const counters = tokens.filter((token) => COUNTER_TOKEN.test(token))
+  if (counters.length !== 1) return 'sequenceFormat needs exactly one counter such as {0000}'
+  if (counters[0].length - 2 > 18) return 'sequenceFormat counter has at most 18 digits'
+  const unknown = tokens.find((token) => !COUNTER_TOKEN.test(token) && token !== '{YYYY}')
+  if (unknown) return `sequenceFormat has an unknown token ${unknown}; use {YYYY} and {0000}`
+  if (tokens.filter((token) => token === '{YYYY}').length > 1)
+    return 'sequenceFormat may show {YYYY} once'
+  if (/[{}]/.test(format.replace(TOKENS, ''))) return 'sequenceFormat has an unmatched brace'
+  return null
+}
+
+/** Whether a format restarts its counter every year (it shows `{YYYY}`). */
+export function yearlySequence(format: string | undefined) {
+  return Boolean(format?.includes('{YYYY}'))
+}
+
+/**
+ * The sequences row that counts for a key: the key itself, or `<key>.<year>` for a format
+ * with `{YYYY}`, whose counter restarts each year.
+ */
+export function sequenceCounter(key: string, format: string | undefined, year: string | number) {
+  return yearlySequence(format) ? `${key}.${year}` : key
+}
+
+/** The `{YYYY}` year of an instant in a time zone. */
+export function sequenceYear(options: Pick<SequenceOptions, 'timeZone' | 'now'> = {}) {
+  return calendarDate(options.now ?? new Date(), options.timeZone ?? 'UTC').slice(0, 4)
+}
+
+/**
+ * The number a sequence value is issued as: `ORD-000042` by default, or the field's
+ * `sequenceFormat` with `{YYYY}` and the padded counter filled in.
+ */
+export function formatSequence(
+  key: string,
+  value: string | number | bigint,
+  options: { format?: string; year?: string | number } = {}
+) {
+  const format = options.format ?? defaultSequenceFormat(key)
+  return format.replace(TOKENS, (token) =>
+    token === '{YYYY}'
+      ? String(options.year ?? sequenceYear())
+      : String(value).padStart(token.length - 2, '0')
+  )
+}
+
+/**
+ * Reads a number back against its format: the counter row and the counter it carries, or
+ * null when the value does not have the format (an imported `OLD-17`).
+ */
+export function parseSequence(key: string, format: string | undefined, value: string) {
+  const pattern = format ?? defaultSequenceFormat(key)
+  const source = pattern
+    .split(/(\{[^{}]*\})/)
+    .map((part) => {
+      if (part === '{YYYY}') return '(?<year>\\d{4})'
+      if (COUNTER_TOKEN.test(part)) return `(?<counter>\\d{${part.length - 2},18})`
+      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    })
+    .join('')
+  const groups = new RegExp(`^${source}$`).exec(value)?.groups
+  if (!groups) return null
+  return {
+    counter: sequenceCounter(key, pattern, groups.year ?? ''),
+    value: BigInt(groups.counter),
+  }
+}
+
+/**
+ * Issues the next number of a sequence inside the write transaction. The counter row is
+ * locked until the transaction ends, so concurrent writers get consecutive numbers.
+ */
+export async function sequence(trx: Knex.Transaction, key: string, options: SequenceOptions = {}) {
+  const year = sequenceYear(options)
   const result = await trx.raw(
     'INSERT INTO sequences (key,value) VALUES (?,1) ON CONFLICT (key) DO UPDATE SET value=sequences.value+1 RETURNING value',
-    [key]
+    [sequenceCounter(key, options.format, year)]
   )
-  return formatSequence(key, result.rows[0].value)
+  return formatSequence(key, result.rows[0].value, { format: options.format, year })
+}
+
+/**
+ * Moves a counter to at least `value` (never back), so a kept number of this sequence's
+ * own format, such as an imported ORD-2026-0007, is never issued again.
+ */
+export async function advanceSequence(trx: Knex.Transaction, counter: string, value: bigint) {
+  await trx.raw(
+    'INSERT INTO sequences (key,value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value=GREATEST(sequences.value, EXCLUDED.value)',
+    [counter, value.toString()]
+  )
 }
 /** The record a notification is about; opening the notification opens the record. */
 export type NotificationTarget = { resource: string; recordId: number }
