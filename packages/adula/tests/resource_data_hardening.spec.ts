@@ -622,7 +622,7 @@ test.group('Resource migrations generated from definitions', (group) => {
       fields: {
         code: { type: 'string', required: true, label: label('الرمز') },
         // A later table, required and part of a composite unique key.
-        customer: {
+        customerId: {
           type: 'belongsTo',
           resource: 'rd99_customers',
           required: true,
@@ -633,9 +633,9 @@ test.group('Resource migrations generated from definitions', (group) => {
         parent: { type: 'belongsTo', resource: 'rd99_shop', label: label('الأصل') },
         owner: { type: 'user', label: label('المالك') },
       },
-      unique: [['customer', 'code']],
+      unique: [['customerId', 'code']],
       list: ['code'],
-      form: ['code', 'customer', 'tags', 'parent', 'owner'],
+      form: ['code', 'customerId', 'tags', 'parent', 'owner'],
       show: ['code'],
       actions: ['view'],
       validator: passthrough,
@@ -703,7 +703,7 @@ test.group('Resource migrations generated from definitions', (group) => {
           assert.notProperty(snapshot, 'unique')
           assert.deepEqual(
             deferred?.links.map((link) => link.field),
-            ['customer', 'tags']
+            ['customerId', 'tags']
           )
           assert.equal(deferred?.after, migrations[2].name)
           assert.deepEqual(deferred?.unique, [['customer_id', 'code']])
