@@ -200,6 +200,16 @@ export type Field = {
         type: 'belongsTo'
         /** Name of the target resource. */
         resource: string
+        /**
+         * Limits which viewable targets may be newly chosen, for example only active items:
+         * `{ where: { active: true } }`. `where` takes role-rule conditions on the target's
+         * fields (`$eq`, `$ne`, `$in`, `$lt`, `$gt`, `$like`, `'$actor.id'` on its user
+         * fields). Form choices list matching targets only, and a create or a changed value
+         * that does not match is refused with 422 on the field; a record already linked to a
+         * target that no longer matches keeps it and still saves unchanged. Filters and
+         * reads are not limited.
+         */
+        choices?: { where: Conditions }
       }
     /**
      * A user of this deployment (foreign key to users). Choices are active members of

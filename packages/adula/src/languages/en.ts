@@ -59,6 +59,7 @@ export const englishMessages: Readonly<Record<string, string>> = Object.freeze({
   'validation.unsafeNumber':
     'This number is too long to send as a JSON number without rounding; send the value as a string, such as "12345678901234567.89"',
   'validation.relation': 'Choose valid records',
+  'validation.choice': 'Choose one of the available options',
   'validation.attachments': 'Attach valid files',
   'validation.attachments.distinct': 'The same file is attached more than once',
   'validation.attachments.max': 'Attach at most {max} files',

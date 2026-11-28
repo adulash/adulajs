@@ -112,6 +112,13 @@ export default defineResource({
       filterable: true,
       label: { ar: 'فئات التوريد', en: 'Supply categories' },
     },
+    // Only an active category may be newly chosen; a supplier keeps a retired one (#116).
+    primaryCategory: {
+      type: 'belongsTo',
+      resource: 'supply_categories',
+      choices: { where: { active: true } },
+      label: { ar: 'الفئة الرئيسية', en: 'Primary category' },
+    },
   },
   unique: [['orgUnitId', 'code']],
   list: ['code', 'name', 'kind', 'phone', 'rating', 'paymentMethods', 'categories'],
@@ -130,6 +137,7 @@ export default defineResource({
     'rating',
     'paymentMethods',
     'categories',
+    'primaryCategory',
   ],
   show: [
     'code',
@@ -146,6 +154,7 @@ export default defineResource({
     'rating',
     'paymentMethods',
     'categories',
+    'primaryCategory',
   ],
   title: ['code', 'name'],
   actions: ['view', 'create', 'update', 'delete'],

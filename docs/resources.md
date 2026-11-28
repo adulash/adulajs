@@ -113,7 +113,7 @@ below and is exercised by `apps/reference/tests/functional/field_types.spec.ts`.
 | `enum` | varchar(255) | one option `value` | `options` (required) | equality |
 | `multiSelect` | jsonb | distinct option values in `options` order | `options` (required), `min`, `max` (count) | contains the value; `null` = empty |
 | `lookup` | varchar(255) | a key of the lookup group | `group` (required) | equality |
-| `belongsTo` | integer foreign key (restrict) | target id | `resource` (required) | equality |
+| `belongsTo` | integer foreign key (restrict) | target id | `resource` (required), `choices` | equality |
 | `user` | integer foreign key to users (restrict) | user id; readers see `{ id, fullName }` | | equality |
 | `attachment` | integer (attachments row) | attachment id | `accept` (extensions or `'any'`), `maxSize` (default `'20mb'`) | equality |
 | `attachment` with `multiple: true` | jsonb array of attachment ids | ids in display order, `[]` when none; readers see summaries in that order | `max` (1 to 100, default 10), `accept` and `maxSize` per file | has files / no files (`{ empty }`) |
@@ -128,6 +128,32 @@ languages optional.
 wrapped in `^(?:…)$`, so `'\\d{10}'` means exactly ten digits. Text lengths are capped by
 the column (255 for string, 254 for email, 32 for phone, 2048 for url); a longer value is
 refused with 422 instead of a database error.
+
+### belongsTo choices
+
+`choices: { where }` limits which viewable targets a `belongsTo` field may newly link, for
+example only active catalog items while older records keep a retired one:
+
+```ts
+item: {
+  type: 'belongsTo',
+  resource: 'items',
+  required: true,
+  choices: { where: { active: true } },
+  label: { ar: 'الصنف' },
+},
+```
+
+`where` takes role-rule conditions on the target's fields (`$eq`, `$ne`, `$in`, `$lt`,
+`$gt`, `$like`, and `'$actor.id'` on its user, `createdBy` and `updatedBy` fields); the
+registry refuses unknown fields, mistyped operands and `orgPath`. The form options
+(`editor().options` and `GET /resources/:r/options/:field`) list matching targets only, and
+the single-choice preselection counts only them. A create, or an update that changes the
+value, to a target that does not match is refused with 422 `E_VALIDATION_ERROR` on the
+field (`errors: [{ field, rule: 'choice' }]`), system writes included. An unchanged value
+is never re-checked, so a record already linked to a target that no longer matches still
+saves, and its edit form keeps showing that target. List filters, reads and the target's
+own list are not limited.
 
 A `manyToMany` field stores no column. Its join table is `table`, or
 `<owner table>_<field key in snake_case>`, with the columns `<owner>_id` and `<target>_id`

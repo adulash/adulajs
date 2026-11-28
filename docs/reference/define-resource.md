@@ -150,6 +150,7 @@ A record of another resource (integer foreign key, `RESTRICT`).
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `resource` | `string` | required | Name of the target resource. |
+| `choices` | `{ where: Conditions }` | — | Limits which viewable targets may be newly chosen, for example only active items: `{ where: { active: true } }`. `where` takes role-rule conditions on the target's fields (`$eq`, `$ne`, `$in`, `$lt`, `$gt`, `$like`, `'$actor.id'` on its user fields). Form choices list matching targets only, and a create or a changed value that does not match is refused with 422 on the field; a record already linked to a target that no longer matches keeps it and still saves unchanged. Filters and reads are not limited. |
 
 ### `user`
 

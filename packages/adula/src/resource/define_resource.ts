@@ -120,6 +120,23 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
         if (field[bound] !== undefined && !isCount(field[bound]))
           throw new Error(`${context}: ${bound} must be a non-negative integer count`)
   }
+  if (raw.choices !== undefined) {
+    // The conditions are checked against the target's fields when the registry is built.
+    const choices = raw.choices as { where?: unknown } | null
+    if (field.type !== 'belongsTo')
+      throw new Error(`${context}: only belongsTo fields have choices`)
+    if (
+      !choices ||
+      typeof choices !== 'object' ||
+      Array.isArray(choices) ||
+      Object.keys(choices).some((option) => option !== 'where') ||
+      !choices.where ||
+      typeof choices.where !== 'object' ||
+      Array.isArray(choices.where) ||
+      !Object.keys(choices.where).length
+    )
+      throw new Error(`${context}: choices must be { where: conditions on the target }`)
+  }
   if (field.type === 'manyToMany') {
     identifier(field.resource)
     // Required means at least one linked record; persist() checks it.

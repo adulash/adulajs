@@ -45,6 +45,7 @@ export const FIELD_OPTIONS = [
   'precision / scale (decimal, percent)',
   'options (enum, multiSelect)',
   'resource / table (manyToMany)',
+  'choices.where (belongsTo: only matching targets are offered or newly chosen; existing links are kept)',
 ]
 export const RESOURCE_OPTIONS = [
   'scoped (required)',

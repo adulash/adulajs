@@ -1,6 +1,7 @@
 import type { Module, Resource } from './types.js'
 import { assertLabel, identifier, joinTable } from './define_resource.js'
 import { assertPrintTemplateColumns } from '../integrations/print_templates.js'
+import { choiceSql } from '../auth/sql.js'
 
 export class ResourceRegistry {
   #resources = new Map<string, Resource>()
@@ -73,6 +74,14 @@ export class ResourceRegistry {
         if (field.type === 'hasMany' && !(field.foreignKey in target.fields))
           throw new Error(`Missing child foreign key: ${field.foreignKey}`)
       }
+      for (const [key, field] of Object.entries(resource.fields))
+        if (field.type === 'belongsTo' && field.choices)
+          try {
+            if ('orgPath' in field.choices.where) throw new Error('cannot name orgPath')
+            choiceSql(field.choices.where, next.get(field.resource), 1)
+          } catch (error) {
+            throw new Error(`${resource.name}.${key}: choices ${(error as Error).message}`)
+          }
       assertPrintTemplateColumns(resource, next)
     }
     this.#resources = next.#resources

@@ -7,7 +7,7 @@ import type {
   SerializedRecord,
 } from '../../resource/types.js'
 import { columnName } from '../../resource/define_resource.js'
-import { accessibleBy, authorizationSql, conditionSql } from '../../auth/sql.js'
+import { accessibleBy, authorizationSql, choiceSql, conditionSql } from '../../auth/sql.js'
 import { canRecord, type Actor, type AdulaAbility } from '../../auth/ability.js'
 import type { RecordPermissions } from '../presentation.js'
 import { fromRow, jsonValue, serialize } from '../contracts.js'
@@ -343,7 +343,13 @@ function applySearch(
  * The authorized, filtered list query of list() before keyset paging and ordering, with
  * what paging needs. Shared with countUpTo() so a count uses exactly the list's rules.
  */
-function listQuery(ctx: ResourceContext, name: string, actor: Actor, options: ListOptions) {
+function listQuery(
+  ctx: ResourceContext,
+  name: string,
+  actor: Actor,
+  options: ListOptions,
+  choices?: Conditions
+) {
   const resource = ctx.registry.get(name)
   const ability = authorizeAction(ctx, resource, actor, 'view')
   const trashed = options.trashed === true
@@ -384,6 +390,11 @@ function listQuery(ctx: ResourceContext, name: string, actor: Actor, options: Li
     else base.whereIn('r.id', ids)
   }
   const query = accessibleBy(base, ability, actor, trashed ? 'delete' : 'view', resource)
+  // A belongsTo field's choices.where, declared in code (not request input).
+  if (choices) {
+    const where = choiceSql(choices, resource, actor.id)
+    query.whereRaw(where.text, where.bindings)
+  }
   query.select(columns(resource, ability, false, sort === NEWEST ? [] : [sort]))
   // The creation time as PostgreSQL prints it, microseconds included: a page's cursor must
   // compare exactly, which a JavaScript Date (milliseconds) would not.
@@ -455,13 +466,16 @@ export async function list(
   ctx: ResourceContext,
   name: string,
   actor: Actor,
-  options: ListOptions = {}
+  options: ListOptions = {},
+  /** Only targets a belongsTo field may newly choose (its `choices.where`). */
+  choices?: Conditions
 ) {
   const { resource, ability, trashed, limit, sort, direction, sortColumn, query } = listQuery(
     ctx,
     name,
     actor,
-    options
+    options,
+    choices
   )
   // Estimate the authorized, filtered query, never the deployment-wide table cardinality.
   // Only the first page pays for the extra planner round trip; later pages keep its figure.

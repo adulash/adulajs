@@ -11,11 +11,12 @@ import {
 } from '../../resource/definition.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
 import { buildAbility, type Actor } from '../../auth/ability.js'
-import { accessibleBy } from '../../auth/sql.js'
+import { accessibleBy, choiceSql } from '../../auth/sql.js'
 import { fromRow, serialize, systemInput, writableInput } from '../contracts.js'
 import {
   AdulaError,
   documentLocked,
+  fieldError,
   forbiddenField,
   inlineScope,
   invalidDocumentState,
@@ -420,6 +421,15 @@ export async function persist(
         const related = registry.get(field.resource)
         const target = await load(trx, related, Number(candidate[key]))
         check(related, 'view', target)
+        // A newly chosen target must also match the field's choices (#116).
+        if (field.choices) {
+          const where = choiceSql(field.choices.where, related, actor.id)
+          const match = await trx(`${related.name} as r`)
+            .where('r.id', Number(candidate[key]))
+            .whereRaw(where.text, where.bindings)
+            .first('r.id')
+          if (!match) throw fieldError(key, 'choice')
+        }
       }
       // Every newly linked record must be viewable, like a belongsTo value; links kept
       // unchanged are not re-checked, so an edit never fails on a record moved out of scope.
