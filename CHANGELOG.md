@@ -19,6 +19,14 @@
   exactly as before. On an existing table `adula:resource:migration` writes the index
   (`uniqueIgnoreCase` in `ResourceAddition`), `adula:doctor` reports it while missing, and
   the migration stops with the values to resolve while live rows already differ only by case.
+* `createResourceController` lets page and Inertia visits reach the application's exception
+  handler instead of answering its errors as JSON; `Accept: application/json` clients still
+  get `{ error: { code, message } }`. The reference handler (and new applications) render
+  the new `errors/forbidden` page for 403 and `errors/not_found` for 404 on such visits;
+  existing applications add the same negotiation to their project-owned
+  `app/exceptions/handler.ts` to show their pages. A foreign-key failure whose row is still
+  referenced is 409 `E_HAS_DEPENDENTS` naming the referencing resource, apart from the
+  generic 422 `E_RELATION`; `databaseError()` maps PostgreSQL constraint failures (#139).
 
 ## 2.4.0 — 2026-11-20
 
