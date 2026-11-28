@@ -18,7 +18,9 @@
   actor's write and needs their field permission (#131).
 * A soft delete (single, inline or bulk) is refused with 409 `E_HAS_DEPENDENTS`, naming the
   dependent resources and their counts, while live records reference the record through a
-  belongsTo; restoring a record whose belongsTo parent is deleted is refused with 409
+  belongsTo (dependents the user may not view are «سجلات أخرى», unnamed and uncounted; a
+  new link locks its target for share, so a concurrent delete counts it); restoring a record
+  whose belongsTo parent is deleted is refused with 409
   `E_PARENT_DELETED`. Resources gain `hooks.beforeDelete` and `hooks.beforeRestore`, whose
   context (`LifecycleHookContext`) has the `HookContext` shape (#133).
 

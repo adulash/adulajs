@@ -3,7 +3,8 @@ import type { Knex } from 'knex'
 import type { Action, LifecycleHookContext, RecordData, Resource } from '../../resource/types.js'
 import { columnName } from '../../resource/define_resource.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
-import type { Actor } from '../../auth/ability.js'
+import type { Actor, AdulaAbility } from '../../auth/ability.js'
+import { accessibleBy } from '../../auth/sql.js'
 import { fromRow, serialize } from '../contracts.js'
 import {
   AdulaError,
@@ -100,20 +101,25 @@ export async function requireInlineParents(
 
 /**
  * Refuses deleting a record while live records of any registered resource reference it
- * through a belongsTo: 409 E_HAS_DEPENDENTS naming each resource and its count (#133).
- * Inline lines are part of their parent document and do not count.
+ * through a belongsTo: 409 E_HAS_DEPENDENTS (#133). Every live dependent refuses the delete,
+ * but the message names a resource and a count only for the dependents the actor may view;
+ * the others are «سجلات أخرى», with no count, so the refusal reveals nothing beyond the
+ * actor's scope and rules. Inline lines are part of their parent document and do not count.
  */
 export async function requireNoDependents(
   ctx: ResourceContext,
   trx: Knex.Transaction,
   resource: Resource,
-  id: number
+  id: number,
+  actor: Actor,
+  ability: AdulaAbility
 ) {
   const inline = new Set<string>()
   for (const [, field] of Object.entries(resource.fields))
     if (field.type === 'hasMany' && field.inline)
       inline.add(`${field.resource}.${field.foreignKey}`)
   const dependents: string[] = []
+  let unseen = false
   for (const child of ctx.registry.all()) {
     const columns = Object.entries(child.fields).flatMap(([key, field]) =>
       field.type === 'belongsTo' &&
@@ -123,20 +129,35 @@ export async function requireNoDependents(
         : []
     )
     if (!columns.length) continue
-    const query = trx(child.name)
-      .whereNull('deleted_at')
-      .where((refs) => columns.forEach((column) => refs.orWhere(column, id)))
-    // A record referencing itself does not keep itself alive.
-    if (child.name === resource.name) query.whereNot('id', id)
-    const [{ count }] = await query.count({ count: 'id' })
-    if (Number(count)) dependents.push(`${labelText(child.label)} (${Number(count)})`)
+    const references = () => {
+      const query = trx(`${child.name} as r`)
+        .whereNull('r.deleted_at')
+        .where((refs) => columns.forEach((column) => refs.orWhere(`r.${column}`, id)))
+      // A record referencing itself does not keep itself alive.
+      if (child.name === resource.name) query.whereNot('r.id', id)
+      return query
+    }
+    const [{ count }] = await references().count({ count: 'r.id' })
+    if (!Number(count)) continue
+    const [{ count: visible }] = await accessibleBy(
+      references(),
+      ability,
+      actor,
+      'view',
+      child
+    ).count({ count: 'r.id' })
+    if (Number(visible)) dependents.push(`${labelText(child.label)} (${Number(visible)})`)
+    if (Number(visible) < Number(count)) unseen = true
   }
-  if (dependents.length)
+  if (dependents.length || unseen)
     throw new AdulaError(
       409,
       'E_HAS_DEPENDENTS',
       translate('errors.E_HAS_DEPENDENTS', currentLanguage(), {
-        dependents: dependents.join('، '),
+        dependents: [
+          ...dependents,
+          ...(unseen ? [translate('errors.E_HAS_DEPENDENTS.others', currentLanguage())] : []),
+        ].join('، '),
       })
     )
 }
@@ -227,7 +248,7 @@ export async function transition(
         record,
         lifecycleHookContext(trx, actor, 'delete', record)
       )
-      await requireNoDependents(ctx, trx, resource, id)
+      await requireNoDependents(ctx, trx, resource, id, actor, ability)
       values.deleted_at = trx.fn.now()
     } else {
       if (!resource.submittable || record.docStatus !== (action === 'submit' ? 0 : 1))

@@ -295,7 +295,7 @@ export async function persist(
     ? buildAbility([{ action: 'manage', subject: 'all' }], registry.all())
     : authorizeAction(ctx, resource, actor, action)
   const form = system ? systemInput(resource, input) : writableInput(resource, input)
-  const load = (db: Knex, target: Resource, key: number, lock = false) =>
+  const load = (db: Knex, target: Resource, key: number, lock: boolean | 'share' = false) =>
     system ? findAny(db, target, key, lock) : find(db, target, actor, ability, key, lock)
   const check = (target: Resource, act: Action, record: RecordData) => {
     if (!system) requireRecord(ability, actor, target, act, record)
@@ -476,7 +476,9 @@ export async function persist(
         (id === undefined || Number(candidate[key]) !== Number(existing[key]))
       ) {
         const related = registry.get(field.resource)
-        const target = await load(trx, related, Number(candidate[key]))
+        // Shared lock: a concurrent delete of the target waits for this write, then counts
+        // the new link as a dependent; a target deleted first is not found (#133).
+        const target = await load(trx, related, Number(candidate[key]), 'share')
         check(related, 'view', target)
       }
       // Every newly linked record must be viewable, like a belongsTo value; links kept

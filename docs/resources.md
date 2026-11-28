@@ -275,7 +275,10 @@ with `action` `delete` or `restore`, `existing` the stored record and `changes` 
 Deletes are soft (`deleted_at`). A record that live records of any registered resource
 still reference through a belongsTo cannot be deleted: the answer is 409
 `E_HAS_DEPENDENTS` naming each resource and its count, for example «لا يمكن حذف السجل لأن
-سجلات قائمة مرتبطة به: العناصر (2)». Delete the dependents first (or let `beforeDelete`
+سجلات قائمة مرتبطة به: العناصر (2)». Every live dependent refuses the delete, but only
+those the user may view are named and counted; the others appear once as «سجلات أخرى»,
+with no count. A new belongsTo link locks its target for share, so a concurrent delete waits
+for it and then counts it. Delete the dependents first (or let `beforeDelete`
 handle them; it runs before the check). Inline lines are part of their document and do not
 count. A record whose belongsTo parent is deleted cannot be restored (409
 `E_PARENT_DELETED` naming the field): restore the parent first.

@@ -361,6 +361,69 @@ test.group('Soft delete with dependents (#133)', (group) => {
     assert.isNull(await deletedAt('items', child.id))
   })
 
+  test('only dependents the actor may view are named, the rest stay unnamed', async ({
+    assert,
+  }) => {
+    // The clerk may delete parents but view only items named «seen».
+    const clerk = {
+      ...admin,
+      id: 2,
+      rules: [
+        { subject: 'parents', action: ['view', 'delete'] },
+        { subject: 'items', action: 'view', conditions: { name: 'seen' } },
+      ],
+    }
+    const owner = await service.save('parents', admin, { name: 'p5' })
+    await service.save('items', admin, { name: 'seen', parent: owner.id })
+    await service.save('items', admin, { name: 'hidden', parent: owner.id })
+    let refusal: { code?: string; message?: string } = {}
+    try {
+      await service.transition('parents', Number(owner.id), clerk, 'delete')
+    } catch (error) {
+      refusal = error as typeof refusal
+    }
+    assert.equal(refusal.code, 'E_HAS_DEPENDENTS')
+    assert.include(refusal.message, 'العناصر (1)، سجلات أخرى')
+    assert.notInclude(refusal.message, '(2)')
+
+    // With no view rule at all, nothing is named and nothing is counted.
+    const blind = { ...clerk, rules: [{ subject: 'parents', action: ['view', 'delete'] }] }
+    try {
+      await service.transition('parents', Number(owner.id), blind, 'delete')
+    } catch (error) {
+      refusal = error as typeof refusal
+    }
+    assert.equal(refusal.code, 'E_HAS_DEPENDENTS')
+    assert.include(refusal.message, 'سجلات أخرى')
+    assert.notInclude(refusal.message, 'العناصر')
+    assert.isNull(await deletedAt('parents', owner.id))
+  })
+
+  test('a link made in a concurrent write still keeps its parent alive', async ({ assert }) => {
+    const owner = await service.save('parents', admin, { name: 'p6' })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let linked!: () => void
+    const isLinked = new Promise<void>((resolve) => (linked = resolve))
+    // The link's transaction stays open while the delete starts.
+    const link = service.transaction(async (trx) => {
+      await service.save('items', admin, { name: 'i6', parent: owner.id }, undefined, trx)
+      linked()
+      await held
+    })
+    await isLinked
+    const deletion = service
+      .transition('parents', Number(owner.id), admin, 'delete')
+      .then(() => 'ok')
+      .catch((error) => (error as { code?: string }).code)
+    // Give the delete time to reach the parent's row lock, then commit the link.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    release()
+    await link
+    assert.equal(await deletion, 'E_HAS_DEPENDENTS')
+    assert.isNull(await deletedAt('parents', owner.id))
+  })
+
   test('beforeDelete may refuse a delete', async ({ assert }) => {
     const owner = await service.save('parents', admin, { name: 'locked' })
     await assert.rejects(
