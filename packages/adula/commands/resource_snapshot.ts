@@ -1,10 +1,14 @@
 import { BaseCommand, args } from '@adonisjs/core/ace'
 import { readFile, writeFile } from 'node:fs/promises'
+import { extname } from 'node:path'
 import { MigrationRunner } from '@adonisjs/lucid/migration'
 import type { ResourceRegistry } from '../src/resource/registry.js'
 import {
+  deferLaterRelations,
+  deferredAddition,
+  deferredMigrationName,
+  deferredMigrationSource,
   embeddedResource,
-  laterRelationTargets,
   resourceSnapshot,
   rewriteResourceSnapshot,
 } from '../src/commands/snapshot.js'
@@ -12,7 +16,9 @@ import {
 /**
  * Rewrites the definition embedded in a resource's generated create-migration from the
  * current resource, while that migration has not run yet (#20). A migration that already
- * ran is never edited: change the table with a new expand migration instead.
+ * ran is never edited: change the table with a new expand migration instead. A relation to
+ * a table created by a later create-migration goes to a deferred migration that runs after
+ * that table is created (#99), so migration:run succeeds without editing the files.
  *
  * @deprecated Use adula:resource:migration after the create-migration ran (ADR 045).
  */
@@ -41,6 +47,8 @@ export default class ResourceSnapshot extends BaseCommand {
     const migrations = await new MigrationRunner(db, this.app, { direction: 'up' }).getList()
     const matches: { name: string; file: string; source: string; pending: boolean }[] = []
     const embedded: { name: string; resource?: string }[] = []
+    // Pending deferred migrations of this resource written by an earlier run (#99).
+    const deferredFiles: string[] = []
     for (const entry of migrations) {
       embedded.push({ name: entry.name })
       for (const extension of ['.ts', '.js'])
@@ -50,6 +58,8 @@ export default class ResourceSnapshot extends BaseCommand {
           embedded[embedded.length - 1].resource = embeddedResource(source)
           if (embeddedResource(source) === this.name)
             matches.push({ name: entry.name, file, source, pending: entry.status === 'pending' })
+          if (entry.status === 'pending' && deferredAddition(source)?.resource === this.name)
+            deferredFiles.push(file)
           break
         } catch {}
     }
@@ -64,26 +74,33 @@ export default class ResourceSnapshot extends BaseCommand {
       return
     }
     // A relation to a table created by a later migration would fail its foreign key on a
-    // fresh database (#99): refuse before writing anything.
-    const snapshot = resourceSnapshot(resource)
-    const later = pending.flatMap((match) =>
-      laterRelationTargets(snapshot, match.name, embedded).map((entry) => ({ ...entry, match }))
-    )
-    if (later.length) {
-      for (const entry of later)
-        this.logger.error(
-          `${entry.match.file}: ${entry.field} links ${entry.target}, whose create-migration ${entry.migration} runs later, so its foreign key would fail. Keep ${entry.field} out of this create-migration and add it with node ace adula:resource:migration ${this.name} once both tables exist.`
-        )
-      this.exitCode = 1
-      return
-    }
+    // fresh database (#99): keep it out of the create-migration and write it to a migration
+    // that runs right after the latest such table is created.
+    const full = resourceSnapshot(resource)
+    const written = new Set<string>()
     for (const match of pending) {
+      const { snapshot, deferred } = deferLaterRelations(full, match.name, embedded)
       await writeFile(
         this.app.makePath(match.file),
         rewriteResourceSnapshot(match.source, snapshot)
       )
       this.logger.success(match.file)
+      if (!deferred) continue
+      const file = `${deferredMigrationName(deferred)}${extname(match.file)}`
+      await writeFile(this.app.makePath(file), deferredMigrationSource(this.name, deferred))
+      written.add(file)
+      for (const link of deferred.links)
+        this.logger.warning(
+          `${link.field} links ${link.target}, whose create-migration ${link.migration} runs later: ${file} adds it once both tables exist.`
+        )
+      this.logger.success(file)
     }
+    // A deferred migration of an earlier run that is no longer needed (or moved) adds nothing.
+    for (const file of deferredFiles)
+      if (!written.has(file)) {
+        await writeFile(this.app.makePath(file), deferredMigrationSource(this.name))
+        this.logger.info(`${file} no longer adds anything; you may delete it.`)
+      }
     this.logger.info(
       'Update the model, factory and contract fixture to the same fields, then run migration:run.'
     )

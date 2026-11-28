@@ -7,6 +7,15 @@
   any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
   fail `tsc` in `providers/api_provider.ts`; this is the upstream starter fix (starter-kits
   `d37ba5d2`). Existing systems apply the same three-line change to that file.
+* `adula:resource:snapshot` no longer refuses a `belongsTo` or `manyToMany` field that links
+  a table whose create-migration runs later (#99): it keeps the field (and any composite
+  `unique` key naming it) out of the create-migration and writes a deferred migration,
+  `<latest target create-migration>_link_<name>` in the target's folder, that adds it right
+  after the target table exists, NOT NULL included. `migration:run` then succeeds on a fresh
+  database without editing the generated files. Self-references stay in the
+  create-migration; a cycle defers only the relation of the create-migration that runs
+  first. A later run rewrites the pending deferred migration, and `adula:doctor` counts its
+  fields as part of the table.
 
 ## 2.4.0 — 2026-11-20
 
