@@ -62,8 +62,33 @@ const handover = defineResource({
   show: ['item'],
   actions: ['view', 'create', 'update'],
 })
+// An amended copy is a new record, so its links are new choices too.
+const document = defineResource({
+  name: 'choice_documents',
+  label: { ar: 'المستندات' },
+  scoped: false,
+  submittable: true,
+  fields: {
+    item: {
+      type: 'belongsTo',
+      resource: 'choice_items',
+      required: true,
+      choices: { where: { active: true } },
+      label: { ar: 'الصنف' },
+    },
+  },
+  list: ['item'],
+  form: ['item'],
+  show: ['item'],
+  actions: ['view', 'create', 'update', 'submit', 'cancel', 'amend'],
+})
 const registry = new ResourceRegistry().register([
-  { name: 'choices', label: { ar: 'الخيارات' }, dependsOn: [], resources: [item, order, handover] },
+  {
+    name: 'choices',
+    label: { ar: 'الخيارات' },
+    dependsOn: [],
+    resources: [item, order, handover, document],
+  },
 ])
 const service = new ResourceService(db, registry)
 
@@ -90,7 +115,8 @@ test.group('belongsTo choices (#116)', (group) => {
   let retired: number
   group.setup(async () => {
     await setup()
-    for (const resource of [item, order, handover]) await createResourceTable(db, resource)
+    for (const resource of [item, order, handover, document])
+      await createResourceTable(db, resource)
     const pen = await service.save(item.name, admin, { name: 'قلم' })
     const notebook = await service.save(item.name, admin, { name: 'دفتر' })
     live = Number(pen.id)
@@ -186,6 +212,28 @@ test.group('belongsTo choices (#116)', (group) => {
     assert.deepEqual(refused?.errors, [{ field: 'item', rule: 'choice' }])
     const foreign = await refusal(() => service.save(handover.name, keeper, { item: live }))
     assert.deepEqual(foreign?.errors, [{ field: 'item', rule: 'choice' }])
+  })
+
+  test('amending a cancelled document refuses a link outside the choices', async ({ assert }) => {
+    // Cancels a document linked to a new active item, then retires the item.
+    const cancelledWith = async (name: string, active: boolean) => {
+      const target = await service.save(item.name, admin, { name })
+      const draft = await service.save(document.name, admin, { item: Number(target.id) })
+      const id = Number(draft.id)
+      const submitted = await service.transition(document.name, id, admin, 'submit', draft.version)
+      await service.transition(document.name, id, admin, 'cancel', submitted.version)
+      if (!active) await db(item.name).where('id', Number(target.id)).update({ active: false })
+      return { id, target: Number(target.id) }
+    }
+    const kept = await cancelledWith('مسطرة', true)
+    const copy = await service.amend(document.name, kept.id, admin)
+    assert.equal(copy.item, kept.target)
+    const stale = await cancelledWith('ممحاة', false)
+    const refused = await refusal(() => service.amend(document.name, stale.id, admin))
+    assert.deepEqual(refused, { status: 422, errors: [{ field: 'item', rule: 'choice' }] })
+    // Nothing was copied.
+    const copies = await db(document.name).where('amended_from_id', stale.id).select('id')
+    assert.lengthOf(copies, 0)
   })
 
   test('choices are checked when the definition is built', async ({ assert }) => {

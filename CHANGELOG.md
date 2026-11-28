@@ -4,8 +4,9 @@
 
 * A `belongsTo` field can limit which viewable targets it may newly link: `choices: { where }`
   takes role-rule conditions on the target, such as `{ active: true }` (#116). The form options
-  and `GET /resources/:r/options/:field` list matching targets only, and a create or a changed
-  value outside them is refused with 422 on the field (`errors: [{ field, rule: 'choice' }]`).
+  and `GET /resources/:r/options/:field` list matching targets only, and a create, a changed
+  value or an amended copy of a cancelled document outside them is refused with 422 on the
+  field (`errors: [{ field, rule: 'choice' }]`).
   A record already linked to a target that no longer matches keeps it and still saves
   unchanged; filters and reads are not limited. The suppliers fixture adds an active flag on
   supply categories and a supplier's primary category (fixture migration `1792100000000`).
