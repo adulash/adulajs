@@ -459,7 +459,12 @@ test.group('Field types: definition as the source of truth', (group) => {
     const denied = await failure(() =>
       service.save(contact.name, outsider, valid({ tags: [Number(unitThree.id)] }))
     )
-    assert.include([403, 404], (denied as AdulaError).status)
+    // A 422 naming the field (#130).
+    assert.equal((denied as AdulaError).status, 422)
+    assert.deepEqual(
+      (denied as unknown as { messages: { field: string }[] }).messages.map((entry) => entry.field),
+      ['tags']
+    )
     assert.equal(
       await db(contact.name)
         .where('created_by', 2)
