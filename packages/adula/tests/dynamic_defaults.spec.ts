@@ -50,8 +50,20 @@ const report = defineResource({
   show: ['reportedOn', 'followUpOn', 'reference', 'closedAt', 'openedOn'],
   actions: ['view', 'create', 'update'],
 })
+// An amended copy is a new record, so its dates meet the relative limits as of today.
+const notice = defineResource({
+  name: 'dynamic_notices',
+  label: { ar: 'الإشعارات' },
+  scoped: false,
+  submittable: true,
+  fields: { dueOn: { type: 'date', min: 'today', label: { ar: 'الاستحقاق' } } },
+  list: ['dueOn'],
+  form: ['dueOn'],
+  show: ['dueOn'],
+  actions: ['view', 'create', 'update', 'submit', 'cancel', 'amend'],
+})
 const registry = new ResourceRegistry().register([
-  { name: 'dynamic', label: { ar: 'ديناميكي' }, dependsOn: [], resources: [report] },
+  { name: 'dynamic', label: { ar: 'ديناميكي' }, dependsOn: [], resources: [report, notice] },
 ])
 const service = new ResourceService(db, registry, { timeZone: ZONE })
 const today = () => calendarDate(new Date(), ZONE)
@@ -96,6 +108,7 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
   group.setup(async () => {
     await setup()
     await createResourceTable(db, report)
+    await createResourceTable(db, notice)
   })
 
   test('the create form shows today, the evaluated defaults and the resolved limits', async ({
@@ -197,6 +210,26 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
       service.save(report.name, admin, { followUpOn: addDays(today(), -2) }, id)
     )
     assert.deepEqual(moved, [{ field: 'followUpOn', rule: 'date.afterOrEqual' }])
+  })
+
+  test('amending a cancelled document refuses a date a relative limit now excludes', async ({
+    assert,
+  }) => {
+    const cancelledOn = async (dueOn: string) => {
+      const draft = await service.save(notice.name, admin, { dueOn: addDays(today(), 1) })
+      const id = Number(draft.id)
+      const submitted = await service.transition(notice.name, id, admin, 'submit', draft.version)
+      await service.transition(notice.name, id, admin, 'cancel', submitted.version)
+      await db(notice.name).where('id', id).update({ due_on: dueOn })
+      return id
+    }
+    const future = await cancelledOn(addDays(today(), 3))
+    const copy = await service.amend(notice.name, future, admin)
+    assert.equal(copy.dueOn, addDays(today(), 3))
+    const passed = await cancelledOn(addDays(today(), -1))
+    const refused = await refusal(() => service.amend(notice.name, passed, admin))
+    assert.deepEqual(refused, [{ field: 'dueOn', rule: 'date.afterOrEqual' }])
+    assert.lengthOf(await db(notice.name).where('amended_from_id', passed).select('id'), 0)
   })
 
   test('a datetime "today" spans the system day', ({ assert }) => {

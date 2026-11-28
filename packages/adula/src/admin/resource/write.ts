@@ -4,7 +4,12 @@ import type { Action, Field, RecordData, Resource, SerializedRecord } from '../.
 import { columnName, joinTable } from '../../resource/define_resource.js'
 import { isMultipleAttachment } from '../../resource/values.js'
 import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
-import { isRelativeBound, missingDefaults, resolveBound } from '../../resource/dynamic.js'
+import {
+  isRelativeBound,
+  missingDefaults,
+  resolveBound,
+  type Clock,
+} from '../../resource/dynamic.js'
 import { uiPreferences } from '../../core/ui_preferences.js'
 import { formatDate } from '../../integrations/print_templates.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
@@ -89,6 +94,36 @@ type SystemWrite = {
   chooser?: Actor
   submitted?: boolean
   unattributed?: boolean
+}
+
+/**
+ * Refuses a date or datetime outside the field's `min`/`max` (#115) with 422 on the field. A
+ * static limit holds for every value; a relative one ('today', 'now') only when `changed`
+ * (a create, a changed value or an amended copy). Canonical values compare as text. The
+ * message shows the limit in the configured calendar and digits, a datetime in the system zone.
+ */
+async function requireDateLimits(
+  trx: Knex.Transaction,
+  key: string,
+  field: Field,
+  value: unknown,
+  changed: boolean,
+  clock: Clock
+) {
+  if ((field.type !== 'date' && field.type !== 'datetime') || typeof value !== 'string') return
+  for (const side of ['min', 'max'] as const) {
+    if (field[side] === undefined || (isRelativeBound(field[side]) && !changed)) continue
+    const bound = resolveBound(field, side, clock)!
+    if (side === 'min' ? value >= bound : value <= bound) continue
+    const preferences = await uiPreferences(trx)
+    throw fieldError(key, side === 'min' ? 'date.afterOrEqual' : 'date.beforeOrEqual', {
+      expectedValue: formatDate(bound, field.type, {
+        calendar: preferences.calendar,
+        digits: preferences.digits ?? 'latn',
+        timeZone: clock.timeZone,
+      }),
+    })
+  }
 }
 
 /** A normalized value as its column binding: JSON columns are bound as JSON text. */
@@ -468,30 +503,16 @@ export async function persist(
             `${key}: اختر مستخدماً نشطاً من الوحدة التنظيمية للسجل أو الوحدات الأعلى منها`
           )
       }
-      // Date limits (#115). A static one holds for every stored value; a relative one
-      // ('today', 'now') is checked on a create or a changed value only, so a record dated
-      // yesterday under `min: 'today'` stays editable. Canonical values compare as text.
-      if (
-        (field.type === 'date' || field.type === 'datetime') &&
-        typeof candidate[key] === 'string'
-      ) {
-        const value = candidate[key] as string
-        const changed = id === undefined || value !== existing[key]
-        for (const side of ['min', 'max'] as const) {
-          if (field[side] === undefined || (isRelativeBound(field[side]) && !changed)) continue
-          const bound = resolveBound(field, side, clock)!
-          if (side === 'min' ? value >= bound : value <= bound) continue
-          // The limit as people read it: the configured calendar and digits, the system zone.
-          const preferences = await uiPreferences(trx)
-          throw fieldError(key, side === 'min' ? 'date.afterOrEqual' : 'date.beforeOrEqual', {
-            expectedValue: formatDate(bound, field.type, {
-              calendar: preferences.calendar,
-              digits: preferences.digits ?? 'latn',
-              timeZone: clock.timeZone,
-            }),
-          })
-        }
-      }
+      // Date limits (#115): a relative one only on a create or a changed value, so a record
+      // dated yesterday under `min: 'today'` stays editable.
+      await requireDateLimits(
+        trx,
+        key,
+        field,
+        candidate[key],
+        id === undefined || candidate[key] !== existing[key],
+        clock
+      )
       // Shared lock: a value disabled or deleted by an administrator in a concurrent transaction
       // cannot be stored after the check (LookupsAdmin refuses while a stored record uses it).
       if (field.type === 'lookup' && candidate[key] !== null && candidate[key] !== undefined) {
@@ -766,6 +787,8 @@ export async function amend(
       if (field.sequence) values[column] = await sequence(trx, field.sequence)
       else if (field.type === 'attachment') continue
       else {
+        // The copy is a new record: its dates must satisfy the limits as of today (#115).
+        await requireDateLimits(trx, key, field, source[key], true, clockOf(ctx))
         values[column] = storedValue(field, source[key])
         copied.push(key)
       }

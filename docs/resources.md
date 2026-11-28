@@ -159,7 +159,8 @@ field). Neither has a column default, and the schema snapshot leaves them out.
 timestamp with milliseconds) or a relative token: `'today'` (on a datetime, the start of today
 as `min` and its last millisecond as `max`) and, on datetime, `'now'`. Every write checks
 them after the hooks, system writes included: a static limit holds for every value, a relative
-one is checked when a record is created and when the value changes, so an unchanged older
+one is checked when a record is created (an amended copy of a cancelled document included)
+and when the value changes, so an unchanged older
 value never blocks an edit. A value outside a limit is 422 `E_VALIDATION_ERROR` on the field
 (rule `date.afterOrEqual` or `date.beforeOrEqual`); the message shows the limit in the
 configured calendar and digits, a datetime in the system time zone. The editor sends the
