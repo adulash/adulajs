@@ -5,6 +5,8 @@ import { columnName, joinTable } from '../../resource/define_resource.js'
 import { isMultipleAttachment } from '../../resource/values.js'
 import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
 import { isRelativeBound, missingDefaults, resolveBound } from '../../resource/dynamic.js'
+import { uiPreferences } from '../../core/ui_preferences.js'
+import { formatDate } from '../../integrations/print_templates.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
 import { buildAbility, type Actor } from '../../auth/ability.js'
 import { accessibleBy } from '../../auth/sql.js'
@@ -466,20 +468,29 @@ export async function persist(
             `${key}: اختر مستخدماً نشطاً من الوحدة التنظيمية للسجل أو الوحدات الأعلى منها`
           )
       }
-      // A relative date limit ('today', 'now') is checked on a create or a changed value only,
-      // so a record dated yesterday under `min: 'today'` stays editable (#115).
+      // Date limits (#115). A static one holds for every stored value; a relative one
+      // ('today', 'now') is checked on a create or a changed value only, so a record dated
+      // yesterday under `min: 'today'` stays editable. Canonical values compare as text.
       if (
         (field.type === 'date' || field.type === 'datetime') &&
-        typeof candidate[key] === 'string' &&
-        (id === undefined || candidate[key] !== existing[key])
+        typeof candidate[key] === 'string'
       ) {
         const value = candidate[key] as string
-        const min = isRelativeBound(field.min) ? resolveBound(field, 'min', clock) : undefined
-        const max = isRelativeBound(field.max) ? resolveBound(field, 'max', clock) : undefined
-        if (min !== undefined && value < min)
-          throw fieldError(key, 'date.afterOrEqual', { expectedValue: min })
-        if (max !== undefined && value > max)
-          throw fieldError(key, 'date.beforeOrEqual', { expectedValue: max })
+        const changed = id === undefined || value !== existing[key]
+        for (const side of ['min', 'max'] as const) {
+          if (field[side] === undefined || (isRelativeBound(field[side]) && !changed)) continue
+          const bound = resolveBound(field, side, clock)!
+          if (side === 'min' ? value >= bound : value <= bound) continue
+          // The limit as people read it: the configured calendar and digits, the system zone.
+          const preferences = await uiPreferences(trx)
+          throw fieldError(key, side === 'min' ? 'date.afterOrEqual' : 'date.beforeOrEqual', {
+            expectedValue: formatDate(bound, field.type, {
+              calendar: preferences.calendar,
+              digits: preferences.digits ?? 'latn',
+              timeZone: clock.timeZone,
+            }),
+          })
+        }
       }
       // Shared lock: a value disabled or deleted by an administrator in a concurrent transaction
       // cannot be stored after the check (LookupsAdmin refuses while a stored record uses it).

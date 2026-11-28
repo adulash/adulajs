@@ -8,9 +8,10 @@
   they have no column default. `date` and `datetime` take `min` and `max`: a canonical value,
   `'today'` or, on datetime, `'now'`. A value outside them is 422 on the field (rules
   `date.afterOrEqual` and `date.beforeOrEqual`); relative limits are checked on a create and
-  on a changed value only, so an unchanged older value never blocks an edit. The editor sends
-  the limits resolved for today and the date picker (Gregorian and Hijri) disables the days
-  outside them. A required belongsTo whose actor can choose one record already starts on it.
+  on a changed value only, so an unchanged older value never blocks an edit; the message shows
+  the limit in the configured calendar and digits (a datetime in the system time zone). The
+  editor sends the limits resolved for today and the date picker (Gregorian and Hijri)
+  disables the days outside them, except the record's own stored value on edit. A required belongsTo whose actor can choose one record already starts on it.
   `today` is the day in the system time zone: `ResourceService` takes a `timeZone` option
   (UTC by default) and new systems pass `adulaConfig.timeZone`; an existing system adds
   `timeZone: adulaConfig.timeZone` to the `ResourceService` options in its

@@ -56,6 +56,27 @@ const registry = new ResourceRegistry().register([
 const service = new ResourceService(db, registry, { timeZone: ZONE })
 const today = () => calendarDate(new Date(), ZONE)
 
+/** A date as the refusal message shows it (Arabic, Latin digits, the given calendar). */
+const readable = (date: string, calendar = 'gregory') =>
+  new Intl.DateTimeFormat(`ar-u-ca-${calendar}-nu-latn`, {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(`${date}T00:00:00Z`))
+
+/** The message of a validation failure. */
+async function failureMessage(write: () => Promise<unknown>) {
+  try {
+    await write()
+  } catch (error) {
+    if (error instanceof vineErrors.E_VALIDATION_ERROR)
+      return (error.messages as { message: string }[])[0].message
+    throw error
+  }
+  return undefined
+}
+
 /** The `{ field, rule }` pairs of a validation failure, or undefined for any other outcome. */
 async function refusal(write: () => Promise<unknown>) {
   try {
@@ -115,6 +136,31 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
       service.save(report.name, admin, { reportedOn: addDays(today(), 1) })
     )
     assert.deepEqual(future, [{ field: 'reportedOn', rule: 'date.beforeOrEqual' }])
+    // The message names the limit as people read it, in the configured calendar.
+    const message = await failureMessage(() =>
+      service.save(report.name, admin, { reportedOn: addDays(today(), 1) })
+    )
+    assert.equal(message, `يجب ألا يتجاوز التاريخ ${readable(today())}`)
+    const hijriPreferences = {
+      calendar: 'islamic-umalqura',
+      confirmDialogClose: true,
+      pageTransitions: true,
+    }
+    await db('settings')
+      .insert({ key: 'ui.preferences', value: JSON.stringify(hijriPreferences) })
+      .onConflict(['key', 'scope', 'scope_id'])
+      .merge()
+    const hijri = await failureMessage(() =>
+      service.save(report.name, admin, { reportedOn: addDays(today(), 1) })
+    )
+    await db('settings').where({ key: 'ui.preferences' }).delete()
+    assert.equal(hijri, `يجب ألا يتجاوز التاريخ ${readable(today(), 'islamic-umalqura')}`)
+    // A datetime limit is shown in the system time zone, not as a UTC timestamp.
+    const instant = await failureMessage(() =>
+      service.save(report.name, admin, { closedAt: '2999-01-01T00:00:00.000Z' })
+    )
+    assert.notInclude(instant!, 'Z')
+    assert.match(instant!, /\d{2}:\d{2}/)
     const past = await refusal(() =>
       service.save(report.name, admin, { followUpOn: addDays(today(), -1) })
     )
@@ -123,7 +169,7 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
       service.save(report.name, admin, { closedAt: new Date(Date.now() + 3_600_000).toISOString() })
     )
     assert.deepEqual(later, [{ field: 'closedAt', rule: 'date.beforeOrEqual' }])
-    // Static limits are part of the derived validator.
+    // Static limits are refused the same way.
     const early = await refusal(() => service.save(report.name, admin, { openedOn: '2019-12-31' }))
     assert.deepEqual(early, [{ field: 'openedOn', rule: 'date.afterOrEqual' }])
     // System writes follow the relative limits too.
@@ -192,7 +238,7 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
     )
     assert.throws(
       () => define({ type: 'date', default: '2019-01-01', min: '2020-01-01' }),
-      /not a valid canonical date/
+      /the default is outside min and max/
     )
     assert.throws(() => define({ type: 'datetime', default: 'today' }), /canonical datetime/)
     assert.throws(() => define({ type: 'json', default: () => ({}) }), /cannot declare a default/)

@@ -169,6 +169,15 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
       field.min > field.max
     )
       throw new Error(`${context}: min is after max`)
+    // A fixed default must satisfy the fixed limits (write.ts checks them on every save).
+    const value = typeof field.default === 'string' ? field.default : undefined
+    if (
+      value !== undefined &&
+      !(field.type === 'date' && value === 'today') &&
+      ((field.min !== undefined && !tokens.includes(field.min) && value < field.min) ||
+        (field.max !== undefined && !tokens.includes(field.max) && value > field.max))
+    )
+      throw new Error(`${context}: the default is outside min and max`)
   }
   if (field.default !== undefined) {
     if (NO_DEFAULT.includes(field.type) || field.sequence)

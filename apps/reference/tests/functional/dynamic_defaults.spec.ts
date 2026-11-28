@@ -73,7 +73,14 @@ test.group('Per-request defaults and date limits over HTTP (#115)', (group) => {
       future.body().errors.map((error: { field: string }) => error.field),
       ['evaluatedOn']
     )
-    assert.include(future.body().errors[0].message, systemDay())
+    // The limit reads as a date in the configured calendar (Gregorian by default).
+    const readable = new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn', {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(`${systemDay()}T00:00:00Z`))
+    assert.equal(future.body().errors[0].message, `يجب ألا يتجاوز التاريخ ${readable}`)
     const saved = await asJson(
       client.post('/resources/supplier_evaluations').loginAs(evaluator.user)
     ).json({ supplierId })

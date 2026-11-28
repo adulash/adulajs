@@ -157,12 +157,14 @@ field). Neither has a column default, and the schema snapshot leaves them out.
 
 `min` and `max` on `date` and `datetime` take a canonical value (`'2026-01-01'`, or a UTC
 timestamp with milliseconds) or a relative token: `'today'` (on a datetime, the start of today
-as `min` and its last millisecond as `max`) and, on datetime, `'now'`. Static limits belong to
-the derived validator. Relative ones are checked when a record is created and when the value
-changes, system writes included, so an unchanged older value never blocks an edit. A value
-outside a limit is 422 `E_VALIDATION_ERROR` on the field (rule `date.afterOrEqual` or
-`date.beforeOrEqual`). The editor sends the limits resolved for today, and the date picker
-disables the days outside them.
+as `min` and its last millisecond as `max`) and, on datetime, `'now'`. Every write checks
+them after the hooks, system writes included: a static limit holds for every value, a relative
+one is checked when a record is created and when the value changes, so an unchanged older
+value never blocks an edit. A value outside a limit is 422 `E_VALIDATION_ERROR` on the field
+(rule `date.afterOrEqual` or `date.beforeOrEqual`); the message shows the limit in the
+configured calendar and digits, a datetime in the system time zone. The editor sends the
+limits resolved for today, and the date picker disables the days outside them, except the
+record's own stored value on edit.
 
 `today` is the calendar day in the system time zone: pass it as
 `new ResourceService(db, registry, { timeZone })` (an IANA name, UTC by default). New systems

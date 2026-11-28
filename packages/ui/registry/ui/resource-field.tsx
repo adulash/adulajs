@@ -109,6 +109,11 @@ export type FieldProps = {
   resource?: string
   /** Accessible name when the visible label lives elsewhere, e.g. inline rows. */
   label?: string
+  /**
+   * The record's stored value in the control's format (date and datetime fields). It stays
+   * selectable outside `min`/`max`: the server keeps an unchanged value valid (#115).
+   */
+  stored?: string
 }
 /** Above this many choices a select offers a search box that folds Arabic letters (#114). */
 export const SEARCHABLE_OPTIONS = 8
@@ -589,13 +594,28 @@ function dayBound(field: Field, side: 'min' | 'max') {
   return field.type === 'datetime' ? inputValue(field, bound).slice(0, 10) : bound.slice(0, 10)
 }
 
-/** A datetime limit in the `datetime-local` input's own local format. */
-function timeBound(field: Field, side: 'min' | 'max') {
+/**
+ * A datetime limit in the `datetime-local` input's own local format. A stored value beyond
+ * it drops the limit, so the record's own value stays valid in the browser.
+ */
+function timeBound(field: Field, side: 'min' | 'max', stored?: string) {
   const bound = (field as { min?: unknown; max?: unknown })[side]
-  return typeof bound === 'string' && bound ? inputValue(field, bound) : undefined
+  if (typeof bound !== 'string' || !bound) return undefined
+  const local = inputValue(field, bound)
+  if (stored && (side === 'min' ? stored < local : stored > local)) return undefined
+  return local
 }
 
-function DateControl({ id, value, onChange, disabled, error, field, label }: FieldProps) {
+function DateControl({
+  id,
+  value,
+  onChange,
+  disabled,
+  error,
+  field,
+  label,
+  stored,
+}: FieldProps) {
   const { calendar: preference } = useUiPreferences()
   const { t, label: localized } = useMessages()
   const name = label ?? localized(field.label)
@@ -621,10 +641,17 @@ function DateControl({ id, value, onChange, disabled, error, field, label }: Fie
   // Limits the editor resolved for today (#115); the server refuses a value outside them.
   const first = dayBound(field, 'min')
   const last = dayBound(field, 'max')
-  const outside = [
-    ...(first ? [{ before: new Date(`${first}T00:00:00`) }] : []),
-    ...(last ? [{ after: new Date(`${last}T00:00:00`) }] : []),
-  ]
+  const kept = stored?.slice(0, 10)
+  const outside =
+    first || last
+      ? (day: Date) => {
+          const iso = format(day, 'yyyy-MM-dd')
+          return (
+            iso !== kept &&
+            ((first !== undefined && iso < first) || (last !== undefined && iso > last))
+          )
+        }
+      : undefined
   return (
     <div className="space-y-1">
       {preference === 'both' && (
@@ -698,6 +725,7 @@ function DateControl({ id, value, onChange, disabled, error, field, label }: Fie
                 value={valid ? normalized : ''}
                 min={first}
                 max={last}
+                keep={kept}
                 onSelect={(iso) => {
                   onChange(iso)
                   setOpen(false)
@@ -708,7 +736,7 @@ function DateControl({ id, value, onChange, disabled, error, field, label }: Fie
                 mode="single"
                 selected={valid ? selected : undefined}
                 defaultMonth={valid ? selected : undefined}
-                disabled={outside.length ? outside : undefined}
+                disabled={outside}
                 onSelect={(date) => {
                   onChange(date ? format(date, 'yyyy-MM-dd') : '')
                   setOpen(false)
@@ -745,12 +773,13 @@ function DatetimeControl(props: FieldProps) {
         dir="ltr"
         className="h-10"
         value={props.value}
-        min={timeBound(props.field, 'min')}
-        max={timeBound(props.field, 'max')}
+        min={timeBound(props.field, 'min', props.stored)}
+        max={timeBound(props.field, 'max', props.stored)}
         disabled={props.disabled}
         required={props.field.required}
         aria-label={props.label}
         aria-invalid={Boolean(props.error)}
+        aria-describedby={props.error ? `${props.id}-error` : undefined}
         onChange={(event) => props.onChange(event.target.value)}
       />
     )

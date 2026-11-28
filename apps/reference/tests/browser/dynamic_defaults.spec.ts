@@ -91,7 +91,13 @@ test.group('Per-request defaults and date limits in the form (#115)', (group) =>
     // A typed future date is refused by the server and shown under the field.
     await date.fill(systemDay(1))
     await page.getByRole('button', { name: 'حفظ السجل', exact: true }).click()
-    await page.getByText(`يجب ألا يتجاوز التاريخ ${today}`, { exact: true }).waitFor()
+    const readable = new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn', {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(`${today}T00:00:00Z`))
+    await page.getByText(`يجب ألا يتجاوز التاريخ ${readable}`, { exact: true }).waitFor()
     assert.equal(await date.getAttribute('aria-invalid'), 'true')
     const unsaved = await db
       .from('supplier_evaluations')
@@ -107,5 +113,33 @@ test.group('Per-request defaults and date limits in the form (#115)', (group) =>
       .where('org_unit_id', evaluator.orgUnitId)
       .select('evaluated_on', 'next_review_on')
     assert.lengthOf(stored, 1)
+
+    // On edit, a review day that has passed stays selectable: the server keeps it unchanged,
+    // while the other past days stay disabled.
+    const [row] = await db
+      .from('supplier_evaluations')
+      .where('org_unit_id', evaluator.orgUnitId)
+      .select('id')
+    const passed = systemDay(-5)
+    await db.from('supplier_evaluations').where('id', row.id).update({ next_review_on: passed })
+    const edit = await visit(`/resources/supplier_evaluations/${row.id}/edit`)
+    const review = edit.getByLabel('موعد المراجعة التالية', { exact: true })
+    await review.waitFor()
+    assert.equal(await review.inputValue(), passed)
+    await edit.getByRole('button', { name: 'التقويم: موعد المراجعة التالية', exact: true }).click()
+    const reviewCells = edit.locator('[data-slot="popover-content"] td[data-day]')
+    await reviewCells.first().waitFor()
+    const reviewDays = await reviewCells.evaluateAll((elements: Cell[]) =>
+      elements.map((cell) => ({
+        day: cell.getAttribute('data-day')!,
+        disabled: cell.getAttribute('data-disabled') === 'true',
+      }))
+    )
+    for (const cell of reviewDays)
+      assert.equal(
+        cell.disabled,
+        cell.day < today && cell.day !== passed,
+        `${cell.day}: only past days other than the stored ${passed} are disabled`
+      )
   })
 })

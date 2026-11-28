@@ -393,6 +393,13 @@ export function ResourceForm({
                 error={errors[field.key]}
                 disabled={busy}
                 resource={editor.name}
+                stored={
+                  (field.type === 'date' || field.type === 'datetime') &&
+                  stored !== null &&
+                  stored !== undefined
+                    ? inputValue(field, stored)
+                    : undefined
+                }
                 attachment={field.type === 'attachment' && isAttachment(stored) ? stored : null}
                 attachments={
                   field.type === 'attachment' && Array.isArray(stored)
