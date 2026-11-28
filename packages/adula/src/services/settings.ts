@@ -95,7 +95,8 @@ export function formatSequence(
 
 /**
  * Reads a number back against its format: the counter row and the counter it carries, or
- * null when the value does not have the format (an imported `OLD-17`).
+ * null when the value does not have the format (an imported `OLD-17`) or its counter has
+ * more than 15 digits (kept as text without moving the counter).
  */
 export function parseSequence(key: string, format: string | undefined, value: string) {
   const pattern = format ?? defaultSequenceFormat(key)
@@ -103,7 +104,9 @@ export function parseSequence(key: string, format: string | undefined, value: st
     .split(/(\{[^{}]*\})/)
     .map((part) => {
       if (part === '{YYYY}') return '(?<year>\\d{4})'
-      if (COUNTER_TOKEN.test(part)) return `(?<counter>\\d{${part.length - 2},18})`
+      // At most 15 digits: an external number never pushes the counter near bigint's limit.
+      if (COUNTER_TOKEN.test(part))
+        return `(?<counter>\\d{${part.length - 2},${Math.max(part.length - 2, 15)}})`
       return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     })
     .join('')

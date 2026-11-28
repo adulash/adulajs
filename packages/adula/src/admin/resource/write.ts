@@ -203,9 +203,10 @@ function sequenceWithoutReason(key: string) {
  * number a document carried in a previous system. Each needs the write's `reason`, is a
  * non-empty string that fits the column, and must not be held by another record of the
  * resource, deleted or cancelled ones included, since a number once issued names one
- * document. A number in the sequence's own format moves its counter past it, so the
- * sequence never issues it again. A transaction advisory lock on the value serializes
- * concurrent writers of the same number until the record is stored.
+ * document. A number in the sequence's own format (a counter of at most 15 digits) moves
+ * its counter past it, so the sequence never issues it again. A transaction advisory lock
+ * on the value serializes concurrent writers of the same kept number, and the counter's
+ * row lock serializes a kept number with a create issuing the same one.
  */
 async function keepSequenceNumbers(
   trx: Knex.Transaction,
@@ -234,6 +235,11 @@ async function keepSequenceNumbers(
     await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [
       `adula.sequence:${resource.name}.${column}:${value}`,
     ])
+    // The counter moves before the holder check: its row lock waits for any open
+    // transaction that issued a number from it, so the check (a new READ COMMITTED
+    // statement) sees that record once it commits and answers 409 instead of a second copy.
+    const parsed = parseSequence(field.sequence, field.sequenceFormat, value)
+    if (parsed) await advanceSequence(trx, parsed.counter, parsed.value)
     const holder = trx(resource.name).where(column, value)
     if (id !== undefined) holder.whereNot('id', id)
     if (await holder.first('id'))
@@ -242,8 +248,6 @@ async function keepSequenceNumbers(
         'E_DUPLICATE',
         translate('errors.E_DUPLICATE.fields', currentLanguage(), { fields: name })
       )
-    const parsed = parseSequence(field.sequence, field.sequenceFormat, value)
-    if (parsed) await advanceSequence(trx, parsed.counter, parsed.value)
     kept.set(key, value)
   }
   return kept

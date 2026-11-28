@@ -41,8 +41,24 @@ const invoices = defineResource({
   actions: ['view', 'create', 'update', 'delete'],
   validator: passthrough,
 })
+/** A sequence without a unique index: only keepSequenceNumbers can refuse a repeat. */
+const receipts = defineResource({
+  name: 'sq_receipts',
+  label: label('الإيصالات'),
+  model: BaseModel,
+  scoped: false,
+  fields: {
+    number: { type: 'string', sequence: 'RCT', label: label('الرقم') },
+    title: { type: 'string', label: label('البيان') },
+  },
+  list: ['number', 'title'],
+  form: ['title'],
+  show: ['number', 'title'],
+  actions: ['view', 'create'],
+  validator: passthrough,
+})
 const registry = new ResourceRegistry().register([
-  { name: 'sq', label: label('الفواتير'), dependsOn: [], resources: [invoices] },
+  { name: 'sq', label: label('الفواتير'), dependsOn: [], resources: [invoices, receipts] },
 ])
 const service = new ResourceService(db, registry, { timeZone: TIME_ZONE })
 const year = () => sequenceYear({ timeZone: TIME_ZONE })
@@ -73,6 +89,12 @@ test.group('Sequence formats (#136)', (group) => {
     assert.deepEqual(parseSequence('ORD', undefined, 'ORD-000042'), { counter: 'ORD', value: 42n })
     assert.isNull(parseSequence('ORD', 'ORD-{YYYY}-{0000}', 'OLD-17'))
     assert.isNull(parseSequence('ORD', 'ORD-{YYYY}-{0000}', 'ORD-2026-07'))
+    // A counter beyond 15 digits is kept as text and never moves the counter.
+    assert.isNull(parseSequence('ORD', undefined, 'ORD-1234567890123456'))
+    assert.deepEqual(parseSequence('ORD', undefined, 'ORD-123456789012345'), {
+      counter: 'ORD',
+      value: 123456789012345n,
+    })
   })
 
   test('a yearly counter follows the configured time zone and restarts each year', async ({
@@ -159,6 +181,7 @@ test.group('Kept sequence numbers (#136)', (group) => {
     await setup()
     await addUserProfileColumns()
     await createResourceTable(db, invoices)
+    await createResourceTable(db, receipts)
   })
 
   test('an import keeps OLD-17 and the next user create gets the next pattern value', async ({
@@ -231,6 +254,36 @@ test.group('Kept sequence numbers (#136)', (group) => {
       service.systemSave('sq_invoices', { number: '  ' }, undefined, { actorId: admin.id, reason })
     )
     assert.equal(empty.code, 'E_SEQUENCE_VALUE')
+  })
+
+  test('a kept number racing an open create that issued it is refused once that commits', async ({
+    assert,
+  }) => {
+    const first = await service.save('sq_receipts', admin, { title: 'أول' })
+    assert.equal(first.number, 'RCT-000001')
+    // A user create issues RCT-000002 and stays open, holding the counter row.
+    const open = await db.transaction()
+    const issued = await service.save('sq_receipts', admin, { title: 'مفتوح' }, undefined, open)
+    assert.equal(issued.number, 'RCT-000002')
+    let settled = false
+    const kept = failure(() =>
+      service.systemSave('sq_receipts', { number: 'RCT-000002' }, undefined, {
+        actorId: admin.id,
+        reason,
+      })
+    ).finally(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    // The kept write waits on the counter row instead of checking before the create commits.
+    assert.isFalse(settled)
+    await open.commit()
+    const refused = await kept
+    assert.equal(refused.status, 409)
+    assert.equal(refused.code, 'E_DUPLICATE')
+    const rows = await db('sq_receipts').where('number', 'RCT-000002')
+    assert.lengthOf(rows, 1)
+    assert.equal(rows[0].title, 'مفتوح')
   })
 
   test('users still cannot write a sequence field; module code may correct one with a reason', async ({
