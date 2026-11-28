@@ -138,8 +138,10 @@ async function outcome(work: () => Promise<unknown>) {
   try {
     await work()
   } catch (error) {
-    const failure = error as { status?: number; code?: string }
-    return `${failure.status} ${failure.code}`
+    const failure = error as { status?: number; code?: string; messages?: { field: string }[] }
+    // A field error also names its fields: `422 E_VALIDATION_ERROR reason`.
+    const fields = failure.messages?.map((entry) => entry.field).join(',')
+    return `${failure.status} ${failure.code}${fields ? ` ${fields}` : ''}`
   }
   return 'ok'
 }
@@ -482,7 +484,7 @@ test.group('Cancel reason (#135)', (group) => {
             options
           )
         ),
-        '422 E_REASON_REQUIRED'
+        '422 E_VALIDATION_ERROR reason'
       )
     assert.equal(
       await outcome(() =>
@@ -498,10 +500,28 @@ test.group('Cancel reason (#135)', (group) => {
           }
         )
       ),
-      '422 E_REASON'
+      '422 E_VALIDATION_ERROR reason'
+    )
+    // Longer than any reason field can hold.
+    assert.equal(
+      await outcome(() =>
+        service.transition(
+          'vouchers',
+          Number(document.id),
+          admin,
+          'cancel',
+          document.version,
+          undefined,
+          { reason: 'x'.repeat(2001) }
+        )
+      ),
+      '422 E_VALIDATION_ERROR reason'
     )
     const row = await db('vouchers').where('id', Number(document.id)).first('doc_status')
     assert.equal(row.doc_status, 1)
+    // The page learns the reason is required before the dialog opens.
+    assert.isTrue(service.describe('vouchers', admin).requireCancelReason)
+    assert.isFalse(service.describe('tickets', admin).requireCancelReason)
   })
 
   test('the reason is stored in its field and shown in the activity log', async ({ assert }) => {

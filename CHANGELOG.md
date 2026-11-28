@@ -24,10 +24,12 @@
   `E_PARENT_DELETED`. Resources gain `hooks.beforeDelete` and `hooks.beforeRestore`, whose
   context (`LifecycleHookContext`) has the `HookContext` shape (#133).
 * A cancel can require and store a reason: `cancel: { requireReason: true, reasonField }` on a
-  submittable resource answers 422 `E_REASON_REQUIRED` to a cancel without `{ reason }`,
-  stores the reason in the declared `string` or `text` field (not copied by amend) and keeps
-  it with the activity entry, which now returns `reason`. The cancel dialog asks for
-  «سبب الإلغاء» and the activity log shows it (#135).
+  submittable resource answers 422 on the `reason` field (`E_VALIDATION_ERROR`) to a cancel
+  without `{ reason }`, stores the reason in the declared `string` or `text` field (not
+  copied by amend) and keeps it with the activity entry, which now returns `reason`. The
+  resource description gains `requireCancelReason`; the cancel dialog asks for «سبب الإلغاء»,
+  marked required or optional, shows a refusal under it, and asks before discarding a typed
+  reason; the activity log shows it (#135).
 
 ## 2.4.0 — 2026-11-20
 

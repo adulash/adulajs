@@ -950,6 +950,7 @@ export function DataTable({
                               id={id}
                               version={row.version ?? undefined}
                               permissions={permissions[id] ?? {}}
+                              requireReason={resource.requireCancelReason}
                               label={
                                 typeof row._title === 'string' && row._title
                                   ? row._title

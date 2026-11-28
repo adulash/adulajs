@@ -57,6 +57,7 @@ export const englishInterfaceMessages: Partial<
   'ui.actions.submitDescription':
     'Once submitted, the document and its lines can no longer be edited.',
   'ui.actions.cancelReason': 'Cancellation reason',
+  'ui.actions.optional': 'Optional',
   'ui.actions.cancelDescription':
     'The document will be marked as cancelled and will no longer count.',
   'ui.actions.amendDescription':

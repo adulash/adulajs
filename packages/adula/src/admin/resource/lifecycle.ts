@@ -1,5 +1,6 @@
 import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
+import { errors as vineErrors } from '@vinejs/vine'
 import type { Action, LifecycleHookContext, RecordData, Resource } from '../../resource/types.js'
 import { columnName } from '../../resource/define_resource.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
@@ -230,24 +231,33 @@ export type TransitionOptions = {
 }
 
 /**
- * The trimmed reason of a cancel: 422 E_REASON_REQUIRED when the resource requires one and
- * none is given, 422 E_REASON when it is not text or longer than the field can hold.
+ * A refused cancel reason: 422 E_VALIDATION_ERROR on the `reason` field, shaped like the
+ * derived validator's errors (`errors: [{ field, message, rule }]`), so the cancel dialog
+ * shows it under its reason box.
+ */
+function reasonError(rule: 'required' | 'string' | 'maxLength', params: { max?: number } = {}) {
+  return new vineErrors.E_VALIDATION_ERROR([
+    { field: 'reason', rule, message: translate(`validation.${rule}`, currentLanguage(), params) },
+  ])
+}
+
+/**
+ * The trimmed reason of a cancel. A missing one when the resource requires it, a value that
+ * is not text, or one longer than the field can hold is a 422 on the `reason` field.
  */
 function cancelReason(resource: Resource, value: unknown) {
   if (value !== undefined && value !== null && typeof value !== 'string')
-    throw new AdulaError(422, 'E_REASON', 'سبب الإلغاء غير صالح')
+    throw reasonError('string')
   const reason = typeof value === 'string' && value.trim() ? value.trim() : undefined
   if (!reason) {
-    if (resource.cancel?.requireReason)
-      throw new AdulaError(422, 'E_REASON_REQUIRED', 'سبب الإلغاء مطلوب')
+    if (resource.cancel?.requireReason) throw reasonError('required')
     return undefined
   }
   const field = resource.cancel?.reasonField
     ? resource.fields[resource.cancel.reasonField]
     : undefined
   const limit = field?.type === 'string' ? 255 : 2000
-  if (reason.length > limit)
-    throw new AdulaError(422, 'E_REASON', `سبب الإلغاء أطول من ${limit} حرفاً`)
+  if (reason.length > limit) throw reasonError('maxLength', { max: limit })
   return reason
 }
 

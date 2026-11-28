@@ -18,6 +18,11 @@ export type ResourceDescription = {
   scoped: boolean
   submittable: boolean
   /**
+   * Whether cancelling a submitted document needs a reason (Resource.cancel.requireReason,
+   * #135), so the cancel dialog marks its reason box required. Optional for compatibility.
+   */
+  requireCancelReason?: boolean
+  /**
    * Whether the actor may open «المحذوفات» (the trashed list) and restore records: the
    * resource offers delete and the actor holds it (ADR 046). Optional for compatibility
    * with descriptions built by older code.

@@ -1770,7 +1770,7 @@
     },
     "ResourceDescription": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; label: string; recordLabel: string | null; createLabel: string | null; fields: ResourceField[]; list: string[]; show: string[]; searchable: boolean; canCreate: boolean; scoped: boolean; submittable: boolean; trash?: boolean | undefined; exportable?: boolean | undefined; bulk?: boolean | undefined; printTemplates?: { key: string; label: Label; }[] | undefined; }"
+      "type": "{ name: string; label: string; recordLabel: string | null; createLabel: string | null; fields: ResourceField[]; list: string[]; show: string[]; searchable: boolean; canCreate: boolean; scoped: boolean; submittable: boolean; requireCancelReason?: boolean | undefined; trash?: boolean | undefined; exportable?: boolean | undefined; bulk?: boolean | undefined; printTemplates?: { key: string; label: Label; }[] | undefined; }"
     },
     "ResourceEditor": {
       "kind": "TypeAliasDeclaration",

@@ -55,6 +55,7 @@ export const arabicInterfaceMessages = {
   'ui.actions.deleteDescription': 'سيُنقل السجل إلى «المحذوفات»، ويمكن استعادته منها.',
   'ui.actions.submitDescription': 'بعد الاعتماد لا يمكن تعديل المستند أو بنوده.',
   'ui.actions.cancelReason': 'سبب الإلغاء',
+  'ui.actions.optional': 'اختياري',
   'ui.actions.cancelDescription': 'سيُعاد المستند إلى حالة الإلغاء ولن يُحتسب.',
   'ui.actions.amendDescription':
     'تُنشأ مسودة جديدة منسوخة من هذا المستند الملغي مع بنوده، ويبقى الأصل كما هو.',

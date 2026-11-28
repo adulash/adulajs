@@ -112,6 +112,7 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
     canCreate: resource.actions.includes('create') && ability.can('create', name),
     scoped: resource.scoped,
     submittable: Boolean(resource.submittable),
+    requireCancelReason: Boolean(resource.cancel?.requireReason),
     trash: resource.actions.includes('delete') && ability.can('delete', name),
     exportable: true,
     bulk: (['delete', 'submit', 'cancel', 'update'] as const).some(
