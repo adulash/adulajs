@@ -23,6 +23,7 @@ import {
 } from './lib/release-version.mjs'
 
 const API = 'packages/adula/api/adula-api.json'
+const REVIEWED = 'packages/adula/api/reviewed-changes.json'
 
 function option(args, name) {
   const found = args.find((arg) => arg.startsWith(`--${name}=`))
@@ -43,13 +44,24 @@ async function readJson(path) {
   return JSON.parse(await readFile(path, 'utf8'))
 }
 
+/** The changed exports a reviewer judged additive for `version` (see semverProblems). */
+async function reviewedChanges(root, version) {
+  try {
+    return (await readJson(join(root, REVIEWED)))[version] ?? {}
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw error
+  }
+}
+
 export async function prepare(root, spec, date = new Date().toISOString().slice(0, 10)) {
   const current = (await readJson(join(root, 'packages/adula/package.json'))).version
   const version = nextVersion(current, spec)
   const kind = bumpKind(current, version)
   const previousApi = apiAt(root, current)
   if (previousApi) {
-    const problems = semverProblems(kind, previousApi, await readJson(join(root, API)))
+    const reviewed = await reviewedChanges(root, version)
+    const problems = semverProblems(kind, previousApi, await readJson(join(root, API)), reviewed)
     if (problems.length) throw new Error(problems.join('\n'))
   }
   // Read and check everything before writing anything.
@@ -76,7 +88,8 @@ export async function guard(root, published) {
     const kind = bumpKind(published, version)
     const previousApi = apiAt(root, published)
     if (!previousApi) throw new Error(`Tag v${published} is missing; fetch tags before the guard`)
-    const problems = semverProblems(kind, previousApi, await readJson(join(root, API)))
+    const reviewed = await reviewedChanges(root, version)
+    const problems = semverProblems(kind, previousApi, await readJson(join(root, API)), reviewed)
     if (problems.length) throw new Error(problems.join('\n'))
     return { release: true, version, kind }
   }

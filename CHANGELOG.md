@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* The release API check compares types in canonical form, so the order TypeScript prints
+  union and object members in is no longer a breaking change. A minor release may list
+  reviewed additive changes to existing exports, with their reasons, in
+  `packages/adula/api/reviewed-changes.json`; 2.5.0 lists the fourteen it makes
+  (`docs/releasing.md`).
 * A `belongsTo` field can limit which viewable targets it may newly link: `choices: { where }`
   takes role-rule conditions on the target, such as `{ active: true }` (#116). The form options
   and `GET /resources/:r/options/:field` list matching targets only, and a create, a changed
