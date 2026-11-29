@@ -30,6 +30,8 @@ export type ResourceContext = {
   db: Knex
   registry: ResourceRegistry
   attachments?: AttachmentPreviewOptions
+  /** The IANA time zone of sequence `{YYYY}` years (default UTC). */
+  timeZone?: string
 }
 
 /**

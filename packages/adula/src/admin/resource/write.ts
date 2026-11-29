@@ -9,7 +9,7 @@ import type {
   SerializedRecord,
 } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
-import { fieldValue, isMultipleAttachment } from '../../resource/values.js'
+import { fieldValue, isMultipleAttachment, TEXT_LIMITS } from '../../resource/values.js'
 import {
   applyVisibility,
   missingDefaults,
@@ -31,7 +31,7 @@ import {
   notFound,
   requiredField,
 } from '../errors.js'
-import { sequence } from '../../services/settings.js'
+import { advanceSequence, parseSequence, sequence } from '../../services/settings.js'
 import { indexKeyColumn, resourceSchema } from '../../database/schema.js'
 import type { FieldChange } from '../../events/record_mutation.js'
 import {
@@ -203,6 +203,70 @@ function sameStoredValue(field: Field, stored: unknown, value: unknown) {
   }
 }
 
+/** A sequence value written by module code without the reason that keeping one needs. */
+function sequenceWithoutReason(key: string) {
+  return new AdulaError(
+    422,
+    'E_FIELD_NOT_WRITABLE',
+    `Field is not writable: ${key} (a sequence field keeps an explicit number only with a systemSave reason)`
+  )
+}
+
+/**
+ * The sequence numbers a system write keeps instead of issuing new ones (#136), such as the
+ * number a document carried in a previous system. Each needs the write's `reason`, is a
+ * non-empty string that fits the column, and must not be held by another record of the
+ * resource, deleted or cancelled ones included, since a number once issued names one
+ * document. A number in the sequence's own format (a counter of at most 15 digits) moves
+ * its counter past it, so the sequence never issues it again. A transaction advisory lock
+ * on the value serializes concurrent writers of the same kept number, and the counter's
+ * row lock serializes a kept number with a create issuing the same one.
+ */
+async function keepSequenceNumbers(
+  trx: Knex.Transaction,
+  resource: Resource,
+  input: RecordData,
+  id: number | undefined,
+  existing: RecordData,
+  system: SystemWrite
+) {
+  const kept = new Map<string, string>()
+  for (const [key, field] of Object.entries(resource.fields)) {
+    if (!field.sequence || !(key in input)) continue
+    const raw = input[key]
+    const value = typeof raw === 'string' ? raw.trim() : raw
+    if (id !== undefined && value === existing[key]) continue
+    const name = labelText(field.label)
+    if (!system.reason?.trim()) throw sequenceWithoutReason(key)
+    const limit = TEXT_LIMITS[field.type] ?? 255
+    if (typeof value !== 'string' || !value || value.length > limit)
+      throw new AdulaError(
+        422,
+        'E_SEQUENCE_VALUE',
+        `${name}: الرقم المحفوظ يجب أن يكون نصًا غير فارغ لا يتجاوز ${limit} حرفًا`
+      )
+    const column = field.column ?? columnName(key)
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [
+      `adula.sequence:${resource.name}.${column}:${value}`,
+    ])
+    // The counter moves before the holder check: its row lock waits for any open
+    // transaction that issued a number from it, so the check (a new READ COMMITTED
+    // statement) sees that record once it commits and answers 409 instead of a second copy.
+    const parsed = parseSequence(field.sequence, field.sequenceFormat, value)
+    if (parsed) await advanceSequence(trx, parsed.counter, parsed.value)
+    const holder = trx(resource.name).where(column, value)
+    if (id !== undefined) holder.whereNot('id', id)
+    if (await holder.first('id'))
+      throw new AdulaError(
+        409,
+        'E_DUPLICATE',
+        translate('errors.E_DUPLICATE.fields', currentLanguage(), { fields: name })
+      )
+    kept.set(key, value)
+  }
+  return kept
+}
+
 /** Replaces the links of one manyToMany field by difference: removed pairs go, new pairs come. */
 async function syncLinks(
   trx: Knex.Transaction,
@@ -309,6 +373,10 @@ export async function persist(
     ? buildAbility([{ action: 'manage', subject: 'all' }], registry.all())
     : authorizeAction(ctx, resource, actor, action)
   const form = system ? systemInput(resource, input) : writableInput(resource, input)
+  // A create cannot hold the stored number already, so a missing reason is answered first.
+  if (system && id === undefined && !system.reason?.trim())
+    for (const key of Object.keys(form))
+      if (resource.fields[key]?.sequence) throw sequenceWithoutReason(key)
   const load = (db: Knex, target: Resource, key: number, lock: boolean | 'share' = false) =>
     system ? findAny(db, target, key, lock) : find(db, target, actor, ability, key, lock)
   const check = (target: Resource, act: Action, record: RecordData) => {
@@ -430,8 +498,16 @@ export async function persist(
       if (field.sequence)
         throw new AdulaError(422, 'E_SEQUENCE_READONLY', 'Sequence fields are generated')
     }
+    const keptNumbers = system
+      ? await keepSequenceNumbers(trx, resource, form, id, existing, system)
+      : new Map<string, string>()
     for (const [key, field] of Object.entries(resource.fields))
-      if (field.sequence && id === undefined) candidate[key] = await sequence(trx, field.sequence)
+      if (keptNumbers.has(key)) candidate[key] = keptNumbers.get(key)
+      else if (field.sequence && id === undefined)
+        candidate[key] = await sequence(trx, field.sequence, {
+          format: field.sequenceFormat,
+          timeZone: ctx.timeZone,
+        })
     const hookContext = (record: RecordData): HookContext => ({
       trx,
       userId: actor.id,
@@ -810,7 +886,11 @@ export async function amend(
     for (const [key, field] of Object.entries(resource.fields)) {
       if (field.type === 'hasMany' || field.type === 'manyToMany' || !(key in source)) continue
       const column = field.column ?? columnName(key)
-      if (field.sequence) values[column] = await sequence(trx, field.sequence)
+      if (field.sequence)
+        values[column] = await sequence(trx, field.sequence, {
+          format: field.sequenceFormat,
+          timeZone: ctx.timeZone,
+        })
       else if (field.type === 'attachment') continue
       else {
         values[column] = storedValue(field, source[key])
