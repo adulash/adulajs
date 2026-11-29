@@ -830,7 +830,7 @@
     },
     "Field": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; default?: string[] | Scalar | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"date\" | \"datetime\" | \"json\"; } | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; choices?: { where: Conditions; } | undefined; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
+      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: string[] | Scalar | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"date\" | \"datetime\" | \"json\"; } | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; choices?: { where: Conditions; } | undefined; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
     },
     "FIELD_TYPES": {
       "kind": "VariableDeclaration",
@@ -870,7 +870,7 @@
     },
     "formatSequence": {
       "kind": "FunctionDeclaration",
-      "type": "(key: string, value: string | number | bigint) => string"
+      "type": "(key: string, value: string | number | bigint, options?: { format?: string | undefined; year?: string | number | undefined; } | undefined) => string"
     },
     "GoogleDriveEndpoints": {
       "kind": "TypeAliasDeclaration",
@@ -1934,7 +1934,11 @@
     },
     "sequence": {
       "kind": "FunctionDeclaration",
-      "type": "(trx: Transaction<any, any[]>, key: string) => Promise<string>"
+      "type": "(trx: Transaction<any, any[]>, key: string, options?: SequenceOptions | undefined) => Promise<string>"
+    },
+    "SequenceOptions": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ format?: string | undefined; timeZone?: string | undefined; now?: Date | undefined; }"
     },
     "SequenceRow": {
       "kind": "TypeAliasDeclaration",
@@ -2390,7 +2394,7 @@
     },
     "Field": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; default?: string[] | Scalar | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"date\" | \"datetime\" | \"json\"; } | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; choices?: { where: Conditions; } | undefined; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
+      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: string[] | Scalar | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"date\" | \"datetime\" | \"json\"; } | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; choices?: { where: Conditions; } | undefined; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
     },
     "FieldOption": {
       "kind": "TypeAliasDeclaration",

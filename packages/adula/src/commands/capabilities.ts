@@ -36,6 +36,7 @@ export const FIELD_OPTIONS = [
   'filterable',
   'permissionLevel',
   'sequence',
+  'sequenceFormat (ORD-{YYYY}-{0000}: counter per year; systemSave with a reason keeps an imported number)',
   'column',
   'default (create prefill, server default and column default)',
   'visibleWhen ({ sibling: value | values }; hidden fields are stored empty and not required)',
