@@ -171,7 +171,8 @@ names joined with «، »; import does not accept attachment columns. See ADR 04
 | `searchable` | Part of the generated full-text vector. Only string, text, email, url, phone, enum and lookup. |
 | `filterable` | Offered as a list filter. |
 | `permissionLevel` | Field-level access level for role rules. |
-| `sequence` | Numbering sequence key; the value is assigned on create. |
+| `sequence` | Numbering sequence key; the value is assigned on create and users cannot write it (422 `E_FIELD_NOT_WRITABLE`). Module code may keep a number an earlier system issued: `systemSave(name, { number: 'OLD-17' }, undefined, { actorId, reason })` stores it when no other record of the resource holds it, deleted or cancelled ones included (409 `E_DUPLICATE`); without `reason` it is 422 `E_FIELD_NOT_WRITABLE`. A kept number written in the sequence's own format moves its counter past it, so it is never issued again. |
+| `sequenceFormat` | The pattern of the numbers `sequence` issues: literal text, `{YYYY}` for the year and exactly one counter `{0000}` padded to that many digits (longer numbers keep every digit). `'ORD-{YYYY}-{0000}'` issues ORD-2026-0001, and a format with `{YYYY}` restarts its counter each year (the sequences row `ORD.2026`). The year follows the `ResourceService` `timeZone` option (the starter passes `config/adula.ts` `timeZone`; default UTC). Without it the format is `<key>-{000000}` (ORD-000042), as before. Fields sharing a key must share the format. |
 | `column` | Column name when it is not the snake_case key. |
 
 multiSelect, manyToMany and hasMany fields cannot be `unique`, `sortable` or `searchable`,

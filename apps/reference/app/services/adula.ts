@@ -43,7 +43,11 @@ let appearanceService: Appearance | undefined
 
 export function adula() {
   const knex = db.connection().getWriteClient()
-  const resources = new ResourceService(knex, registry, { attachments: adulaConfig.attachments })
+  // timeZone decides the {YYYY} year of sequenceFormat numbers (#136).
+  const resources = new ResourceService(knex, registry, {
+    attachments: adulaConfig.attachments,
+    timeZone: adulaConfig.timeZone,
+  })
   const actors = new ActorStore(knex, registry, {
     get: async (key) => (await cache.get<Actor>({ key })) ?? undefined,
     set: async (key, value) => {
