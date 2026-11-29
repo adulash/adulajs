@@ -116,13 +116,14 @@ export function writableInput(resource: Resource, input: RecordData) {
 
 /**
  * Values module code may write through ResourceService.systemSave: every stored field
- * except sequences and inline children, plus the organization unit when it is not inherited.
+ * except inline children, plus the organization unit when it is not inherited. A sequence
+ * field is accepted here; persist() requires a reason and a value no record holds.
  */
 export function systemInput(resource: Resource, input: RecordData) {
   for (const key of Object.keys(input)) {
     const field = resource.fields[key]
     const unit = key === 'orgUnitId' && resource.scoped && !resource.scope
-    if (!unit && (!field || field.type === 'hasMany' || field.sequence))
+    if (!unit && (!field || field.type === 'hasMany'))
       throw new AdulaError(422, 'E_FIELD_NOT_WRITABLE', `Field is not writable: ${key}`)
   }
   return Object.fromEntries(Object.entries(input).filter(([key]) => key in resource.fields))
