@@ -203,11 +203,12 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       updated: { ...values, endDate: '2026-11-07' },
     }
   },
+  // A category is retired by clearing `active` (#116).
   supply_categories: ({ unique }) => ({
     input: { name: `فئة ${unique}` },
-    expected: { name: `فئة ${unique}` },
-    update: { name: `فئة محدثة ${unique}` },
-    updated: { name: `فئة محدثة ${unique}` },
+    expected: { name: `فئة ${unique}`, active: true },
+    update: { name: `فئة محدثة ${unique}`, active: false },
+    updated: { name: `فئة محدثة ${unique}`, active: false },
   }),
   // Every 2.2 field type: canonical values are what the server stores and returns (ADR 045).
   suppliers: async ({ userId, orgUnitId, unique }) => {
@@ -233,6 +234,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
         rating: '4',
         paymentMethods: ['cheque', 'bank', 'cheque'],
         categories: [Number(category.id)],
+        primaryCategory: Number(category.id),
       },
       expected: {
         ...common,
@@ -248,6 +250,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
         rating: '4.0',
         paymentMethods: ['bank', 'cheque'],
         categories: [Number(category.id)],
+        primaryCategory: Number(category.id),
       },
       update: {
         ...common,
@@ -256,6 +259,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
         commercialRegister: '1010123456',
         paymentMethods: ['cash'],
         categories: [],
+        primaryCategory: Number(category.id),
       },
       updated: {
         ...common,
@@ -265,6 +269,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
         commercialRegister: null,
         paymentMethods: ['cash'],
         categories: [],
+        primaryCategory: Number(category.id),
       },
     }
   },
