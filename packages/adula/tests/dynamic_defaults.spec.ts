@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { errors as vineErrors } from '@vinejs/vine'
 import {
+  ImportBatches,
   ResourceRegistry,
   ResourceService,
   createResourceTable,
@@ -185,11 +186,14 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
     // Static limits are refused the same way.
     const early = await refusal(() => service.save(report.name, admin, { openedOn: '2019-12-31' }))
     assert.deepEqual(early, [{ field: 'openedOn', rule: 'date.afterOrEqual' }])
-    // System writes follow the relative limits too.
-    const system = await refusal(() =>
-      service.systemSave(report.name, { reportedOn: '2099-01-01' }, undefined, { actorId: 1 })
+    // Module code brings dates as they were (2.5.0 decision).
+    const system = await service.systemSave(
+      report.name,
+      { followUpOn: '2020-01-01', openedOn: '2019-12-31' },
+      undefined,
+      { actorId: 1 }
     )
-    assert.deepEqual(system, [{ field: 'reportedOn', rule: 'date.beforeOrEqual' }])
+    assert.include(system, { followUpOn: '2020-01-01', openedOn: '2019-12-31' })
   })
 
   test('an unchanged value outside a relative limit never blocks an edit', async ({ assert }) => {
@@ -210,6 +214,25 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
       service.save(report.name, admin, { followUpOn: addDays(today(), -2) }, id)
     )
     assert.deepEqual(moved, [{ field: 'followUpOn', rule: 'date.afterOrEqual' }])
+  })
+
+  test('an import keeps a historical date outside the limits', async ({ assert }) => {
+    const imports = new ImportBatches(db, registry, service, { load: async () => admin })
+    const batch = await imports.create(report.name, admin, {
+      fileName: 'reports.csv',
+      content: 'المرجع,موعد المتابعة,الافتتاح\nفاتورة قديمة,2020-01-01,2019-12-31\n',
+    })
+    assert.deepEqual(batch.mapping, { 0: 'reference', 1: 'followUpOn', 2: 'openedOn' })
+    await imports.start(batch.id, admin, batch.mapping)
+    const result = await imports.process()
+    assert.include(result, { created: 1, failed: 0 })
+    const imported = await db(report.name).where('reference', 'فاتورة قديمة').first()
+    assert.exists(imported)
+    // A user's own save right after is still limited.
+    const refused = await refusal(() =>
+      service.save(report.name, admin, { followUpOn: '2020-01-01' })
+    )
+    assert.deepEqual(refused, [{ field: 'followUpOn', rule: 'date.afterOrEqual' }])
   })
 
   test('amending a cancelled document refuses a date a relative limit now excludes', async ({

@@ -105,6 +105,18 @@ type SystemWrite = {
 }
 
 /**
+ * Transactions of writes that bring records as they were (2.5.0 decision, «نقبل الاستيراد»):
+ * an import may keep a belongsTo link outside `choices` (#116) and a date outside `min`/`max`
+ * (#115), like module code's systemSave. Users' own saves and amended copies stay checked.
+ */
+const historicalWrites = new WeakSet<Knex.Transaction>()
+
+/** Marks a transaction whose resource writes import records as they were; see historicalWrites. */
+export function keepHistoricalValues(trx: Knex.Transaction) {
+  historicalWrites.add(trx)
+}
+
+/**
  * Refuses a date or datetime outside the field's `min`/`max` (#115) with 422 on the field. A
  * static limit holds for every value; a relative one ('today', 'now') only when `changed`
  * (a create, a changed value or an amended copy). Canonical values compare as text. The
@@ -548,15 +560,17 @@ export async function persist(
           )
       }
       // Date limits (#115): a relative one only on a create or a changed value, so a record
-      // dated yesterday under `min: 'today'` stays editable.
-      await requireDateLimits(
-        trx,
-        key,
-        field,
-        candidate[key],
-        id === undefined || candidate[key] !== existing[key],
-        clock
-      )
+      // dated yesterday under `min: 'today'` stays editable. Module code and imports bring
+      // dates as they were (2.5.0 decision).
+      if (!system && !historicalWrites.has(trx))
+        await requireDateLimits(
+          trx,
+          key,
+          field,
+          candidate[key],
+          id === undefined || candidate[key] !== existing[key],
+          clock
+        )
       // Shared lock: a value disabled or deleted by an administrator in a concurrent transaction
       // cannot be stored after the check (LookupsAdmin refuses while a stored record uses it).
       if (field.type === 'lookup' && candidate[key] !== null && candidate[key] !== undefined) {
