@@ -1,4 +1,11 @@
-import { localizeText, messageKeyOf } from '../languages/catalog.js'
+import { errors as vineErrors } from '@vinejs/vine'
+import {
+  currentLanguage,
+  localizeText,
+  messageKeyOf,
+  translate,
+  type MessageParams,
+} from '../languages/catalog.js'
 
 /**
  * A refusal the caller can act on. The message is Arabic text from the catalog
@@ -83,4 +90,23 @@ export function invalidInline(message: string) {
 /** 422 E_INLINE_SCOPE: inline rows and their parent must share one organization unit. */
 export function inlineScope(message: string) {
   return new AdulaError(422, 'E_INLINE_SCOPE', message)
+}
+
+/**
+ * 422 E_VALIDATION_ERROR on one field, shaped like the derived validator's errors
+ * (`errors: [{ field, message, rule }]`), so forms show it under the field. `rule` names
+ * the catalog message `validation.<rule>`.
+ */
+export function fieldError(field: string, rule: string, params: MessageParams = {}) {
+  return new vineErrors.E_VALIDATION_ERROR([
+    { field, rule, message: translate(`validation.${rule}`, currentLanguage(), params) },
+  ])
+}
+
+/**
+ * A link the write may not make: the linked record is missing, deleted or outside what the
+ * actor may view. A 422 naming the field, like any other field error (#130).
+ */
+export function invalidReference(field: string) {
+  return fieldError(field, 'reference')
 }
