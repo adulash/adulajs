@@ -220,9 +220,15 @@ test.group('Per-request defaults and date limits (#115)', (group) => {
     const imports = new ImportBatches(db, registry, service, { load: async () => admin })
     const batch = await imports.create(report.name, admin, {
       fileName: 'reports.csv',
-      content: 'المرجع,موعد المتابعة,الافتتاح\nفاتورة قديمة,2020-01-01,2019-12-31\n',
+      content:
+        'المرجع,تاريخ البلاغ,موعد المتابعة,الافتتاح\nفاتورة قديمة,2019-12-30,2020-01-01,2019-12-31\n',
     })
-    assert.deepEqual(batch.mapping, { 0: 'reference', 1: 'followUpOn', 2: 'openedOn' })
+    assert.deepEqual(batch.mapping, {
+      0: 'reference',
+      1: 'reportedOn',
+      2: 'followUpOn',
+      3: 'openedOn',
+    })
     await imports.start(batch.id, admin, batch.mapping)
     const result = await imports.process()
     assert.include(result, { created: 1, failed: 0 })
