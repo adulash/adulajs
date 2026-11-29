@@ -205,7 +205,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
   },
   // A category is retired by clearing `active` (#116).
   supply_categories: ({ unique }) => ({
-    input: { name: `فئة ${unique}` },
+    input: { name: `فئة ${unique}`, active: true },
     expected: { name: `فئة ${unique}`, active: true },
     update: { name: `فئة محدثة ${unique}`, active: false },
     updated: { name: `فئة محدثة ${unique}`, active: false },
