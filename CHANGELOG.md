@@ -12,6 +12,10 @@
   limits, numeric limits, `options`, the attachment's `accept`, `maxSize`, `multiple` and
   `max`, and the relation target and join table (#98). Shared presentation keys
   (`sortable`, `filterable`, `permissionLevel`) stay out.
+* Resource hooks receive `existing` (the stored record, `null` on create), `changes` (the
+  changed field keys), `system` (module-code write) and `reason` in `HookContext`, so
+  `beforeSave` / `afterSave` compare with the stored values and tell a user write from
+  `systemSave` or `rehome` without a query (#134).
 
 ## 2.4.0 — 2026-11-20
 
