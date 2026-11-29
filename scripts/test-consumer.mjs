@@ -163,7 +163,7 @@ if (!reuse) {
   // migration:run below must succeed without editing any generated file.
   assert(!createdSource.includes('"owner"'), 'The create-migration still links a later table')
   const [later] = files.filter((name) => name.endsWith('_create_sample_owners.ts'))
-  const deferred = later.replace(/\.ts$/, '_link_samples.ts')
+  const deferred = later.replace(/_create_sample_owners\.ts$/, '_link_samples.ts')
   assert(files.includes(deferred), `adula:resource:snapshot did not write ${deferred}`)
   assert(
     (await readFile(join(migrations, deferred), 'utf8')).includes('"owner"'),

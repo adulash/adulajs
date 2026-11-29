@@ -10,7 +10,7 @@
 * `adula:resource:snapshot` no longer refuses a `belongsTo` or `manyToMany` field that links
   a table whose create-migration runs later (#99): it keeps the field (and any composite
   `unique` key naming it) out of the create-migration and writes a deferred migration,
-  `<latest target create-migration>_link_<name>` in the target's folder, that adds it right
+  `<timestamp of the latest target create-migration>_link_<name>` in the target's folder, that adds it right
   after the target table exists, NOT NULL included. `migration:run` then succeeds on a fresh
   database without editing the generated files. Self-references stay in the
   create-migration; a cycle defers only the relation of the create-migration that runs

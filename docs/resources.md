@@ -45,7 +45,7 @@ lookup fields). When a `belongsTo` or `manyToMany` field links a table whose
 create-migration runs later (whose foreign key would fail on a fresh database), the
 command keeps that field, and any composite `unique` key naming it, out of the
 create-migration and writes it to a deferred migration
-`<latest target create-migration>_link_<name>` in that target's folder, so it runs
+`<timestamp of the latest target create-migration>_link_<name>` in that target's folder, so it runs
 right after the target table is created whatever the folder order. It warns for each
 deferred field, and `migration:run` succeeds without editing the files. The deferred
 migration adds the columns with `alterResourceTable`, then sets NOT NULL on required

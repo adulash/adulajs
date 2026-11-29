@@ -733,19 +733,27 @@ test.group('Resource migrations generated from definitions', (group) => {
         diagnoseResourceSnapshots(pending, (name) => definitions.get(name)).status,
         'pass'
       )
-      // The deferred migration sorts right after the latest target, in either sort mode.
-      const neighbours = [
-        `${migrations[2].name}.ts`,
-        deferredFile,
-        join(folders[2], '2_create_x.ts'),
-      ]
-      assert.deepEqual(
-        [...neighbours].sort((a, b) =>
-          a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
-        ),
-        [neighbours[2], neighbours[0], neighbours[1]]
-      )
-      assert.deepEqual([...neighbours].sort().slice(-2), [neighbours[0], neighbours[1]])
+      // The deferred migration sorts after the latest target in both of Lucid's sort modes
+      // (file names with extension, plain or natural), also for an unusual target name.
+      const natural = (a: string, b: string) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      for (const target of ['1764000000002_create_rd99_tags', '9_create_rd99_tags', 'tags']) {
+        const deferredName = basename(
+          deferredMigrationName({ after: join(folders[2], target), resource: shop.name })
+        )
+        const names = [
+          `${target}.ts`,
+          `${deferredName}.ts`,
+          '2_create_x.ts',
+          '1764000000009_create_x.ts',
+        ]
+        for (const sorted of [[...names].sort(), [...names].sort(natural)])
+          assert.isAbove(
+            sorted.indexOf(`${deferredName}.ts`),
+            sorted.indexOf(`${target}.ts`),
+            `${target}: ${sorted.join(', ')}`
+          )
+      }
       // migration:run: every folder in order, its files sorted, each file's up() as written.
       const client = { getWriteClient: () => db }
       for (const entry of pending) {
