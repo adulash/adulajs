@@ -542,6 +542,12 @@ test.group('Resource migrations generated from definitions', (group) => {
     })
     const snapshot = JSON.parse(JSON.stringify(resourceSnapshot(kinds)))
     assert.equal(snapshot.fields.kind.group, 'rd_kind')
+    // The embedded snapshot is what the generated migration passes to createResourceTable.
+    const embedded = rewriteResourceSnapshot(
+      `await createResourceTable(this.db.getWriteClient(), ${JSON.stringify({ name: 'rd_kinds', scoped: false, fields: {} })})\n  }`,
+      resourceSnapshot(kinds)
+    )
+    assert.include(embedded, '"group": "rd_kind"')
     // A table created without the lookup gets it back through an addition with its group.
     await createResourceTable(db, { ...kinds, fields: { name: kinds.fields.name } })
     const addition = resourceAddition(kinds, await schemaDrift(db, kinds))
@@ -549,6 +555,71 @@ test.group('Resource migrations generated from definitions', (group) => {
       addition.fields?.kind && 'group' in addition.fields.kind && addition.fields.kind.group,
       'rd_kind'
     )
+  })
+
+  test('snapshots keep every type-specific key of a field', ({ assert }) => {
+    const option = (value: string) => ({ value, label: label(value) })
+    const fields = {
+      code: {
+        type: 'string',
+        format: 'email',
+        min: 3,
+        max: 80,
+        pattern: '[a-z@.]+',
+        label: label('الرمز'),
+      },
+      qty: { type: 'integer', min: 0, max: 99, label: label('الكمية') },
+      ratio: {
+        type: 'percent',
+        precision: 5,
+        scale: 1,
+        min: '0',
+        max: '100',
+        label: label('النسبة'),
+      },
+      state: { type: 'enum', options: [option('a'), option('b')], label: label('الحالة') },
+      colors: {
+        type: 'multiSelect',
+        options: [option('red')],
+        min: 1,
+        max: 1,
+        label: label('الألوان'),
+      },
+      tags: {
+        type: 'manyToMany',
+        resource: 'rd_tags',
+        table: 'rd_tagging',
+        label: label('الوسوم'),
+      },
+      files: {
+        type: 'attachment',
+        accept: ['pdf'],
+        maxSize: '5mb',
+        multiple: true,
+        max: 3,
+        label: label('الملفات'),
+      },
+      parent: { type: 'belongsTo', resource: 'rd_parents', label: label('الأصل') },
+      kind: { type: 'lookup', group: 'rd_kind', label: label('النوع') },
+    } as const
+    const snapshot = resourceSnapshot({ name: 'rd_keys', scoped: false, fields } as never)
+    for (const [key, field] of Object.entries(fields))
+      assert.deepInclude(snapshot.fields[key], field, key)
+    // Presentation keys shared by every type stay out; hasMany has no column to embed.
+    const listed = resourceSnapshot({
+      name: 'rd_keys',
+      scoped: false,
+      fields: {
+        name: { type: 'string', sortable: true, filterable: true, label: label('الاسم') },
+        lines: {
+          type: 'hasMany',
+          resource: 'rd_lines',
+          foreignKey: 'keyId',
+          label: label('البنود'),
+        },
+      },
+    } as never)
+    assert.deepEqual(listed.fields, { name: { type: 'string', label: label('الاسم') } })
   })
 
   test('a definition that gained version: true gets its column from the migration', async ({
