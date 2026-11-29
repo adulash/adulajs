@@ -1,5 +1,5 @@
 import type { Field, Resource } from '../resource/types.js'
-import { decimalShape } from '../resource/values.js'
+import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 import { columnName, identifier } from '../resource/define_resource.js'
 import { fieldColumnType } from '../database/schema.js'
 
@@ -20,7 +20,7 @@ export function fieldSnapshot(field: Field): Field {
     ...(field.type === 'manyToMany' && field.table ? { table: field.table } : {}),
     ...(field.column ? { column: field.column } : {}),
     ...(field.required ? { required: true } : {}),
-    ...(field.unique ? { unique: true } : {}),
+    ...(field.unique ? { unique: uniqueIgnoresCase(field) ? { ignoreCase: true } : true } : {}),
     ...(field.searchable ? { searchable: true } : {}),
     ...(field.sequence ? { sequence: field.sequence } : {}),
     // The resolved numeric shape: replay never depends on the package's defaults.
