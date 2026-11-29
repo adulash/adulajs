@@ -9,6 +9,7 @@ import type { ResourceService } from '../admin/resource_service.js'
 import type { ResourceRegistry } from '../resource/registry.js'
 import type { Field, RecordData, Resource } from '../resource/types.js'
 import { columnName } from '../resource/define_resource.js'
+import { uniqueIgnoresCase } from '../resource/values.js'
 import { AdulaError } from '../admin/errors.js'
 import { notifyWithTemplate } from '../core/message_templates.js'
 import { translate } from '../languages/catalog.js'
@@ -666,9 +667,12 @@ export class ImportBatches {
         const value = input[matchField]
         if (value === null || value === undefined)
           throw new Error(`${field.label.ar}: قيمة المطابقة مطلوبة`)
-        const reachable = scope(`${resource.name} as r`)
-          .whereNull('r.deleted_at')
-          .where(`r.${field.column ?? columnName(matchField)}`, value as string)
+        const column = `r.${field.column ?? columnName(matchField)}`
+        const reachable = scope(`${resource.name} as r`).whereNull('r.deleted_at')
+        // A case-insensitive unique field matches the way its lower(column) index compares.
+        if (uniqueIgnoresCase(field))
+          reachable.whereRaw('lower(??) = lower(?)', [column, value as string])
+        else reachable.where(column, value as string)
         accessibleBy(
           reachable,
           buildAbility(actor.rules, this.registry.all()),
@@ -714,9 +718,11 @@ export class ImportBatches {
     const repeats = new Set<number>()
     for (const [column, key] of Object.entries(mapping)) {
       if (!resource.fields[key]?.unique) continue
+      const ignoreCase = uniqueIgnoresCase(resource.fields[key])
       const seen = new Map<string, number>()
       rows.forEach((cells, index) => {
-        const value = (cells[Number(column)] ?? '').trim()
+        const cell = (cells[Number(column)] ?? '').trim()
+        const value = ignoreCase ? cell.toLowerCase() : cell
         if (!value) return
         const first = seen.get(value)
         if (first === undefined) seen.set(value, index)

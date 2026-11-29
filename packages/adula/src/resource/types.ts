@@ -58,9 +58,13 @@ export type Field = {
   /**
    * A partial unique index over live rows (`WHERE deleted_at IS NULL`); on a submittable
    * resource cancelled documents do not count. Not on multiSelect, manyToMany or hasMany.
+   * `{ ignoreCase: true }` (string, text, email, url and phone only) indexes `lower(column)`
+   * instead, so `AB-1` and `ab-1` are duplicates; the stored value keeps its letters.
+   * Arabic has no letter case, so Arabic text is compared exactly as before (hamza forms,
+   * tā' marbūṭa and diacritics are not folded).
    * @default false
    */
-  unique?: boolean
+  unique?: boolean | { ignoreCase: boolean }
   /**
    * Allowed in the list `sort` parameter. Not on multiSelect, manyToMany or hasMany.
    * @default false
@@ -85,9 +89,20 @@ export type Field = {
   permissionLevel?: number
   /**
    * Numbering sequence key; the next number is assigned on create and the field is not
-   * part of the form input.
+   * part of the form input. Module code may keep an existing number instead (an import
+   * from a previous system): `systemSave` with a `reason` stores an explicit value that no
+   * other record of the resource holds, deleted ones included.
    */
   sequence?: string
+  /**
+   * The pattern of the numbers `sequence` issues: literal text, `{YYYY}` for the year
+   * (the counter then restarts every year) and exactly one counter `{0000}`, padded to
+   * that many digits. `'ORD-{YYYY}-{0000}'` issues ORD-2026-0001. The year follows the
+   * ResourceService `timeZone` option. A kept number written in this pattern moves the
+   * counter past it, so it is never issued again.
+   * @default `<sequence>-{000000}` (ORD-000042)
+   */
+  sequenceFormat?: string
   /**
    * Applied on create when the input omits the key (server side, before validation),
    * prefilled in the create form, and the column default for scalar types. An array
@@ -347,7 +362,22 @@ export type Resource = {
   }
 }
 /** What a hook receives: the write transaction, the acting user's id and the action. */
-export type HookContext = { trx: Knex.Transaction; userId: number; action: Action }
+export type HookContext = {
+  trx: Knex.Transaction
+  userId: number
+  action: Action
+  /** The stored record before this write (locked in `trx`); null on create. */
+  existing: RecordData | null
+  /**
+   * Field keys whose value differs from `existing`: in beforeSave the record as submitted
+   * and merged so far, in afterSave the stored result. On create, every field given a value.
+   */
+  changes: string[]
+  /** True for module-code writes (systemSave, rehome), false for a user's write. */
+  system: boolean
+  /** The reason module code gave (systemSave `reason`), when any. */
+  reason?: string
+}
 /** A changeable list value a module needs before its records can be saved. */
 export type ModuleLookup = {
   /** The stored value. */

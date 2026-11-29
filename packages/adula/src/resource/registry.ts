@@ -1,6 +1,7 @@
 import type { Module, Resource } from './types.js'
 import { assertLabel, identifier, joinTable } from './define_resource.js'
 import { assertPrintTemplateColumns } from '../integrations/print_templates.js'
+import { yearlySequence } from '../services/settings.js'
 
 export class ResourceRegistry {
   #resources = new Map<string, Resource>()
@@ -45,6 +46,27 @@ export class ResourceRegistry {
           throw new Error(`Module ${module.name}: role ${role.key} needs a name`)
         roleKeys.add(role.key)
       }
+    }
+    // Fields sharing a sequence key share its counter, so they must issue the same pattern.
+    const formats = new Map<string, { format: string | undefined; where: string }>()
+    for (const resource of next.all())
+      for (const [key, field] of Object.entries(resource.fields)) {
+        if (!field.sequence) continue
+        const seen = formats.get(field.sequence)
+        if (seen && seen.format !== field.sequenceFormat)
+          throw new Error(
+            `${resource.name}.${key}: sequence ${field.sequence} has another sequenceFormat in ${seen.where}`
+          )
+        formats.set(field.sequence, {
+          format: field.sequenceFormat,
+          where: `${resource.name}.${key}`,
+        })
+      }
+    // A yearly sequence counts in rows `<key>.<year>`; no other key may look like one.
+    for (const [key, { where }] of formats) {
+      const owner = /^(.*)\.\d{4}$/.exec(key)?.[1]
+      if (owner !== undefined && yearlySequence(formats.get(owner)?.format))
+        throw new Error(`${where}: sequence ${key} is a yearly counter of sequence ${owner}`)
     }
     const tables = new Set(next.all().map((resource) => resource.name))
     for (const resource of next.all())

@@ -7,6 +7,7 @@ import {
   isMultipleAttachment,
 } from './values.js'
 import { assertPrintTemplates } from '../integrations/print_templates.js'
+import { sequenceFormatProblem } from '../services/settings.js'
 
 export function identifier(value: string): string {
   if (!/^[a-z][a-z0-9_]*$/.test(value)) throw new Error(`Unsafe SQL identifier: ${value}`)
@@ -140,6 +141,21 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
         )
     }
   }
+  if (raw.unique !== undefined && typeof raw.unique !== 'boolean') {
+    const unique = raw.unique as Record<string, unknown> | null
+    if (
+      !unique ||
+      typeof unique !== 'object' ||
+      Array.isArray(unique) ||
+      Object.keys(unique).some((option) => option !== 'ignoreCase') ||
+      typeof unique.ignoreCase !== 'boolean'
+    )
+      throw new Error(`${context}: unique must be true, false or { ignoreCase: boolean }`)
+    if (unique.ignoreCase && !TEXT_TYPES.includes(field.type))
+      throw new Error(
+        `${context}: unique.ignoreCase applies to string, text, email, url and phone fields only`
+      )
+  }
   if (COLLECTIONS.includes(field.type) || isMultipleAttachment(field))
     for (const flag of ['sortable', 'searchable', 'unique'] as const)
       if (field[flag]) throw new Error(`${context}: ${field.type} fields cannot be ${flag}`)
@@ -148,6 +164,11 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
     !['string', 'text', 'email', 'url', 'phone', 'enum', 'lookup'].includes(field.type)
   )
     throw new Error(`${context}: only text fields can be searchable`)
+  if (raw.sequenceFormat !== undefined) {
+    if (!field.sequence) throw new Error(`${context}: sequenceFormat needs sequence`)
+    const problem = sequenceFormatProblem(raw.sequenceFormat)
+    if (problem) throw new Error(`${context}: ${problem}`)
+  }
   if (field.default !== undefined) {
     if (NO_DEFAULT.includes(field.type) || field.sequence)
       throw new Error(`${context}: ${field.type} fields cannot declare a default`)

@@ -1,6 +1,7 @@
 import type { Knex } from 'knex'
 import type { Field, Resource } from '../resource/types.js'
 import {
+  indexKeyColumn,
   resourceSchema,
   type ResourceAddition,
   type ResourceColumn,
@@ -55,14 +56,22 @@ async function liveColumns(db: Knex, table: string) {
 
 type LiveUniqueIndex = { name: string; predicate: string; key: string }
 
+/** The comparable key of an index: its sorted parts, `lower:<column>` for lower(column). */
+const indexKey = (parts: readonly { column: string; ignoreCase: boolean }[]) =>
+  parts
+    .map((part) => (part.ignoreCase ? `lower:${part.column}` : part.column))
+    .sort()
+    .join(',')
+
 async function liveUniqueIndexes(db: Knex, table: string): Promise<LiveUniqueIndex[]> {
+  // pg_get_indexdef(index, n, true) spells each key part: a column name, or an expression
+  // such as lower(code::text) for a case-insensitive index (#137).
   const result = await db.raw(
     `SELECT i.relname AS name, pg_get_expr(x.indpred, x.indrelid) AS predicate,
-            array_agg(a.attname::text ORDER BY k.ord) AS columns
+            array_agg(pg_get_indexdef(x.indexrelid, k.ord, true) ORDER BY k.ord) AS columns
        FROM pg_index x
        JOIN pg_class i ON i.oid = x.indexrelid
-       CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY AS k(attnum, ord)
-       JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = k.attnum
+       CROSS JOIN LATERAL generate_series(1, x.indnkeyatts::int) AS k(ord)
       WHERE x.indrelid = to_regclass(?) AND x.indisunique
       GROUP BY x.indexrelid, i.relname, x.indpred, x.indrelid`,
     [table]
@@ -70,7 +79,7 @@ async function liveUniqueIndexes(db: Knex, table: string): Promise<LiveUniqueInd
   return result.rows.map((row: { name: string; predicate: string | null; columns: string[] }) => ({
     name: row.name,
     predicate: row.predicate ?? '',
-    key: [...row.columns].sort().join(','),
+    key: indexKey(row.columns.map(indexKeyColumn)),
   }))
 }
 
@@ -115,7 +124,9 @@ export async function schemaDrift(
   }
   const unique = await liveUniqueIndexes(db, expected.table)
   for (const index of expected.unique) {
-    const key = [...index.columns].sort().join(',')
+    const key = indexKey(
+      index.columns.map((column) => ({ column, ignoreCase: Boolean(index.ignoreCase) }))
+    )
     const matches = unique.filter((live) => live.key === key)
     if (!matches.length) drift.missingUnique.push(index)
     else if (index.excludeCancelled)
@@ -162,8 +173,10 @@ export function describeDrift(drift: SchemaDrift): string[] {
       (column) =>
         `${drift.table}.${column}: column is NOT NULL, but the definition lets it be empty (optional or visibleWhen)`
     ),
-    ...drift.missingUnique.map(
-      (index) => `${drift.table}: unique index on (${index.columns.join(', ')}) is missing`
+    ...drift.missingUnique.map((index) =>
+      index.ignoreCase
+        ? `${drift.table}: case-insensitive unique index on lower(${index.columns[0]}) is missing`
+        : `${drift.table}: unique index on (${index.columns.join(', ')}) is missing`
     ),
     ...drift.staleUnique.map(
       (entry) =>
@@ -191,9 +204,13 @@ export function resourceAddition(
     if (column.field) fields[column.field] = fieldSnapshot(resource.fields[column.field])
   for (const join of drift.missingJoinTables)
     fields[join.field] = fieldSnapshot(resource.fields[join.field])
-  const unique = drift.missingUnique
-    .filter((index) => !(index.fields.length === 1 && index.fields[0] in fields))
-    .map((index) => index.columns)
+  const missing = drift.missingUnique.filter(
+    (index) => !(index.fields.length === 1 && index.fields[0] in fields)
+  )
+  const unique = missing.filter((index) => !index.ignoreCase).map((index) => index.columns)
+  const uniqueIgnoreCase = missing
+    .filter((index) => index.ignoreCase)
+    .map((index) => index.columns[0])
   const recreateUnique = drift.staleUnique.map((entry) => ({
     index: entry.index,
     columns: entry.expected.columns,
@@ -206,6 +223,7 @@ export function resourceAddition(
     ...(drift.notNullColumns.length ? { dropNotNull: [...drift.notNullColumns] } : {}),
     ...(Object.keys(fields).length ? { fields } : {}),
     ...(unique.length ? { unique } : {}),
+    ...(uniqueIgnoreCase.length ? { uniqueIgnoreCase } : {}),
     ...(recreateUnique.length ? { recreateUnique } : {}),
   }
 }
