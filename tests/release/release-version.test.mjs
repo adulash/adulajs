@@ -13,6 +13,7 @@ import {
   upgradeBaseline,
   VERSION_FILES,
 } from '../../scripts/lib/release-version.mjs'
+import { canonical, compare } from '../../scripts/lib/api-compare.mjs'
 import { guard, prepare } from '../../scripts/release.mjs'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
@@ -40,6 +41,29 @@ test('a patch keeps the public API, a minor only adds, a major may break', () =>
   assert.match(semverProblems('minor', before, changed)[0], /major needed/)
   assert.match(semverProblems('patch', before, {})[0], /major needed/)
   assert.deepEqual(semverProblems('major', before, changed), [])
+})
+
+test('the order TypeScript prints union and object members in is not a change', () => {
+  const type = (text) => ({ '.': { a: { kind: 'TypeAliasDeclaration', type: text } } })
+  const before = type('{ view?: boolean | undefined; cancel?: "optional" | "required" | undefined; }')
+  const reordered = type('{ cancel?: "required" | "optional" | undefined; view?: boolean | undefined; }')
+  assert.deepEqual(compare(before, reordered).breaking, [])
+  assert.deepEqual(compare(type('"a" | "b"'), type('"b" | "a"')).breaking, [])
+  assert.deepEqual(compare(type('(a: string, b: number) => void'), type('(b: number, a: string) => void')).breaking, ['. a: changed'])
+  assert.deepEqual(compare(before, type('{ view?: boolean | undefined; }')).breaking, ['. a: changed'])
+  assert.equal(canonical('Record<string, { b: 1; a: 2; }>'), 'Record<string, { a: 2; b: 1; }>')
+})
+
+test('a reviewed additive change is accepted in a minor release only, and never a stale or removed one', () => {
+  const before = { '.': { a: { kind: 'TypeAliasDeclaration', type: '{ x: number; }' }, b: { kind: 'TypeAliasDeclaration', type: 'string' } } }
+  const widened = { '.': { a: { kind: 'TypeAliasDeclaration', type: '{ x: number; y?: string | undefined; }' }, b: before['.'].b } }
+  const reviewed = { '. a': 'optional y' }
+  assert.deepEqual(semverProblems('minor', before, widened, reviewed), [])
+  assert.match(semverProblems('minor', before, widened)[0], /major needed/)
+  assert.match(semverProblems('patch', before, widened, reviewed)[0], /major needed/)
+  assert.match(semverProblems('minor', before, before, reviewed)[0], /did not change/)
+  const removed = { '.': { a: widened['.'].a } }
+  assert.match(semverProblems('minor', before, removed, reviewed)[0], /\. b: removed/)
 })
 
 test('the upgrade starts from the newest published version before this one', () => {

@@ -34,6 +34,15 @@ Semantic versioning, checked against `packages/adula/api/adula-api.json`:
 
 Only stable versions are released, on `latest`.
 
+Types are compared in canonical form, so the order in which TypeScript prints union and
+object members is not a change. Any other change to an existing export counts as breaking,
+because the report cannot tell a new optional property from a narrowed one. When a minor
+release only widens existing exports (a new optional property or trailing parameter, or a
+new property of a value the framework returns), list each one under the release version in
+`packages/adula/api/reviewed-changes.json` with the reason. The prepare command and the
+release guard then accept those entries for that minor version only; a removed export, a
+patch release and a listed entry that did not change are still refused.
+
 ## Steps
 
 1. Every change merges to `main` in its own pull request after CI, with its CHANGELOG

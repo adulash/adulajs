@@ -42,10 +42,22 @@ export function bumpKind(previous, next) {
 /**
  * Semantic versioning against the public API report: a removed or changed export needs a
  * major release, an added one at least a minor release; a patch release keeps the API.
+ * `reviewed` lists changed exports ("<entry> <name>") a reviewer judged additive for this
+ * minor release, with the reason (packages/adula/api/reviewed-changes.json): a new optional
+ * property or parameter, or a new property of a value the framework returns. A removed
+ * export is never excused, and a reviewed entry that did not change is refused as stale.
  * Returns the reasons the bump is too small, or an empty list.
  */
-export function semverProblems(kind, previousApi, currentApi) {
-  const { breaking, added } = compare(previousApi, currentApi)
+export function semverProblems(kind, previousApi, currentApi, reviewed = {}) {
+  const compared = compare(previousApi, currentApi)
+  const added = compared.added
+  let breaking = compared.breaking
+  if (kind === 'minor' && Object.keys(reviewed).length) {
+    const changed = new Set(breaking.filter((line) => line.endsWith(': changed')).map((line) => line.slice(0, -': changed'.length)))
+    const stale = Object.keys(reviewed).filter((name) => !changed.has(name))
+    if (stale.length) return [`reviewed changes that did not change (remove them): ${stale.join(', ')}`]
+    breaking = breaking.filter((line) => !(line.endsWith(': changed') && reviewed[line.slice(0, -': changed'.length)]))
+  }
   if (breaking.length && kind !== 'major')
     return [`a ${kind} release cannot remove or change exports (major needed): ${breaking.slice(0, 5).join(', ')}`]
   if (added.length && kind === 'patch')

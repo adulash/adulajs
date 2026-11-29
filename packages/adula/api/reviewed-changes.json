@@ -1,0 +1,18 @@
+{
+  "2.5.0": {
+    ". BulkRequest": "optional reason (#135)",
+    ". Field": "optional unique.ignoreCase (#137), sequenceFormat (#136), function default (#115), date min/max (#115) and belongsTo choices (#116)",
+    "./types Field": "same as . Field",
+    ". formatSequence": "optional trailing options parameter (#136)",
+    ". sequence": "optional trailing options parameter (#136)",
+    ". HookContext": "new properties existing, changes, system and optional reason of a context the framework passes to hooks (#134)",
+    "./types HookContext": "same as . HookContext",
+    ". Resource": "optional cancel.reasonField and cancel.requireReason (#135), hooks.beforeDelete and hooks.beforeRestore (#133)",
+    "./types Resource": "same as . Resource",
+    ". ResourceActivity": "new reason property of activity entries the framework returns (#135)",
+    ". ResourceAddition": "optional addVersion (#138) and uniqueIgnoreCase (#137)",
+    ". ResourceDescription": "optional requireCancelReason of a description the framework returns (#135)",
+    ". ResourceField": "follows . Field; a function default stays out of the wire field (#115)",
+    ". ResourceUniqueIndex": "optional ignoreCase (#137)"
+  }
+}
