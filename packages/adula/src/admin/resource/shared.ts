@@ -134,20 +134,25 @@ export function columns(
   )
 }
 
-/** One live record within the actor's scope; 404 otherwise. */
+/**
+ * One live record within the actor's scope; 404 otherwise. `lock` true locks it for update
+ * (and reads every writable column); 'share' locks it against a concurrent update or soft
+ * delete while a write links to it (#133).
+ */
 export async function find(
   db: Knex,
   resource: Resource,
   actor: Actor,
   ability: AdulaAbility,
   id: number,
-  lock = false
+  lock: boolean | 'share' = false
 ) {
   const query = scopedQuery(db, resource, actor)
     .where('r.id', id)
-    .select(columns(resource, ability, lock))
+    .select(columns(resource, ability, lock === true))
   if (resource.scoped) query.select('ou.path as org_path')
-  if (lock) query.forUpdate('r')
+  if (lock === true) query.forUpdate('r')
+  else if (lock === 'share') query.forShare('r')
   const row = await query.first()
   if (!row) throw notFound()
   const [record] = await withLinks(db, resource, [fromRow(row, resource)])
@@ -224,8 +229,13 @@ export function collectionFilter(
   return false
 }
 
-/** A live record regardless of any actor's scope, for system writes. */
-export async function findAny(db: Knex, resource: Resource, id: number, lock = false) {
+/** A live record regardless of any actor's scope, for system writes; `lock` as for find. */
+export async function findAny(
+  db: Knex,
+  resource: Resource,
+  id: number,
+  lock: boolean | 'share' = false
+) {
   const query = db(`${resource.name} as r`).whereNull('r.deleted_at').where('r.id', id)
   query.select(
     selectedFields(resource, buildAbility([], []), { write: true }).map(
@@ -234,7 +244,8 @@ export async function findAny(db: Knex, resource: Resource, id: number, lock = f
   )
   if (resource.scoped)
     query.leftJoin('org_units as ou', 'ou.id', 'r.org_unit_id').select('ou.path as org_path')
-  if (lock) query.forUpdate('r')
+  if (lock === true) query.forUpdate('r')
+  else if (lock === 'share') query.forShare('r')
   const row = await query.first()
   if (!row) throw notFound()
   const [record] = await withLinks(db, resource, [fromRow(row, resource)])

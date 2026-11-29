@@ -446,7 +446,7 @@ export async function persist(
   if (system && id === undefined && !system.reason?.trim())
     for (const key of Object.keys(form))
       if (resource.fields[key]?.sequence) throw sequenceWithoutReason(key)
-  const load = (db: Knex, target: Resource, key: number, lock = false) =>
+  const load = (db: Knex, target: Resource, key: number, lock: boolean | 'share' = false) =>
     system ? findAny(db, target, key, lock) : find(db, target, actor, ability, key, lock)
   const check = (target: Resource, act: Action, record: RecordData) => {
     if (!system) requireRecord(ability, actor, target, act, record)
@@ -470,11 +470,13 @@ export async function persist(
     /**
      * The linked record of `key`, loaded and authorized for viewing. A link that is missing,
      * deleted or outside what the actor may view is a 422 naming the field (#130); other
-     * refusals pass through.
+     * refusals pass through. The target is locked for share: a concurrent delete of it waits
+     * for this write, then counts the new link as a dependent; a target deleted first is not
+     * found (#133).
      */
     const linked = async (key: string, target: Resource, linkId: number) => {
       try {
-        const record = await load(trx, target, linkId)
+        const record = await load(trx, target, linkId, 'share')
         check(target, 'view', record)
         return record
       } catch (error) {

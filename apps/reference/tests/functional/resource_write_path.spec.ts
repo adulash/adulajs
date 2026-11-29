@@ -4,7 +4,7 @@ import { seedActor, type UiActor } from '#tests/helpers/ui_fixtures'
 
 const json = { Accept: 'application/json' }
 
-// The resource write path over HTTP: partial updates (#131).
+// The resource write path over HTTP: partial updates (#131), deletes with dependents (#133).
 test.group('Resource write path over HTTP', (group) => {
   let manager: UiActor
   group.setup(async () => {
@@ -50,5 +50,38 @@ test.group('Resource write path over HTTP', (group) => {
         .json({ name: '   ' })
       response.assertStatus(404)
     }
+  })
+
+  test('a DELETE of a record live records reference answers 409 naming them (#133)', async ({
+    client,
+    assert,
+  }) => {
+    const actor = await adula().actors.load(manager.user.id)
+    const owner = await customer('عميل له طلب')
+    const order = await adula().resources.save('orders', actor, {
+      customerId: owner.id,
+      orgUnitId: manager.orgUnitId,
+    })
+    const refused = await client
+      .delete(`/resources/customers/${owner.id}`)
+      .loginAs(manager.user)
+      .withCsrfToken()
+      .headers(json)
+    refused.assertStatus(409)
+    assert.equal(refused.body().error.code, 'E_HAS_DEPENDENTS')
+    assert.include(refused.body().error.message, 'الطلبات (1)')
+    const kept = await client
+      .get(`/resources/customers/${owner.id}`)
+      .loginAs(manager.user)
+      .headers(json)
+    kept.assertStatus(200)
+    // Once the order goes, the customer may go too.
+    await adula().resources.transition('orders', Number(order.id), actor, 'delete', order.version)
+    const removed = await client
+      .delete(`/resources/customers/${owner.id}`)
+      .loginAs(manager.user)
+      .withCsrfToken()
+      .headers(json)
+    removed.assertStatus(200)
   })
 })
