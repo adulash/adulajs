@@ -34,6 +34,13 @@ export const MULTIPLE_ATTACHMENT_MAX = 100
 export function isMultipleAttachment(field: Field | undefined): boolean {
   return field?.type === 'attachment' && field.multiple === true
 }
+/**
+ * Whether a unique field compares letters without case (`unique: { ignoreCase: true }`):
+ * its index is over `lower(column)` and imports match it case-insensitively.
+ */
+export function uniqueIgnoresCase(field: Pick<Field, 'unique'> | undefined): boolean {
+  return typeof field?.unique === 'object' && field.unique !== null && field.unique.ignoreCase
+}
 /** The most files an attachment field accepts: one, or the `max` of a multiple field. */
 export function attachmentLimit(field: Field) {
   return field.type === 'attachment' && field.multiple
