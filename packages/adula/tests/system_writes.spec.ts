@@ -147,8 +147,13 @@ test.group('Inherited organization scope (#45)', (group) => {
     const error = await service
       .save('shipments', outsider, { orderId: parent.id, carrier: 'dhl' })
       .catch((caught) => caught)
-    assert.instanceOf(error, AdulaError)
-    assert.equal(error.status, 404)
+    // A 422 naming the parent field (#130).
+    assert.equal(error.status, 422)
+    assert.equal(error.code, 'E_VALIDATION_ERROR')
+    assert.deepEqual(
+      error.messages.map((entry: { field: string }) => entry.field),
+      ['orderId']
+    )
     const after = await db('shipments').count<{ count: string }[]>('* as count')
     assert.equal(after[0].count, before[0].count)
   })
@@ -310,7 +315,15 @@ test.group('System writes (#44)', (group) => {
       assert.rejects(() => service.systemSave('shipments', values, id, options), pattern)
     await refused({ orderId: parent.id, carrier: 'x', weight: -1 }, /weight must not be negative/)
     await refused({ orderId: parent.id, carrier: 'x', status: 'unknown' }, /Invalid lookup/)
-    await refused({ orderId: 999999, carrier: 'x' }, /غير موجود/)
+    // A missing parent is a 422 naming the field (#130).
+    const missing = await service
+      .systemSave('shipments', { orderId: 999999, carrier: 'x' }, undefined, options)
+      .catch((caught) => caught)
+    assert.equal(missing.status, 422)
+    assert.deepEqual(
+      missing.messages.map((entry: { field: string }) => entry.field),
+      ['orderId']
+    )
     await refused({ orderId: parent.id, carrier: 'x', createdBy: 1 }, /not writable: createdBy/)
     await refused({ orderId: parent.id, carrier: 'x', orgUnitId: 2 }, /not writable: orgUnitId/)
     await assert.rejects(
