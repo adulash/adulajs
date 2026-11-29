@@ -12,6 +12,7 @@ import { describeDrift, inSync, migratable, schemaDrift } from '../database/sche
 import type { WorkflowDefinition } from '../workflows/define_workflow.js'
 import type { RuntimeHealth } from '../core/health.js'
 import { staticDefault } from '../resource/dynamic.js'
+import { deferredAddition, withDeferred } from './snapshot.js'
 
 export type Finding = {
   check: string
@@ -360,12 +361,14 @@ export function diagnoseResourceSnapshots(
   resource: (name: string) => TableShape | undefined
 ): Finding {
   const drift: string[] = []
+  // Relations the snapshot command deferred to a later migration (#99) are part of the table.
+  const deferred = pending.flatMap(({ source }) => deferredAddition(source) ?? [])
   for (const { file, source } of pending) {
     const embedded = /createResourceTable\([^,]+,\s*(\{[\s\S]*\})\s*\)\s*\}/.exec(source)?.[1]
     if (!embedded) continue
     let snapshot: TableShape
     try {
-      snapshot = JSON.parse(embedded)
+      snapshot = withDeferred(JSON.parse(embedded), deferred) as TableShape
     } catch {
       continue
     }
@@ -381,7 +384,7 @@ export function diagnoseResourceSnapshots(
     check: 'resources.snapshots',
     status: drift.length ? 'warn' : 'pass',
     message: drift.length
-      ? `Pending create-migrations differ from their resource definitions; run node ace adula:resource:snapshot <name> (or update the embedded definition) before migration:run; a relation to a table created by a later migration is refused, add it afterwards with node ace adula:resource:migration <name>: ${drift.join(' | ')}`
+      ? `Pending create-migrations differ from their resource definitions; run node ace adula:resource:snapshot <name> (or update the embedded definition) before migration:run; it moves a relation to a table created by a later migration into a migration that runs after that table is created: ${drift.join(' | ')}`
       : 'Pending resource migrations match their definitions',
   }
 }

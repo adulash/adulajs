@@ -42,10 +42,19 @@ or snapshot to keep in step.
 create-migration from the current definition and prints a notice pointing to
 `adula:resource:migration`; the `resources.snapshots` doctor check is unchanged (the
 snapshot records `visibleWhen`, the resolved `precision`/`scale` and the `group` of
-lookup fields). It writes nothing and exits 1 when a `belongsTo` or `manyToMany` field
-links a table whose create-migration runs later, since that foreign key would fail on a
-fresh database: keep the field out of the create-migration and add it with
-`adula:resource:migration` once both tables exist.
+lookup fields). When a `belongsTo` or `manyToMany` field links a table whose
+create-migration runs later (whose foreign key would fail on a fresh database), the
+command keeps that field, and any composite `unique` key naming it, out of the
+create-migration and writes it to a deferred migration
+`<timestamp of the latest target create-migration>_link_<name>` in that target's folder, so it runs
+right after the target table is created whatever the folder order. It warns for each
+deferred field, and `migration:run` succeeds without editing the files. The deferred
+migration adds the columns with `alterResourceTable`, then sets NOT NULL on required
+ones. Self-references and tables created earlier or by hand stay in the
+create-migration. A cycle (A links B and B links A) needs nothing more: only the
+relation of the create-migration that runs first is deferred. Running the command again
+rewrites the pending deferred migration, or empties it when nothing is deferred any
+more; the `resources.snapshots` check counts the deferred fields as part of the table.
 
 ## Example
 
