@@ -143,6 +143,7 @@ export function createResourceController(
           action: ctx.request.input('action'),
           ids: ctx.request.input('ids'),
           versions: ctx.request.input('versions'),
+          reason: ctx.request.input('reason'),
         }),
       }))
     }
@@ -264,7 +265,9 @@ export function createResourceController(
           this.#id(ctx),
           actor,
           action,
-          ctx.request.input('version')
+          ctx.request.input('version'),
+          undefined,
+          action === 'cancel' ? { reason: ctx.request.input('reason') } : undefined
         ),
       }))
     }

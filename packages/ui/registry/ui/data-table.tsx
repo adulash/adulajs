@@ -726,6 +726,7 @@ export function DataTable({
           actions={bulkActions}
           selected={chosen}
           rows={result.data}
+          requireCancelReason={resource.requireCancelReason}
           onClear={() => setSelected(new Set())}
           onDone={(outcome) => {
             // Refused rows stay selected so they can be reviewed or retried.
@@ -950,6 +951,7 @@ export function DataTable({
                               id={id}
                               version={row.version ?? undefined}
                               permissions={permissions[id] ?? {}}
+                              requireReason={resource.requireCancelReason}
                               label={
                                 typeof row._title === 'string' && row._title
                                   ? row._title

@@ -112,6 +112,7 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
     canCreate: resource.actions.includes('create') && ability.can('create', name),
     scoped: resource.scoped,
     submittable: Boolean(resource.submittable),
+    requireCancelReason: Boolean(resource.cancel?.requireReason),
     trash: resource.actions.includes('delete') && ability.can('delete', name),
     exportable: true,
     bulk: (['delete', 'submit', 'cancel', 'update'] as const).some(
@@ -497,6 +498,10 @@ async function activityOf(
       if (resource.fields[key]?.type === 'hasMany' && !keys.includes(key)) keys.push(key)
     return keys
   }
+  // A cancel reason stored in a field is that field's value: shown only to who may read it.
+  const reasonField = resource.cancel?.reasonField
+  const reasonReadable =
+    !reasonField || readableField(resource, record, ability, actor, reasonField)
   return rows.map((row) => ({
     id: Number(row.id),
     action: String(row.action) as Action,
@@ -505,6 +510,11 @@ async function activityOf(
     // A display name only: record viewers need not be able to read account e-mails.
     actorName: row.actor_name ? String(row.actor_name) : null,
     actorAvatarUrl: avatarUrlFor(row.actor_id, row.avatar_version),
+    /** Why the action was taken: a cancel reason (#135) or the reason module code gave. */
+    reason:
+      typeof row.changes?.reason === 'string' && (row.action !== 'cancel' || reasonReadable)
+        ? (row.changes.reason as string)
+        : null,
     /**
      * @deprecated Always null. Kept so project-owned copies of resource-show from
      * earlier releases still compile; they fall back to the actor id.

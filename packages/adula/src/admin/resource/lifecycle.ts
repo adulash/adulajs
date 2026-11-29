@@ -1,5 +1,6 @@
 import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
+import { errors as vineErrors } from '@vinejs/vine'
 import type { Action, LifecycleHookContext, RecordData, Resource } from '../../resource/types.js'
 import { columnName } from '../../resource/define_resource.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
@@ -206,10 +207,12 @@ export async function audit(
   record: RecordData,
   fields: string[],
   changes?: FieldChange[],
-  system?: { reason?: string }
+  system?: { reason?: string },
+  /** A user's reason, such as why a document was cancelled (#135). */
+  reason?: string
 ) {
   await recordMutation(trx, {
-    ...(system ? { system: true, reason: system.reason } : {}),
+    ...(system ? { system: true, reason: system.reason } : reason ? { reason } : {}),
     module: ctx.registry.owner(resource.name),
     resource: resource.name,
     id: record.id,
@@ -221,6 +224,44 @@ export async function audit(
   })
 }
 
+/** Options of ResourceService.transition. */
+export type TransitionOptions = {
+  /** Why a document is cancelled; required by `cancel.requireReason` (#135). */
+  reason?: unknown
+}
+
+/**
+ * A refused cancel reason: 422 E_VALIDATION_ERROR on the `reason` field, shaped like the
+ * derived validator's errors (`errors: [{ field, message, rule }]`), so the cancel dialog
+ * shows it under its reason box.
+ */
+function reasonError(rule: 'required' | 'string' | 'maxLength', params: { max?: number } = {}) {
+  return new vineErrors.E_VALIDATION_ERROR([
+    { field: 'reason', rule, message: translate(`validation.${rule}`, currentLanguage(), params) },
+  ])
+}
+
+/**
+ * The trimmed reason of a cancel. A missing one when the resource requires it, a value that
+ * is not text, or one longer than the field can hold is a 422 on the `reason` field. Bulk
+ * cancel checks it once before any row runs.
+ */
+export function cancelReason(resource: Resource, value: unknown) {
+  if (value !== undefined && value !== null && typeof value !== 'string')
+    throw reasonError('string')
+  const reason = typeof value === 'string' && value.trim() ? value.trim() : undefined
+  if (!reason) {
+    if (resource.cancel?.requireReason) throw reasonError('required')
+    return undefined
+  }
+  const field = resource.cancel?.reasonField
+    ? resource.fields[resource.cancel.reasonField]
+    : undefined
+  const limit = field?.type === 'string' ? 255 : 2000
+  if (reason.length > limit) throw reasonError('maxLength', { max: limit })
+  return reason
+}
+
 /** Soft delete, submit or cancel of one record; see ResourceService.transition. */
 export async function transition(
   ctx: ResourceContext,
@@ -229,7 +270,8 @@ export async function transition(
   actor: Actor,
   action: 'delete' | 'submit' | 'cancel',
   version?: unknown,
-  transaction?: Knex.Transaction
+  transaction?: Knex.Transaction,
+  options: TransitionOptions = {}
 ) {
   const resource = ctx.registry.get(name)
   const ability = authorizeAction(ctx, resource, actor, action)
@@ -255,10 +297,24 @@ export async function transition(
         throw invalidDocumentState('Invalid document transition')
       values.doc_status = action === 'submit' ? 1 : 2
     }
+    const reason = action === 'cancel' ? cancelReason(resource, options.reason) : undefined
+    const reasonField = reason === undefined ? undefined : resource.cancel?.reasonField
+    if (reasonField) values[resource.fields[reasonField].column ?? columnName(reasonField)] = reason
     const [row] = await trx(name).where({ id }).update(values).returning('*')
     // manyToMany links are not columns; the response carries them like show().
     const [saved] = await withLinks(trx, resource, [fromRow(row, resource)])
-    await audit(ctx, trx, resource, actor, action, saved, [])
+    await audit(
+      ctx,
+      trx,
+      resource,
+      actor,
+      action,
+      saved,
+      reasonField ? [reasonField] : [],
+      undefined,
+      undefined,
+      reason
+    )
     return serialize(
       resource,
       await hydrateOne(trx, resource, saved, ctx.attachments),

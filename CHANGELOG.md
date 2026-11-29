@@ -102,6 +102,16 @@
   whose belongsTo parent is deleted is refused with 409
   `E_PARENT_DELETED`. Resources gain `hooks.beforeDelete` and `hooks.beforeRestore`, whose
   context (`LifecycleHookContext`) has the `HookContext` shape (#133).
+* A cancel can require and store a reason: `cancel: { requireReason: true, reasonField }` on a
+  submittable resource answers 422 on the `reason` field (`E_VALIDATION_ERROR`) to a cancel
+  without `{ reason }`, stores the reason in the declared `string` or `text` field (not
+  copied by amend) and keeps it with the activity entry, which now returns `reason` (null on a
+  cancel for a viewer who may not read the reason field). The
+  resource description gains `requireCancelReason`; the cancel dialog asks for «سبب الإلغاء»,
+  marked required or optional, shows a refusal under it, and asks before discarding a typed
+  reason; the activity log shows it. Bulk cancel takes one reason for every selected row,
+  stored per row and refused at the field before any row runs when it is required. The
+  options apply to submittable resources only, where the cancel transition exists (#135).
 
 * A write that links a missing, deleted or unviewable record answers 422 naming the field
   instead of a bare 404 `E_NOT_FOUND`: a new or changed `belongsTo` value, the parent of

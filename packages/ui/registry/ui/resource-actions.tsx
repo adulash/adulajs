@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { router } from '@inertiajs/react'
 import axios from 'axios'
 import { toast } from 'sonner'
@@ -6,6 +6,7 @@ import type { RecordPermissions } from 'adula'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -13,6 +14,8 @@ import {
   DialogTitle,
 } from '~/components/ui/dialog'
 import { Can } from '~/components/ui/can'
+import { Label } from '~/components/ui/label'
+import { Textarea } from '~/components/ui/textarea'
 import { arabicText, useMessages, type Translate } from '~/components/ui/messages'
 
 export type TransitionAction = 'delete' | 'submit' | 'cancel' | 'amend'
@@ -62,6 +65,7 @@ export function ResourceActions({
   version,
   permissions,
   label,
+  requireReason = false,
   size = 'default',
   variant = 'outline',
   onDone,
@@ -71,6 +75,8 @@ export function ResourceActions({
   version?: unknown
   permissions: RecordPermissions
   label?: string
+  /** Cancelling needs a reason (ResourceDescription.requireCancelReason, #135). */
+  requireReason?: boolean
   size?: 'default' | 'sm'
   variant?: 'outline' | 'ghost'
   onDone?: (action: TransitionAction) => void
@@ -80,6 +86,11 @@ export function ResourceActions({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [conflict, setConflict] = useState(false)
+  // Why a document is cancelled; a resource may require it (Resource.cancel, #135).
+  const [reason, setReason] = useState('')
+  // A refusal of the reason itself, shown under its box (422 on the `reason` field).
+  const [reasonError, setReasonError] = useState('')
+  const reasonId = useId()
   const base = `/resources/${resource}/${id}`
   // «تراجع» restores the record just deleted, then shows the page as it now is.
   const undoDelete = async () => {
@@ -99,11 +110,15 @@ export function ResourceActions({
     if (!pending) return
     setBusy(true)
     setFailure('')
+    setReasonError('')
     try {
       const response = await axios.request({
         method: pending === 'delete' ? 'delete' : 'post',
         url: pending === 'delete' ? base : `${base}/${pending}`,
-        data: version === undefined ? {} : { version },
+        data: {
+          ...(version === undefined ? {} : { version }),
+          ...(pending === 'cancel' && reason.trim() ? { reason: reason.trim() } : {}),
+        },
         headers: { Accept: 'application/json' },
         withXSRFToken: true,
       })
@@ -123,6 +138,15 @@ export function ResourceActions({
       else if (done === 'delete') router.visit(`/resources/${resource}`)
       else router.reload()
     } catch (error) {
+      const fieldErrors =
+        axios.isAxiosError(error) && Array.isArray(error.response?.data?.errors)
+          ? (error.response.data.errors as { field?: string; message: string }[])
+          : []
+      const refusedReason = fieldErrors.find((entry) => entry.field === 'reason')
+      if (refusedReason) {
+        setReasonError(refusedReason.message)
+        return
+      }
       setConflict(isConflict(error))
       setFailure(
         failureMessage(error, t('تعذر تنفيذ الإجراء. تحقق من صلاحياتك وحاول مجدداً.'), t)
@@ -143,6 +167,8 @@ export function ResourceActions({
             aria-label={label ? namedLabels[action](label, t) : undefined}
             onClick={() => {
               setPending(action)
+              setReason('')
+              setReasonError('')
               setFailure('')
               setConflict(false)
             }}
@@ -160,6 +186,40 @@ export function ResourceActions({
               {label ? ` (${label})` : ''}
             </DialogDescription>
           </DialogHeader>
+          {pending === 'cancel' && (
+            <div className="grid gap-2">
+              {/* The marker stays outside the label so the box's accessible name is the label alone. */}
+              <div className="flex items-center gap-1">
+                <Label htmlFor={reasonId}>{t('سبب الإلغاء')}</Label>
+                {requireReason ? (
+                  <span className="text-destructive" aria-hidden="true">
+                    *
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">({t('اختياري')})</span>
+                )}
+              </div>
+              <Textarea
+                id={reasonId}
+                value={reason}
+                rows={3}
+                maxLength={2000}
+                disabled={busy}
+                aria-required={requireReason || undefined}
+                aria-invalid={reasonError ? true : undefined}
+                aria-describedby={reasonError ? `${reasonId}-error` : undefined}
+                onChange={(event) => {
+                  setReason(event.target.value)
+                  setReasonError('')
+                }}
+              />
+              {reasonError && (
+                <p role="alert" id={`${reasonId}-error`} className="text-sm text-destructive">
+                  {reasonError}
+                </p>
+              )}
+            </div>
+          )}
           {failure && (
             <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
               {failure}
@@ -171,9 +231,12 @@ export function ResourceActions({
             </div>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setPending(null)}>
-              {t('تراجع')}
-            </Button>
+            {/* Closing through the dialog asks before dropping a typed reason. */}
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={busy}>
+                {t('تراجع')}
+              </Button>
+            </DialogClose>
             <Button
               type="button"
               variant={pending === 'delete' ? 'destructive' : 'default'}

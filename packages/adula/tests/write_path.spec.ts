@@ -9,6 +9,7 @@ import {
 } from '../index.js'
 import type { HookContext, LifecycleHookContext, RecordData } from '../index.js'
 import { db, setup, admin, reader, customer, order, line } from './helpers.js'
+import { addUserProfileColumns } from './helpers/actors.js'
 
 // Every hook call is recorded with the record it saw and its context (#134).
 const calls: { hook: 'before' | 'after'; record: RecordData; context: HookContext }[] = []
@@ -99,12 +100,35 @@ const item = defineResource({
   show: ['name', 'parent'],
   actions: ['view', 'create', 'update', 'delete'],
 })
+// A submittable voucher whose cancellation must say why (#135).
+const voucher = defineResource({
+  name: 'vouchers',
+  label: { ar: 'السندات', en: 'Vouchers' },
+  model: BaseModel,
+  scoped: false,
+  submittable: true,
+  fields: {
+    title: { type: 'string', required: true, label: { ar: 'البيان', en: 'Title' } },
+    // Readable from permission level 1 only: the activity hides it from others too.
+    cancelReason: {
+      type: 'text',
+      permissionLevel: 1,
+      label: { ar: 'سبب الإلغاء', en: 'Cancel reason' },
+    },
+  },
+  list: ['title'],
+  form: ['title'],
+  show: ['title', 'cancelReason'],
+  actions: ['view', 'create', 'update', 'delete', 'submit', 'cancel', 'amend'],
+  cancel: { reasonField: 'cancelReason', requireReason: true },
+})
 const registry = new ResourceRegistry().register([
   { name: 'customers', label: customer.label, dependsOn: [], resources: [customer] },
   { name: 'orders', label: order.label, dependsOn: ['customers'], resources: [order, line] },
   { name: 'tickets', label: ticket.label, dependsOn: [], resources: [ticket] },
   { name: 'badges', label: badge.label, dependsOn: [], resources: [badge] },
   { name: 'family', label: parent.label, dependsOn: [], resources: [parent, item] },
+  { name: 'vouchers', label: voucher.label, dependsOn: [], resources: [voucher] },
 ])
 const service = new ResourceService(db, registry)
 
@@ -119,8 +143,10 @@ async function outcome(work: () => Promise<unknown>) {
   try {
     await work()
   } catch (error) {
-    const failure = error as { status?: number; code?: string }
-    return `${failure.status} ${failure.code}`
+    const failure = error as { status?: number; code?: string; messages?: { field: string }[] }
+    // A field error also names its fields: `422 E_VALIDATION_ERROR reason`.
+    const fields = failure.messages?.map((entry) => entry.field).join(',')
+    return `${failure.status} ${failure.code}${fields ? ` ${fields}` : ''}`
   }
   return 'ok'
 }
@@ -440,5 +466,165 @@ test.group('Soft delete with dependents (#133)', (group) => {
       /locked parents stay/
     )
     assert.isNull(await deletedAt('parents', owner.id))
+  })
+})
+
+test.group('Cancel reason (#135)', (group) => {
+  group.setup(async () => {
+    await setup()
+    await addUserProfileColumns()
+    await createResourceTable(db, voucher)
+  })
+
+  async function submitted(title: string) {
+    const draft = await service.save('vouchers', admin, { title })
+    return service.transition('vouchers', Number(draft.id), admin, 'submit', draft.version)
+  }
+
+  test('a cancel without a reason is refused and the document stays submitted', async ({
+    assert,
+  }) => {
+    const document = await submitted('بدون سبب')
+    for (const options of [undefined, {}, { reason: '   ' }])
+      assert.equal(
+        await outcome(() =>
+          service.transition(
+            'vouchers',
+            Number(document.id),
+            admin,
+            'cancel',
+            document.version,
+            undefined,
+            options
+          )
+        ),
+        '422 E_VALIDATION_ERROR reason'
+      )
+    assert.equal(
+      await outcome(() =>
+        service.transition(
+          'vouchers',
+          Number(document.id),
+          admin,
+          'cancel',
+          document.version,
+          undefined,
+          {
+            reason: 42,
+          }
+        )
+      ),
+      '422 E_VALIDATION_ERROR reason'
+    )
+    // Longer than any reason field can hold.
+    assert.equal(
+      await outcome(() =>
+        service.transition(
+          'vouchers',
+          Number(document.id),
+          admin,
+          'cancel',
+          document.version,
+          undefined,
+          { reason: 'x'.repeat(2001) }
+        )
+      ),
+      '422 E_VALIDATION_ERROR reason'
+    )
+    const row = await db('vouchers').where('id', Number(document.id)).first('doc_status')
+    assert.equal(row.doc_status, 1)
+    // The page learns the reason is required before the dialog opens.
+    assert.isTrue(service.describe('vouchers', admin).requireCancelReason)
+    assert.isFalse(service.describe('tickets', admin).requireCancelReason)
+  })
+
+  test('the reason is stored in its field and shown in the activity log', async ({ assert }) => {
+    const document = await submitted('مع سبب')
+    const cancelled = await service.transition(
+      'vouchers',
+      Number(document.id),
+      admin,
+      'cancel',
+      document.version,
+      undefined,
+      { reason: '  خطأ في المبلغ  ' }
+    )
+    assert.equal(cancelled.docStatus, 2)
+    assert.equal(cancelled.cancelReason, 'خطأ في المبلغ')
+    const [entry] = await service.activity('vouchers', Number(document.id), admin)
+    assert.equal(entry.action, 'cancel')
+    assert.equal(entry.reason, 'خطأ في المبلغ')
+    assert.deepEqual(entry.fields, ['cancelReason'])
+    // A viewer below the field's level reads neither the field nor the reason in the log.
+    const viewer = {
+      ...admin,
+      id: 2,
+      permissionLevel: 0,
+      rules: [{ subject: 'vouchers', action: 'view' }],
+    }
+    const [seen] = await service.activity('vouchers', Number(document.id), viewer)
+    assert.equal(seen.action, 'cancel')
+    assert.isNull(seen.reason)
+    assert.deepEqual(seen.fields, [])
+    // The amended draft starts without the original's reason.
+    const copy = await service.amend('vouchers', Number(document.id), admin)
+    assert.isNull(copy.cancelReason ?? null)
+  })
+
+  test('bulk cancel applies one reason to every row, refused at the field when empty', async ({
+    assert,
+  }) => {
+    const first = await submitted('جماعي ١')
+    const second = await submitted('جماعي ٢')
+    const ids = [Number(first.id), Number(second.id)]
+    const versions = { [first.id as number]: first.version, [second.id as number]: second.version }
+    const bulk = new BulkActions(registry, service)
+    // Under requireReason an empty reason is refused before any row runs.
+    for (const reason of [undefined, '  '])
+      assert.equal(
+        await outcome(() =>
+          bulk.run('vouchers', admin, { action: 'cancel', ids, versions, reason })
+        ),
+        '422 E_VALIDATION_ERROR reason'
+      )
+    const untouched = await db('vouchers').whereIn('id', ids).pluck('doc_status')
+    assert.deepEqual(untouched, [1, 1])
+    const result = await bulk.run('vouchers', admin, {
+      action: 'cancel',
+      ids,
+      versions,
+      reason: ' تكرار ',
+    })
+    assert.sameMembers(result.succeeded, ids)
+    const rows = await db('vouchers')
+      .whereIn('id', ids)
+      .orderBy('id')
+      .select('doc_status', 'cancel_reason')
+    assert.deepEqual(
+      rows.map((row) => [row.doc_status, row.cancel_reason]),
+      [
+        [2, 'تكرار'],
+        [2, 'تكرار'],
+      ]
+    )
+    for (const id of ids) {
+      const [entry] = await service.activity('vouchers', id, admin)
+      assert.equal(entry.reason, 'تكرار')
+    }
+  })
+
+  test('cancel options are checked when the resource is defined', ({ assert }) => {
+    assert.throws(
+      () => defineResource({ ...voucher, cancel: { reasonField: 'title2' } }),
+      /cancel.reasonField must name a string or text field/
+    )
+    assert.throws(
+      () =>
+        defineResource({
+          ...ticket,
+          cancel: { requireReason: true },
+        }),
+      /cancel options require a submittable resource/
+    )
   })
 })
