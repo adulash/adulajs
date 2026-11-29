@@ -9,7 +9,7 @@ import type {
   SerializedRecord,
 } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
-import { isMultipleAttachment, TEXT_LIMITS } from '../../resource/values.js'
+import { fieldValue, isMultipleAttachment, TEXT_LIMITS } from '../../resource/values.js'
 import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
 import {
   isRelativeBound,
@@ -258,6 +258,20 @@ function changedKeys(resource: Resource, existing: RecordData | null, record: Re
     .map(([key]) => key)
 }
 
+/**
+ * Whether a value equals the stored one, both read as stored values (a validator may return
+ * another representation of the same value, such as a Date for a stored date string).
+ */
+function sameStoredValue(field: Field, stored: unknown, value: unknown) {
+  try {
+    const read = (input: unknown) =>
+      input === null || input === undefined ? null : fieldValue(field, input)
+    return JSON.stringify(read(stored)) === JSON.stringify(read(value))
+  } catch {
+    return false
+  }
+}
+
 /** A sequence value written by module code without the reason that keeping one needs. */
 function sequenceWithoutReason(key: string) {
   return new AdulaError(
@@ -446,7 +460,12 @@ export async function persist(
   const formDefaults = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => resource.form.includes(key))
   )
-  const validated = system ? {} : await validator.validate({ ...formDefaults, ...form })
+  // A user create is validated before the transaction; an update is validated once the
+  // authorized record is loaded, as the merge of stored and submitted values (#131).
+  const validated: RecordData =
+    system || id !== undefined ? {} : await validator.validate({ ...formDefaults, ...form })
+  // The keys the validator saw: a key it returns beyond them was added by the validator.
+  let validatedInput: RecordData = { ...formDefaults, ...form }
   const work = async (trx: Knex.Transaction) => {
     /**
      * The linked record of `key`, loaded and authorized for viewing. A link that is missing,
@@ -476,16 +495,20 @@ export async function persist(
       )
         throw documentLocked()
     }
-    if (system) {
-      // The validator sees the complete form, so a partial update keeps required values.
-      const formKeys = resource.form.filter((key) => resource.fields[key].type !== 'hasMany')
-      const pick = (record: RecordData) =>
-        Object.fromEntries(formKeys.filter((key) => key in record).map((key) => [key, record[key]]))
+    // The validator sees the complete form, so a partial update (a PATCH naming only the
+    // changed fields, or a system write) keeps the stored required values (#131).
+    const formKeys = resource.form.filter((key) => resource.fields[key].type !== 'hasMany')
+    const pick = (record: RecordData) =>
+      Object.fromEntries(formKeys.filter((key) => key in record).map((key) => [key, record[key]]))
+    if (system)
       Object.assign(
         validated,
         await validator.validate({ ...pick(existing), ...pick(defaults), ...pick(form) }),
         Object.fromEntries(Object.entries(form).filter(([key]) => !formKeys.includes(key)))
       )
+    else if (id !== undefined) {
+      validatedInput = { ...pick(existing), ...form }
+      Object.assign(validated, await validator.validate(validatedInput))
     }
     const candidate: RecordData = {
       ...existing,
@@ -550,10 +573,15 @@ export async function persist(
         ? []
         : [
             ...Object.keys(form),
-            // A declared default is the definition's choice, not the actor's write.
+            // A declared default is the definition's choice, not the actor's write; a stored
+            // value merged into a partial update is not the actor's write either while it is
+            // stored unchanged (#131). One a validator derives anew is written, so checked.
             ...Object.keys(validated).filter(
               (key) =>
                 key in resource.fields &&
+                (id === undefined ||
+                  !(key in validatedInput) ||
+                  !sameStoredValue(resource.fields[key], existing[key], validated[key])) &&
                 !(
                   key in defaults &&
                   !(key in form) &&

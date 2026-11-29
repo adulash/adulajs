@@ -90,6 +90,11 @@
   number. Without `sequenceFormat` numbers are issued as before (`ORD-000042`). Existing
   systems pass `timeZone: adulaConfig.timeZone` to `new ResourceService(...)` and to
   `new SequencesAdmin(...)` in their own `app/services/adula.ts` and sequences controller.
+* A user update validates the merge of the stored record and the submitted values, after
+  loading the authorized record: `PATCH /resources/:name/:id` with only the changed fields
+  and the `version` saves them and keeps the rest, and an unknown or out-of-scope id answers
+  404 before any validation error. A stored value a custom validator derives anew is the
+  actor's write and needs their field permission (#131).
 
 * A write that links a missing, deleted or unviewable record answers 422 naming the field
   instead of a bare 404 `E_NOT_FOUND`: a new or changed `belongsTo` value, the parent of
