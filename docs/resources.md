@@ -28,8 +28,9 @@ or snapshot to keep in step.
    until then saving it hidden is 422 `E_NOT_NULL`), and `recreateUnique` drops and
    recreates, in the same migration, a unique index of a submittable table that still
    counts cancelled documents. `NOT NULL` is never added to an existing column. A resource
-   that gained `version: true` gets its `version` column in the same migration (existing
-   rows start at version 1); another missing standard column, such as `org_unit_id`, is
+   that gained `version: true` gets its `version` column in the same migration
+   (`addVersion: true`: `version integer NOT NULL DEFAULT 1`, so existing rows start at
+   version 1; a hand-written migration may use the same key); another missing standard column, such as `org_unit_id`, is
    reported and the command exits 1, because no default can supply it.
 4. `node ace adula:doctor` runs the `resources.schema` check: for every registered resource
    it reports a missing table, missing columns, different column types, `NOT NULL` columns
