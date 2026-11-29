@@ -101,6 +101,18 @@ type SystemWrite = {
 }
 
 /**
+ * Transactions of writes that bring records as they were (2.5.0 decision, «نقبل الاستيراد»):
+ * an import may keep a belongsTo link outside `choices` (#116) and a date outside `min`/`max`
+ * (#115), like module code's systemSave. Users' own saves and amended copies stay checked.
+ */
+const historicalWrites = new WeakSet<Knex.Transaction>()
+
+/** Marks a transaction whose resource writes import records as they were; see historicalWrites. */
+export function keepHistoricalValues(trx: Knex.Transaction) {
+  historicalWrites.add(trx)
+}
+
+/**
  * Refuses a newly linked target outside a belongsTo field's `choices.where` (#116) with 422
  * on the field. Used for every new link: a create, a changed value and an amended copy.
  */
@@ -486,8 +498,10 @@ export async function persist(
         const related = registry.get(field.resource)
         const target = await load(trx, related, Number(candidate[key]))
         check(related, 'view', target)
-        // A newly chosen target must also match the field's choices (#116).
-        await requireChoice(trx, related, key, field, candidate[key], actor)
+        // A target a user newly chooses must also match the field's choices (#116). Module
+        // code and imports may keep historical links (owner decision, 2.5.0).
+        if (!system && !historicalWrites.has(trx))
+          await requireChoice(trx, related, key, field, candidate[key], actor)
       }
       // Every newly linked record must be viewable, like a belongsTo value; links kept
       // unchanged are not re-checked, so an edit never fails on a record moved out of scope.

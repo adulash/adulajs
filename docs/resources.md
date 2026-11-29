@@ -148,12 +148,13 @@ item: {
 `$gt`, `$like`, and `'$actor.id'` on its user, `createdBy` and `updatedBy` fields); the
 registry refuses unknown fields, mistyped operands and `orgPath`. The form options
 (`editor().options` and `GET /resources/:r/options/:field`) list matching targets only, and
-the single-choice preselection counts only them. A create, an update that changes the value, or
-an amended copy of a cancelled document linking a target that does not match is refused with 422 `E_VALIDATION_ERROR` on the
-field (`errors: [{ field, rule: 'choice' }]`), system writes included. An unchanged value
-is never re-checked, so a record already linked to a target that no longer matches still
-saves, and its edit form keeps showing that target. List filters, reads and the target's
-own list are not limited.
+the single-choice preselection counts only them. A user's create, update that changes the
+value, or amended copy of a cancelled document that links a target outside them is refused
+with 422 `E_VALIDATION_ERROR` on the field (`errors: [{ field, rule: 'choice' }]`). Module
+code (`systemSave`) and CSV/Excel imports may keep a link outside the choices, so imported
+records arrive as they were. An unchanged value is never re-checked, so a record already
+linked to a target that no longer matches still saves, and its edit form keeps showing that
+target. List filters, reads and the target's own list are not limited.
 
 A `manyToMany` field stores no column. Its join table is `table`, or
 `<owner table>_<field key in snake_case>`, with the columns `<owner>_id` and `<target>_id`

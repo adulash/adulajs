@@ -22,6 +22,7 @@ import {
 } from './import_adapters.js'
 import { XLSX_MIME_TYPE, xlsxImportAdapter } from './xlsx.js'
 import { guardFormula } from '../admin/resource/export.js'
+import { keepHistoricalValues } from '../admin/resource/write.js'
 import writeXlsxFile from 'write-excel-file/node'
 
 /** Batch states before dry runs; kept for compatibility. See ImportBatchStatus. */
@@ -688,6 +689,8 @@ export class ImportBatches {
           for (const key of Object.keys(input)) if (input[key] === null) delete input[key]
         }
       }
+      // Imported rows arrive as they were: links outside choices, dates outside limits.
+      keepHistoricalValues(scope)
       await this.resources.save(resource.name, actor, input, id, scope)
       return id === undefined ? ('create' as const) : ('update' as const)
     }

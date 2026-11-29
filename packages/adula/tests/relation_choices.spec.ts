@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { errors as vineErrors } from '@vinejs/vine'
 import {
+  ImportBatches,
   ResourceRegistry,
   ResourceService,
   createResourceTable,
@@ -16,7 +17,8 @@ const item = defineResource({
   label: { ar: 'الأصناف' },
   scoped: false,
   fields: {
-    name: { type: 'string', required: true, label: { ar: 'الاسم' } },
+    // Searchable, so the options can be searched.
+    name: { type: 'string', required: true, searchable: true, label: { ar: 'الاسم' } },
     active: { type: 'boolean', default: true, label: { ar: 'نشط' } },
   },
   list: ['name', 'active'],
@@ -169,11 +171,11 @@ test.group('belongsTo choices (#116)', (group) => {
       service.save(order.name, admin, { item: retired, note: 'أ' }, Number(kept.id))
     )
     assert.deepEqual(changed, { status: 422, errors: [{ field: 'item', rule: 'choice' }] })
-    // System writes by module code follow the same rule for a newly chosen target.
-    const system = await refusal(() =>
-      service.systemSave(order.name, { item: retired }, undefined, { actorId: 1 })
-    )
-    assert.deepEqual(system, { status: 422, errors: [{ field: 'item', rule: 'choice' }] })
+    // Module code may keep a historical link (owner decision, 2.5.0).
+    const system = await service.systemSave(order.name, { item: retired }, undefined, {
+      actorId: 1,
+    })
+    assert.equal(system.item, retired)
   })
 
   test('an order linked to a retired item still saves unchanged', async ({ assert }) => {
@@ -212,6 +214,25 @@ test.group('belongsTo choices (#116)', (group) => {
     assert.deepEqual(refused?.errors, [{ field: 'item', rule: 'choice' }])
     const foreign = await refusal(() => service.save(handover.name, keeper, { item: live }))
     assert.deepEqual(foreign?.errors, [{ field: 'item', rule: 'choice' }])
+  })
+
+  test('an import keeps a link outside the choices', async ({ assert }) => {
+    const imports = new ImportBatches(db, registry, service, { load: async () => admin })
+    const batch = await imports.create(order.name, admin, {
+      fileName: 'orders.csv',
+      content: `الصنف,ملاحظة
+${retired},مستورد
+`,
+    })
+    assert.deepEqual(batch.mapping, { 0: 'item', 1: 'note' })
+    await imports.start(batch.id, admin, batch.mapping)
+    const result = await imports.process()
+    assert.include(result, { created: 1, failed: 0 })
+    const imported = await db(order.name).where('note', 'مستورد').first('item')
+    assert.equal(Number(imported.item), retired)
+    // A user's own save right after is still limited to the choices.
+    const refused = await refusal(() => service.save(order.name, admin, { item: retired }))
+    assert.deepEqual(refused?.errors, [{ field: 'item', rule: 'choice' }])
   })
 
   test('amending a cancelled document refuses a link outside the choices', async ({ assert }) => {
