@@ -177,6 +177,31 @@ test.group('Field types through the HTTP API', (group) => {
     elsewhere.assertStatus(201)
   })
 
+  test('a create without a unit, or with a missing category, names the field (#130)', async ({
+    client: http,
+    assert,
+  }) => {
+    const fields = (response: { body: () => { errors: { field: string }[] } }) =>
+      response.body().errors.map((entry) => entry.field)
+    const unitless = await asJson(http.post('/resources/suppliers').loginAs(outsider.user)).json({
+      code: code(),
+      name: 'مورد بلا وحدة',
+      commercialRegister: '1010123456',
+    })
+    unitless.assertStatus(422)
+    assert.deepEqual(fields(unitless), ['orgUnitId'])
+    assert.equal(unitless.body().errors[0].message, 'الوحدة التنظيمية مطلوبة')
+    const missing = await asJson(http.post('/resources/suppliers').loginAs(outsider.user)).json({
+      code: code(),
+      name: 'مورد بتصنيف مفقود',
+      commercialRegister: '1010123456',
+      categories: [999999999],
+      orgUnitId: outsider.orgUnitId,
+    })
+    missing.assertStatus(422)
+    assert.deepEqual(fields(missing), ['categories'])
+  })
+
   test('an outsider cannot link a category they cannot view', async ({ client: http, assert }) => {
     const denied = await asJson(http.post('/resources/suppliers').loginAs(outsider.user)).json({
       code: code(),
@@ -185,7 +210,12 @@ test.group('Field types through the HTTP API', (group) => {
       categories: [local.id],
       orgUnitId: outsider.orgUnitId,
     })
-    denied.assertStatus(404)
+    // A 422 naming the field, not a bare 404 (#130).
+    denied.assertStatus(422)
+    assert.deepEqual(
+      denied.body().errors.map((entry: { field: string }) => entry.field),
+      ['categories']
+    )
     const allowed = await asJson(http.post('/resources/suppliers').loginAs(outsider.user)).json({
       code: code(),
       name: 'مورد الوحدة',

@@ -73,6 +73,7 @@ export const arabicMessages: Readonly<Record<string, string>> = Object.freeze({
   'errors.E_NOT_NULL': 'لا يمكن حفظ السجل لأن أحد الحقول لا يقبل قيمة فارغة في قاعدة البيانات',
   'errors.E_NOT_NULL.field':
     'لا يمكن حفظ السجل لأن الحقل «{field}» لا يقبل قيمة فارغة في قاعدة البيانات',
+  'errors.E_HAS_DEPENDENTS': 'لا يمكن حذف السجل لأن سجلات قائمة مرتبطة به: {dependents}',
   'errors.E_RELATION': 'تحقق من السجلات المرتبطة',
   'errors.E_FORBIDDEN.1': 'ليس لديك صلاحية لهذا الإجراء',
   'errors.E_FIELD_FORBIDDEN.1': 'ليس لديك صلاحية لهذا الحقل',
@@ -288,6 +289,9 @@ export const arabicMessages: Readonly<Record<string, string>> = Object.freeze({
   'errors.E_ROUTE_NOT_FOUND.2': 'الجلسة غير موجودة',
   'errors.E_FORBIDDEN.9': 'غير مصرح لك بالوصول إلى هذه الصفحة',
   'errors.parentView': 'حفظ {child} يتطلب صلاحية عرض {parent}',
+  'validation.reference': 'السجل المرتبط غير موجود أو محذوف أو خارج صلاحياتك',
+  'validation.orgUnitRequired': 'الوحدة التنظيمية مطلوبة',
+  'validation.orgUnitUnavailable': 'الوحدة التنظيمية غير موجودة أو خارج نطاقك',
   'errors.E_FORBIDDEN.10': 'مشاركة العرض تتطلب صلاحية تعديل هذا الكيان',
   'errors.E_TOO_MANY_REQUESTS': 'محاولات كثيرة في وقت قصير. انتظر دقيقة ثم حاول مجدداً.',
   'errors.E_IMPORT_FILE.4': 'اختر ملف CSV',

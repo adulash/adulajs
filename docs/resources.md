@@ -28,8 +28,9 @@ or snapshot to keep in step.
    until then saving it hidden is 422 `E_NOT_NULL`), and `recreateUnique` drops and
    recreates, in the same migration, a unique index of a submittable table that still
    counts cancelled documents. `NOT NULL` is never added to an existing column. A resource
-   that gained `version: true` gets its `version` column in the same migration (existing
-   rows start at version 1); another missing standard column, such as `org_unit_id`, is
+   that gained `version: true` gets its `version` column in the same migration
+   (`addVersion: true`: `version integer NOT NULL DEFAULT 1`, so existing rows start at
+   version 1; a hand-written migration may use the same key); another missing standard column, such as `org_unit_id`, is
    reported and the command exits 1, because no default can supply it.
 4. `node ace adula:doctor` runs the `resources.schema` check: for every registered resource
    it reports a missing table, missing columns, different column types, `NOT NULL` columns
@@ -41,10 +42,19 @@ or snapshot to keep in step.
 create-migration from the current definition and prints a notice pointing to
 `adula:resource:migration`; the `resources.snapshots` doctor check is unchanged (the
 snapshot records `visibleWhen`, the resolved `precision`/`scale` and the `group` of
-lookup fields). It writes nothing and exits 1 when a `belongsTo` or `manyToMany` field
-links a table whose create-migration runs later, since that foreign key would fail on a
-fresh database: keep the field out of the create-migration and add it with
-`adula:resource:migration` once both tables exist.
+lookup fields). When a `belongsTo` or `manyToMany` field links a table whose
+create-migration runs later (whose foreign key would fail on a fresh database), the
+command keeps that field, and any composite `unique` key naming it, out of the
+create-migration and writes it to a deferred migration
+`<timestamp of the latest target create-migration>_link_<name>` in that target's folder, so it runs
+right after the target table is created whatever the folder order. It warns for each
+deferred field, and `migration:run` succeeds without editing the files. The deferred
+migration adds the columns with `alterResourceTable`, then sets NOT NULL on required
+ones. Self-references and tables created earlier or by hand stay in the
+create-migration. A cycle (A links B and B links A) needs nothing more: only the
+relation of the create-migration that runs first is deferred. Running the command again
+rewrites the pending deferred migration, or empties it when nothing is deferred any
+more; the `resources.snapshots` check counts the deferred fields as part of the table.
 
 ## Example
 
@@ -135,8 +145,15 @@ A `manyToMany` field stores no column. Its join table is `table`, or
 pair and an index on the target. `joinTable(owner, key, field)` returns those names. A write
 replaces the whole list (at most 500 ids) and the server syncs it by difference inside the
 record's transaction; every newly linked record must be live and viewable by the actor
-(scope and role rules), checked with one query per field: 404 when any of them is not. Links
-kept unchanged are not re-checked. Amend-by-copy links the same records, on the document and
+(scope and role rules), checked with one query per field: 422 naming the field when any of
+them is not. Links kept unchanged are not re-checked. A `belongsTo` value (and the parent of
+`scope: { from }`) is checked the same way, only when it is new or changed: a missing,
+deleted or unviewable record is 422 naming the field, so a record whose parent was deleted
+or moved out of the writer's scope still saves its other fields. A user write of a scoped
+resource without `orgUnitId` is 422 «الوحدة التنظيمية مطلوبة», and a new unit that does not
+exist or lies outside the writer's scope is 422 naming `orgUnitId`. These are validation
+errors (`E_VALIDATION_ERROR`, `errors: [{ field, message, rule }]` for JSON clients) like
+any other field error. Amend-by-copy links the same records, on the document and
 on its copied inline lines (a line's links are copied only when the actor may create that
 field, like its other values).
 

@@ -107,3 +107,13 @@ read without their manyToMany links. The search vector is not changed by
 `alterResourceTable`: making a field searchable later needs a hand-written migration.
 The generic UI widgets for the new types follow in a separate step; until then the
 editor payload carries options, constraints, defaults, visibility and relation choices.
+
+## Amendment (2.5.0, #130)
+
+A link refused by these checks is a 422 validation error naming the field
+(`E_VALIDATION_ERROR`), no longer a bare 404: a new or changed belongsTo value, newly added
+manyToMany targets and a new or changed `scope.from` parent that is missing, deleted or
+unviewable. An unchanged `scope.from` parent is no longer re-checked: when it cannot be
+loaded the record keeps its unit. A user write of a scoped resource without a unit, or with
+a new unit that does not exist or lies outside the writer's scope, is 422 naming
+`orgUnitId`. The 403 that names a missing view rule on a `scope.from` parent (#140) stays.
