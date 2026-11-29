@@ -44,7 +44,8 @@ export class ResourceService {
 
   /**
    * `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047).
-   * `timeZone` (an IANA name, default UTC) decides the `{YYYY}` year of sequence formats.
+   * `timeZone` (an IANA name, default UTC) decides the `{YYYY}` year of sequence formats and
+   * the day of `'today'` defaults and date limits; pass the system's `timeZone`.
    */
   constructor(
     private db: Knex,

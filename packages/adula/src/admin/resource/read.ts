@@ -9,6 +9,7 @@ import { AdulaError, notFound } from '../errors.js'
 import { avatarUrlFor, avatarVersionColumn } from '../../core/user_avatars.js'
 import { formatTitle, titleFields } from '../record_title.js'
 import type { ResourceDescription, ResourceNavigation } from '../presentation.js'
+import { wireField } from '../../resource/dynamic.js'
 import {
   authorizeAction,
   canQueryField,
@@ -91,8 +92,7 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
         ability.can('view', name, key)
     )
     .map(([key, field]) => ({
-      ...field,
-      key,
+      ...wireField(key, field),
       sortable: Boolean(field.sortable && canQueryField(resource, actor, ability, key)),
       filterable: Boolean(field.filterable && canQueryField(resource, actor, ability, key)),
     }))

@@ -186,12 +186,3 @@ export function applyVisibility(
   }
   return hidden
 }
-
-/** Declared defaults for the stored fields a create input leaves out. */
-export function missingDefaults(resource: Pick<Resource, 'fields'>, input: RecordData) {
-  const defaults: RecordData = {}
-  for (const [key, field] of Object.entries(resource.fields))
-    if (field.default !== undefined && !(key in input))
-      defaults[key] = Array.isArray(field.default) ? [...field.default] : field.default
-  return defaults
-}

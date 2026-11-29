@@ -502,7 +502,7 @@
     },
     "CloseNotePolicy": {
       "kind": "TypeAliasDeclaration",
-      "type": "\"optional\" | \"required\""
+      "type": "\"required\" | \"optional\""
     },
     "CloudBackups": {
       "kind": "ClassDeclaration",
@@ -716,6 +716,10 @@
       "kind": "FunctionDeclaration",
       "type": "(error: unknown, label?: ((table: string) => string) | undefined) => AdulaError | undefined"
     },
+    "DateConstraints": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ min?: string | undefined; max?: string | undefined; }"
+    },
     "dateIn": {
       "kind": "FunctionDeclaration",
       "type": "(timeZone: string, now: Date) => string"
@@ -726,7 +730,7 @@
     },
     "DecisionOutcome": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ label: string; next: string; comment?: \"optional\" | \"required\" | undefined; }"
+      "type": "{ label: string; next: string; comment?: \"required\" | \"optional\" | undefined; }"
     },
     "DEFAULT_ATTACHMENT_EXTENSIONS": {
       "kind": "VariableDeclaration",
@@ -743,6 +747,14 @@
     "DEFAULT_UI_PREFERENCES": {
       "kind": "VariableDeclaration",
       "type": "UiPreferences"
+    },
+    "DefaultContext": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ actor: Actor; today: string; timeZone: string; }"
+    },
+    "DefaultFunction": {
+      "kind": "TypeAliasDeclaration",
+      "type": "(context: DefaultContext) => Scalar | string[] | Promise<Scalar | string[]>"
     },
     "defineBulkActions": {
       "kind": "FunctionDeclaration",
@@ -834,7 +846,7 @@
     },
     "Field": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: string[] | Scalar | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"date\" | \"datetime\" | \"json\"; } | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
+      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"json\"; } | ({ type: \"date\" | \"datetime\"; } & DateConstraints) | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
     },
     "FIELD_TYPES": {
       "kind": "VariableDeclaration",
@@ -1782,7 +1794,7 @@
     },
     "ResourceField": {
       "kind": "TypeAliasDeclaration",
-      "type": "Field & { key: string; }"
+      "type": "((Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"integer\" | \"money\"; } & NumberConstraints, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"boolean\" | \"json\"; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"date\" | \"datetime\"; } & DateConstraints, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"enum\"; options: FieldOption[]; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"manyToMany\"; resource: string; table?: string | undefined; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"belongsTo\"; resource: string; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"user\"; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; }, \"default\"> & { default?: Scalar | string[] | undefined; }) | (Omit<{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & { type: \"lookup\"; group: string; }, \"default\"> & { default?: Scalar | string[] | undefined; })) & { key: string; }"
     },
     "ResourceInput": {
       "kind": "TypeAliasDeclaration",
@@ -2278,7 +2290,7 @@
     },
     "WorkflowDecisionForm": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ outcomes: { key: string; label: string; comment: \"optional\" | \"required\"; }[]; }"
+      "type": "{ outcomes: { key: string; label: string; comment: \"required\" | \"optional\"; }[]; }"
     },
     "WorkflowDefinition": {
       "kind": "TypeAliasDeclaration",
@@ -2400,9 +2412,21 @@
       "kind": "TypeAliasDeclaration",
       "type": "\"view\" | \"create\" | \"update\" | \"delete\" | \"submit\" | \"cancel\" | \"amend\""
     },
+    "DateConstraints": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ min?: string | undefined; max?: string | undefined; }"
+    },
+    "DefaultContext": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ actor: Actor; today: string; timeZone: string; }"
+    },
+    "DefaultFunction": {
+      "kind": "TypeAliasDeclaration",
+      "type": "(context: DefaultContext) => Scalar | string[] | Promise<Scalar | string[]>"
+    },
     "Field": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: string[] | Scalar | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"date\" | \"datetime\" | \"json\"; } | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
+      "type": "{ label: Label; column?: string | undefined; required?: boolean | undefined; unique?: boolean | { ignoreCase: boolean; } | undefined; sortable?: boolean | undefined; searchable?: boolean | undefined; filterable?: boolean | undefined; permissionLevel?: number | undefined; sequence?: string | undefined; sequenceFormat?: string | undefined; default?: Scalar | string[] | DefaultFunction | undefined; visibleWhen?: Record<string, Scalar | Scalar[]> | undefined; } & (({ type: \"string\"; } & TextConstraints & { format?: \"email\" | \"url\" | \"phone\" | undefined; }) | ({ type: \"text\" | \"email\" | \"url\" | \"phone\"; } & TextConstraints) | ({ type: \"integer\" | \"money\"; } & NumberConstraints) | ({ type: \"decimal\" | \"percent\"; precision?: number | undefined; scale?: number | undefined; } & NumberConstraints) | { type: \"boolean\" | \"json\"; } | ({ type: \"date\" | \"datetime\"; } & DateConstraints) | { type: \"enum\"; options: FieldOption[]; } | { type: \"multiSelect\"; options: FieldOption[]; min?: number | undefined; max?: number | undefined; } | { type: \"manyToMany\"; resource: string; table?: string | undefined; } | { type: \"attachment\"; accept?: string[] | \"any\" | undefined; maxSize?: string | undefined; multiple?: boolean | undefined; max?: number | undefined; } | { type: \"belongsTo\"; resource: string; } | { type: \"user\"; } | { type: \"hasMany\"; resource: string; foreignKey: string; inline?: boolean | undefined; } | { type: \"lookup\"; group: string; })"
     },
     "FieldOption": {
       "kind": "TypeAliasDeclaration",
