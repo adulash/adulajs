@@ -17,7 +17,7 @@ import {
   TEXT_LIKE,
 } from '../../resource/definition.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
-import { buildAbility, type Actor } from '../../auth/ability.js'
+import { buildAbility, inOrgScope, type Actor } from '../../auth/ability.js'
 import { accessibleBy, choiceSql } from '../../auth/sql.js'
 import { fromRow, serialize, systemInput, writableInput } from '../contracts.js'
 import {
@@ -28,6 +28,7 @@ import {
   inlineScope,
   invalidDocumentState,
   invalidInline,
+  invalidReference,
   missingActor,
   notFound,
   requiredField,
@@ -410,6 +411,22 @@ export async function persist(
   )
   const validated = system ? {} : await validator.validate({ ...formDefaults, ...form })
   const work = async (trx: Knex.Transaction) => {
+    /**
+     * The linked record of `key`, loaded and authorized for viewing. A link that is missing,
+     * deleted or outside what the actor may view is a 422 naming the field (#130); other
+     * refusals pass through.
+     */
+    const linked = async (key: string, target: Resource, linkId: number) => {
+      try {
+        const record = await load(trx, target, linkId)
+        check(target, 'view', record)
+        return record
+      } catch (error) {
+        if (error instanceof AdulaError && [403, 404].includes(error.status))
+          throw invalidReference(key)
+        throw error
+      }
+    }
     const existing = id === undefined ? {} : await load(trx, resource, id, true)
     if (id !== undefined) {
       check(resource, action, existing)
@@ -452,25 +469,40 @@ export async function persist(
         if (field.type !== 'belongsTo' || !Number.isSafeInteger(parentId) || parentId <= 0)
           throw requiredField(resource.scope.from)
         const parentResource = registry.get(field.resource)
-        const parent = await load(trx, parentResource, parentId)
-        if (!system) requireParentView(ability, actor, resource, parentResource, parent)
-        candidate.orgUnitId = parent.orgUnitId
+        // Like any belongsTo, an unchanged parent is not re-checked (#130): when it was
+        // deleted or moved out of the writer's scope, the record keeps its unit.
+        const unchanged = id !== undefined && parentId === Number(existing[resource.scope.from])
+        let parent: RecordData | undefined
+        try {
+          parent = await load(trx, parentResource, parentId)
+          if (!system) requireParentView(ability, actor, resource, parentResource, parent)
+        } catch (error) {
+          // A missing or out-of-scope parent is 404 here; the 403 of requireParentView
+          // names the missing rule and stays (#140).
+          if (!(error instanceof AdulaError) || error.status !== 404) throw error
+          if (!unchanged) throw invalidReference(resource.scope.from)
+          parent = undefined
+        }
+        candidate.orgUnitId = parent ? parent.orgUnitId : existing.orgUnitId
       } else if (!system || 'orgUnitId' in input || id === undefined) {
         candidate.orgUnitId = input.orgUnitId ?? existing.orgUnitId
-        // A user write without a unit names the missing field (#130, #132); a unit that does
-        // not exist or lies outside the actor's scope stays 404 below. System writes keep
+        // A user write without a unit, or with a new unit that does not exist or lies outside
+        // the actor's scope, is a 422 naming orgUnitId (#130, #132). System writes keep
         // their 422 E_ORG_UNIT.
         if (!system && [undefined, null, ''].includes(candidate.orgUnitId as never))
-          throw new AdulaError(
-            422,
-            'E_REQUIRED',
-            `${translate('ui.form.orgUnit', currentLanguage())}: ${translate('validation.required', currentLanguage())}`
-          )
+          throw fieldError('orgUnitId', 'orgUnitRequired')
       }
       const unit = await trx('org_units')
         .where('id', Number(candidate.orgUnitId) || -1)
         .first('path')
       if (system && !unit) throw new AdulaError(422, 'E_ORG_UNIT', 'الوحدة التنظيمية غير موجودة')
+      if (
+        !system &&
+        !resource.scope &&
+        (id === undefined || Number(candidate.orgUnitId) !== Number(existing.orgUnitId)) &&
+        (!unit || !inOrgScope(unit.path, actor.orgPaths))
+      )
+        throw fieldError('orgUnitId', 'orgUnitUnavailable')
       candidate.orgPath = unit?.path
     }
     await locate()
@@ -572,8 +604,7 @@ export async function persist(
         (id === undefined || Number(candidate[key]) !== Number(existing[key]))
       ) {
         const related = registry.get(field.resource)
-        const target = await load(trx, related, Number(candidate[key]))
-        check(related, 'view', target)
+        await linked(key, related, Number(candidate[key]))
         // A target a user newly chooses must also match the field's choices (#116). Module
         // code and imports may keep historical links (owner decision, 2.5.0).
         if (!system && !historicalWrites.has(trx))
@@ -582,7 +613,8 @@ export async function persist(
       // Every newly linked record must be viewable, like a belongsTo value; links kept
       // unchanged are not re-checked, so an edit never fails on a record moved out of scope.
       // One query for all of them: the live targets the actor may view (scope and rules
-      // as SQL); any target missing from the count is 404, like an unviewable belongsTo.
+      // as SQL); any target missing from the count is a 422 naming the field, like an
+      // unviewable belongsTo (#130).
       if (field.type === 'manyToMany' && Array.isArray(candidate[key])) {
         const related = registry.get(field.resource)
         const before = new Set(Array.isArray(existing[key]) ? (existing[key] as number[]) : [])
@@ -595,7 +627,7 @@ export async function persist(
             .whereIn('r.id', added)
           if (!system) accessibleBy(targets, ability, actor, 'view', related)
           const [{ count }] = await targets.count({ count: 'r.id' })
-          if (Number(count) !== added.length) throw notFound()
+          if (Number(count) !== added.length) throw invalidReference(key)
         }
       }
       // A new user, or a record moved by a user to another unit, needs an eligible user.

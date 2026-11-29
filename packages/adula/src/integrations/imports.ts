@@ -828,6 +828,14 @@ function rowMessage(error: unknown) {
   const code = (error as { code?: string })?.code
   if (code === '23505') return translate('errors.E_DUPLICATE', 'ar')
   if (code === '23503') return translate('errors.E_RELATION', 'ar')
+  // A field error (a validator, or a link the write may not make, #130) reads its messages,
+  // not VineJS's generic "Validation failure".
+  const messages = (error as { messages?: { field?: string; message?: string }[] })?.messages
+  if (code === 'E_VALIDATION_ERROR' && Array.isArray(messages) && messages.length)
+    return messages
+      .map((entry) => (entry.field ? `${entry.field}: ${entry.message}` : String(entry.message)))
+      .join('، ')
+      .slice(0, 300)
   return error instanceof AdulaError || error instanceof Error
     ? error.message.slice(0, 300)
     : 'خطأ غير معروف'
