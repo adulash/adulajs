@@ -7,6 +7,10 @@
   any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
   fail `tsc` in `providers/api_provider.ts`; this is the upstream starter fix (starter-kits
   `d37ba5d2`). Existing systems apply the same three-line change to that file.
+* Resource hooks receive `existing` (the stored record, `null` on create), `changes` (the
+  changed field keys), `system` (module-code write) and `reason` in `HookContext`, so
+  `beforeSave` / `afterSave` compare with the stored values and tell a user write from
+  `systemSave` or `rehome` without a query (#134).
 
 ## 2.4.0 — 2026-11-20
 
