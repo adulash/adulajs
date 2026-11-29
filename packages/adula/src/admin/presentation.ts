@@ -1,6 +1,12 @@
-import type { Action, Field, Label } from '../resource/types.js'
+import type { Action, Field, Label, Scalar } from '../resource/types.js'
 
-export type ResourceField = Field & { key: string }
+/** A field as it is sent to pages: its key, and a default only when it is a value. */
+type WireField<F> = F extends unknown ? Omit<F, 'default'> & { default?: Scalar | string[] } : never
+/**
+ * A field as forms and pages receive it. A function default is left out (the create form
+ * receives its value in `defaults`), and date limits are resolved for today (#115).
+ */
+export type ResourceField = WireField<Field> & { key: string }
 /** Per-record permissions; `restore` appears on rows of a trashed list (ADR 046). */
 export type RecordPermissions = Partial<Record<Action | 'restore', boolean>>
 export type ResourceDescription = {

@@ -18,7 +18,8 @@ const adulaConfig: {
   /**
    * The system's time zone (an IANA name). Workflow due dates and approval delegation
    * ranges are calendar days in this zone, so a day starts at local midnight rather
-   * than at 00:00 UTC (ADR 044). Times are still stored in UTC.
+   * than at 00:00 UTC (ADR 044). Times are still stored in UTC. It is also the day of
+   * resource `'today'` defaults and date limits (#115).
    */
   timeZone: 'Asia/Riyadh',
   /**

@@ -53,12 +53,12 @@ Every field accepts these props, whatever its `type`.
 | `permissionLevel` | `number` | `0` | The actor permission level needed to see or write the field. A field listed in the resource's `hidden` needs at least 1. |
 | `sequence` | `string` | — | Numbering sequence key; the next number is assigned on create and the field is not part of the form input. Module code may keep an existing number instead (an import from a previous system): `systemSave` with a `reason` stores an explicit value that no other record of the resource holds, deleted ones included. |
 | `sequenceFormat` | `string` | `<sequence>-{000000}` (ORD-000042) | The pattern of the numbers `sequence` issues: literal text, `{YYYY}` for the year (the counter then restarts every year) and exactly one counter `{0000}`, padded to that many digits. `'ORD-{YYYY}-{0000}'` issues ORD-2026-0001. The year follows the ResourceService `timeZone` option. A kept number written in this pattern moves the counter past it, so it is never issued again. |
-| `default` | `Scalar \| string[]` | — | Applied on create when the input omits the key (server side, before validation), prefilled in the create form, and the column default for scalar types. An array only for multiSelect. Not allowed on relations, attachments, json or sequences. |
+| `default` | `Scalar \| string[] \| DefaultFunction` | — | Applied on create when the input omits the key (server side, before validation), prefilled in the create form, and the column default for scalar types. An array only for multiSelect. Not allowed on relations, attachments, json or sequences. `'today'` on a date field and a function (see DefaultFunction) are evaluated per request in the system time zone instead of when the definition loads; they have no column default. |
 | `visibleWhen` | `Record<string, Scalar \| Scalar[]>` | — | The field applies only while every named sibling field equals the value (or one of the listed values; a multiSelect sibling must contain it). While it does not apply the form hides the field, `required` is not enforced and the server stores null (an empty list for manyToMany), on create and on update alike, except that an update keeps the stored value of a field the actor may not write. Values are canonical values of the sibling (checked by defineResource), for example '12.50' for a decimal sibling with scale 2. |
 
 ## Field types
 
-`string` · `text` · `email` · `url` · `phone` · `integer` · `money` · `decimal` · `percent` · `boolean` · `date` · `datetime` · `json` · `enum` · `multiSelect` · `manyToMany` · `attachment` · `belongsTo` · `user` · `hasMany` · `lookup`
+`string` · `text` · `email` · `url` · `phone` · `integer` · `money` · `decimal` · `percent` · `boolean` · `json` · `date` · `datetime` · `enum` · `multiSelect` · `manyToMany` · `attachment` · `belongsTo` · `user` · `hasMany` · `lookup`
 
 ### `string`
 
@@ -101,11 +101,20 @@ A fixed-point number; for `percent`, '12.50' means 12.5 %. numeric(precision, sc
 | `min` | `number \| string` | — | Smallest allowed value. |
 | `max` | `number \| string` | — | Largest allowed value. |
 
-### `boolean`, `date`, `datetime`, `json`
+### `boolean`, `json`
 
-`boolean`: true or false. `date`: a calendar date `YYYY-MM-DD`. `datetime`: a UTC ISO timestamp with milliseconds. `json`: any JSON value (jsonb).
+`boolean`: true or false. `json`: any JSON value (jsonb).
 
 No type-specific props.
+
+### `date`, `datetime`
+
+`date`: a calendar date `YYYY-MM-DD`. `datetime`: a UTC ISO timestamp with milliseconds. `min` and `max` limit the value (see DateConstraints).
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `min` | `string` | — | Earliest allowed value. |
+| `max` | `string` | — | Latest allowed value, for example `'today'` for «never in the future». |
 
 ### `enum`
 

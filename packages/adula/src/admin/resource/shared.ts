@@ -30,8 +30,16 @@ export type ResourceContext = {
   db: Knex
   registry: ResourceRegistry
   attachments?: AttachmentPreviewOptions
-  /** The IANA time zone of sequence `{YYYY}` years (default UTC). */
+  /**
+   * The IANA time zone (default UTC) of sequence `{YYYY}` years (#136) and of 'today'
+   * defaults and date limits (#115).
+   */
   timeZone?: string
+}
+
+/** The clock of function and 'today' defaults and relative date limits: now, in the system zone. */
+export function clockOf(ctx: ResourceContext) {
+  return { timeZone: ctx.timeZone ?? 'UTC', now: new Date() }
 }
 
 /**
