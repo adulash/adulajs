@@ -93,6 +93,8 @@ export function AdminNav({ order }: { order?: (sections: AdminSection[]) => Admi
 /** The current section and page when the section has more than one page to show as tabs. */
 function useSectionTabs() {
   const page = usePage<AdminNavProps>()
+  // The refusal page keeps the administration address: a non-administrator sees no tabs there.
+  if (!page.props.isAdmin) return null
   const current = sectionFor(page.url, page.props)
   return current && current.section.pages.length > 1 ? { ...current, props: page.props } : null
 }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* The refusal page at an administration address no longer shows that section's tabs to a
+  non-administrator (such as «رموز API» at `/admin/tokens`). The browser test now waits for
+  the page to render before counting, so it fails on the tabs instead of passing before
+  React mounts.
+
 * The `@adonisjs/mail>nodemailer` override is removed: `@adonisjs/mail` 10.4.1 accepts
   nodemailer 10 itself and resolves the patched 10.6.1 (#71).
 
