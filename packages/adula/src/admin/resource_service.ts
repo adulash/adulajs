@@ -10,6 +10,7 @@ import * as query from './resource/query.js'
 import * as form from './resource/editor.js'
 import * as write from './resource/write.js'
 import { transition, type TransitionOptions } from './resource/lifecycle.js'
+import { assertTimeZone } from '../workflows/calendar.js'
 import { restore } from './resource/trash.js'
 import {
   exportCsv,
@@ -41,13 +42,21 @@ export type { SystemSaveOptions } from './resource/write.js'
 export class ResourceService {
   private context: ResourceContext
 
-  /** `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047). */
+  /**
+   * `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047).
+   * `timeZone` (an IANA name, default UTC) decides the `{YYYY}` year of sequence formats.
+   */
   constructor(
     private db: Knex,
     private registry: ResourceRegistry,
-    options: { attachments?: AttachmentPreviewOptions } = {}
+    options: { attachments?: AttachmentPreviewOptions; timeZone?: string } = {}
   ) {
-    this.context = { db, registry, attachments: options.attachments }
+    this.context = {
+      db,
+      registry,
+      attachments: options.attachments,
+      ...(options.timeZone ? { timeZone: assertTimeZone(options.timeZone) } : {}),
+    }
   }
 
   /**
@@ -225,7 +234,9 @@ export class ResourceService {
    * snapshots and listener updates. It runs the validator, hooks, lookup, relation and
    * attachment checks, versioning and the audit trail exactly like save(), and skips only
    * the actor's role rules and organization scope. Values may set any stored field except
-   * sequences and inline children. Updates merge the given values into the stored record.
+   * inline children; a sequence field takes an explicit value only with `reason`, for
+   * example to keep the number an imported document carried (see Field.sequence). Updates
+   * merge the given values into the stored record.
    * Returns the full stored record; module code must not send it to users unfiltered.
    */
   async systemSave(
