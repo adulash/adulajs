@@ -16,7 +16,6 @@ overrides:
   eslint-plugin-react>eslint: 10.16.0
   monaco-editor>dompurify: 3.4.17
   node-cron>uuid: 11.1.1
-  "@adonisjs/mail>nodemailer": ^10.6.1
   "@queuedash/api>zod": ^4.6.7
   "@queuedash/ui>zod": ^4.6.7
   "@queuedash/api>hono": ^4.13.16

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* The `@adonisjs/mail>nodemailer` override is removed: `@adonisjs/mail` 10.4.1 accepts
+  nodemailer 10 itself and resolves the patched 10.6.1 (#71).
+
 ## 2.5.1 — 2026-11-29
 
 * Dependency security fixes; `pnpm audit` reports no known vulnerabilities. New applications
