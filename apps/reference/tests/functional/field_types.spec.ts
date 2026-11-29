@@ -229,4 +229,66 @@ test.group('Field types through the HTTP API', (group) => {
       .pluck('supply_categories_id')
     assert.deepEqual(links, [foreign.id])
   })
+
+  test('a retired category is no longer offered or newly chosen, but stays linked (#116)', async ({
+    client: http,
+    assert,
+  }) => {
+    const [row] = await knex()('supply_categories')
+      .insert({
+        name: `فئة متقاعدة ${randomUUID().slice(0, 6)}`,
+        org_unit_id: admin.orgUnitId,
+        created_by: admin.user.id,
+        updated_by: admin.user.id,
+      })
+      .returning('id')
+    const retired = Number(row.id)
+    const supplier = {
+      code: code(),
+      name: 'مورد الفئة الرئيسية',
+      commercialRegister: '1010123456',
+      orgUnitId: admin.orgUnitId,
+    }
+    const linked = await asJson(http.post('/resources/suppliers').loginAs(admin.user)).json({
+      ...supplier,
+      primaryCategory: retired,
+    })
+    linked.assertStatus(201)
+    await knex()('supply_categories').where('id', retired).update({ active: false })
+    const options = await asJson(
+      http.get('/resources/suppliers/options/primaryCategory').loginAs(admin.user)
+    )
+    options.assertStatus(200)
+    const offered = options.body().data.map((option: { value: string }) => option.value)
+    assert.include(offered, String(local.id))
+    assert.notInclude(offered, String(retired))
+    // Choosing it is a 422 on the field, shaped like the validator's errors.
+    const refused = await asJson(http.post('/resources/suppliers').loginAs(admin.user)).json({
+      ...supplier,
+      code: code(),
+      primaryCategory: retired,
+    })
+    refused.assertStatus(422)
+    assert.deepEqual(
+      refused.body().errors.map((error: { field: string }) => error.field),
+      ['primaryCategory']
+    )
+    assert.include(refused.body().errors[0].message, 'اختر قيمة من الخيارات المتاحة')
+    // The supplier already linked to it still saves unchanged.
+    const id = linked.body().data.id
+    const saved = await asJson(http.patch(`/resources/suppliers/${id}`).loginAs(admin.user)).json({
+      ...supplier,
+      name: 'مورد الفئة الرئيسية المحدث',
+      primaryCategory: retired,
+    })
+    saved.assertStatus(200)
+    assert.equal(saved.body().data.primaryCategory, retired)
+    // Its edit form still shows the retired category as its value.
+    const editor = await asJson(http.get(`/resources/suppliers/${id}/edit`).loginAs(admin.user))
+    editor.assertStatus(200)
+    assert.include(
+      editor.body().options.primaryCategory.map((option: { value: string }) => option.value),
+      String(retired)
+    )
+  })
 })

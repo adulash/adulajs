@@ -160,7 +160,14 @@ export async function editor(
       const target = registry.get(field.resource)
       if (ability.can('view', target.name)) {
         relationSearch[field.key] = describe(ctx, target.name, actor).searchable
-        const page = await list(ctx, target.name, actor, { limit: 50, estimate: false })
+        // Choices are the viewable targets the field may newly link (#116).
+        const page = await list(
+          ctx,
+          target.name,
+          actor,
+          { limit: 50, estimate: false },
+          field.type === 'belongsTo' ? field.choices?.where : undefined
+        )
         const title = await titler(ctx, target)
         options[field.key] = page.data.map((row) => ({
           value: String(row.id),
@@ -174,7 +181,8 @@ export async function editor(
         )
           onlyChoice.set(field.key, Number(page.data[0].id))
         const value = record?.[field.key]
-        // Current values outside the first page keep a labelled choice when still viewable.
+        // Current values outside the first page keep a labelled choice when still viewable,
+        // also a target that no longer matches the field's choices (the record keeps it).
         for (const selected of Array.isArray(value) ? value : [value]) {
           if (
             selected === null ||
@@ -272,19 +280,34 @@ export async function editor(
         const choices = options[field.key] ?? []
         if (!choices.some((option) => option.value === String(value))) {
           if (field.type === 'lookup') continue
-          try {
-            // Authorized exactly like opening the related record.
-            const target = registry.get(field.resource)
-            const current = await show(ctx, target.name, Number(value), actor)
-            const title = await titler(ctx, target)
+          const target = registry.get(field.resource)
+          const title = await titler(ctx, target)
+          if (field.choices) {
+            // Only a target the field may newly choose, under the same authorization as a list.
+            const page = await list(
+              ctx,
+              target.name,
+              actor,
+              { ids: [Number(value)], limit: 1, estimate: false },
+              field.choices.where
+            )
+            if (!page.data.length) continue
             choices.push({
-              value: String(current.data.id),
-              label: title(current.data) ?? `#${current.data.id}`,
+              value: String(page.data[0].id),
+              label: title(page.data[0]) ?? `#${page.data[0].id}`,
             })
-          } catch (error) {
-            if (!unreachable(error)) throw error
-            continue
-          }
+          } else
+            try {
+              // Authorized exactly like opening the related record.
+              const current = await show(ctx, target.name, Number(value), actor)
+              choices.push({
+                value: String(current.data.id),
+                label: title(current.data) ?? `#${current.data.id}`,
+              })
+            } catch (error) {
+              if (!unreachable(error)) throw error
+              continue
+            }
         }
       }
       defaults[field.key] = value as SerializedRecord[string]
@@ -329,12 +352,13 @@ export async function relationOptions(
   if (!field || (field.type !== 'belongsTo' && field.type !== 'manyToMany'))
     throw forbiddenField('ليس لديك صلاحية لهذا الحقل')
   const target = ctx.registry.get(field.resource)
-  const page = await list(ctx, target.name, actor, {
-    search: options.search,
-    cursor: options.cursor,
-    limit: 50,
-    estimate: false,
-  })
+  const page = await list(
+    ctx,
+    target.name,
+    actor,
+    { search: options.search, cursor: options.cursor, limit: 50, estimate: false },
+    field.type === 'belongsTo' ? field.choices?.where : undefined
+  )
   const title = await titler(ctx, target)
   return {
     data: page.data.map((row) => ({

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* A `belongsTo` field can limit which viewable targets it may newly link: `choices: { where }`
+  takes role-rule conditions on the target, such as `{ active: true }` (#116). The form options
+  and `GET /resources/:r/options/:field` list matching targets only, and a create, a changed
+  value or an amended copy of a cancelled document outside them is refused with 422 on the
+  field (`errors: [{ field, rule: 'choice' }]`). Module code (`systemSave`) and imports may
+  keep a link outside the choices (owner decision). A record already linked to a target that
+  no longer matches keeps it and still saves unchanged; filters and reads are not limited. The suppliers fixture adds an active flag on
+  supply categories and a supplier's primary category (fixture migration `1792100000000`).
+  `pnpm check:api` reports `Field` as changed: one optional member, so existing definitions
+  are unaffected.
 * Create-form defaults can be dynamic, and date fields have a range (#115). `default: 'today'`
   on a date field and a function default `({ actor, today, timeZone }) => value` (sync or
   async) are evaluated per create and per create form instead of when the definition loads;
@@ -36,6 +46,11 @@
   create-migration; a cycle defers only the relation of the create-migration that runs
   first. A later run rewrites the pending deferred migration, and `adula:doctor` counts its
   fields as part of the table.
+* `adula:resource:snapshot` and `adula:resource:migration` keep every type-specific key of a
+  field in the embedded definition, not only the lookup `group`: a string's `format` and
+  limits, numeric limits, `options`, the attachment's `accept`, `maxSize`, `multiple` and
+  `max`, and the relation target and join table (#98). Shared presentation keys
+  (`sortable`, `filterable`, `permissionLevel`) stay out.
 * `ResourceAddition` has an `addVersion: true` key (#138): `alterResourceTable` adds the
   standard `version integer NOT NULL DEFAULT 1` column of a resource that gained
   `version: true` (existing rows start at version 1; replaying it is harmless), and

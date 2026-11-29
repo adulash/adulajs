@@ -21,7 +21,7 @@ import { uiPreferences } from '../../core/ui_preferences.js'
 import { formatDate } from '../../integrations/print_templates.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
 import { buildAbility, inOrgScope, type Actor } from '../../auth/ability.js'
-import { accessibleBy } from '../../auth/sql.js'
+import { accessibleBy, choiceSql } from '../../auth/sql.js'
 import { fromRow, serialize, systemInput, writableInput } from '../contracts.js'
 import {
   AdulaError,
@@ -115,6 +115,27 @@ const historicalWrites = new WeakSet<Knex.Transaction>()
 /** Marks a transaction whose resource writes import records as they were; see historicalWrites. */
 export function keepHistoricalValues(trx: Knex.Transaction) {
   historicalWrites.add(trx)
+}
+
+/**
+ * Refuses a newly linked target outside a belongsTo field's `choices.where` (#116) with 422
+ * on the field. Used for every new link: a create, a changed value and an amended copy.
+ */
+async function requireChoice(
+  trx: Knex.Transaction,
+  target: Resource,
+  key: string,
+  field: Field,
+  value: unknown,
+  actor: Actor
+) {
+  if (field.type !== 'belongsTo' || !field.choices || value === null || value === undefined) return
+  const where = choiceSql(field.choices.where, target, actor.id)
+  const match = await trx(`${target.name} as r`)
+    .where('r.id', Number(value))
+    .whereRaw(where.text, where.bindings)
+    .first('r.id')
+  if (!match) throw fieldError(key, 'choice')
 }
 
 /**
@@ -649,7 +670,12 @@ export async function persist(
         candidate[key] !== undefined &&
         (id === undefined || Number(candidate[key]) !== Number(existing[key]))
       ) {
-        await linked(key, registry.get(field.resource), Number(candidate[key]))
+        const related = registry.get(field.resource)
+        await linked(key, related, Number(candidate[key]))
+        // A target a user newly chooses must also match the field's choices (#116). Module
+        // code and imports may keep historical links (owner decision, 2.5.0).
+        if (!system && !historicalWrites.has(trx))
+          await requireChoice(trx, related, key, field, candidate[key], actor)
       }
       // Every newly linked record must be viewable, like a belongsTo value; links kept
       // unchanged are not re-checked, so an edit never fails on a record moved out of scope.
@@ -988,6 +1014,10 @@ export async function amend(
         })
       else if (field.type === 'attachment') continue
       else {
+        // The copy is a new record: its links must still be valid choices (#116). A target
+        // that no longer matches is refused rather than dropped, as for any new record.
+        if (field.type === 'belongsTo')
+          await requireChoice(trx, ctx.registry.get(field.resource), key, field, source[key], actor)
         // The copy is a new record: its dates must satisfy the limits as of today (#115).
         await requireDateLimits(trx, key, field, source[key], true, clockOf(ctx))
         values[column] = storedValue(field, source[key])
