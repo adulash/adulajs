@@ -10,12 +10,15 @@ import type {
 } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
 import { isMultipleAttachment, TEXT_LIMITS } from '../../resource/values.js'
+import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
 import {
-  applyVisibility,
+  isRelativeBound,
   missingDefaults,
-  resourceValidator,
-  TEXT_LIKE,
-} from '../../resource/definition.js'
+  resolveBound,
+  type Clock,
+} from '../../resource/dynamic.js'
+import { uiPreferences } from '../../core/ui_preferences.js'
+import { formatDate } from '../../integrations/print_templates.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
 import { buildAbility, inOrgScope, type Actor } from '../../auth/ability.js'
 import { accessibleBy, choiceSql } from '../../auth/sql.js'
@@ -44,6 +47,7 @@ import {
 } from '../../attachments/attachment_service.js'
 import {
   authorizeAction,
+  clockOf,
   eligibleUsers,
   fieldLevel,
   find,
@@ -132,6 +136,36 @@ async function requireChoice(
     .whereRaw(where.text, where.bindings)
     .first('r.id')
   if (!match) throw fieldError(key, 'choice')
+}
+
+/**
+ * Refuses a date or datetime outside the field's `min`/`max` (#115) with 422 on the field. A
+ * static limit holds for every value; a relative one ('today', 'now') only when `changed`
+ * (a create, a changed value or an amended copy). Canonical values compare as text. The
+ * message shows the limit in the configured calendar and digits, a datetime in the system zone.
+ */
+async function requireDateLimits(
+  trx: Knex.Transaction,
+  key: string,
+  field: Field,
+  value: unknown,
+  changed: boolean,
+  clock: Clock
+) {
+  if ((field.type !== 'date' && field.type !== 'datetime') || typeof value !== 'string') return
+  for (const side of ['min', 'max'] as const) {
+    if (field[side] === undefined || (isRelativeBound(field[side]) && !changed)) continue
+    const bound = resolveBound(field, side, clock)!
+    if (side === 'min' ? value >= bound : value <= bound) continue
+    const preferences = await uiPreferences(trx)
+    throw fieldError(key, side === 'min' ? 'date.afterOrEqual' : 'date.beforeOrEqual', {
+      expectedValue: formatDate(bound, field.type, {
+        calendar: preferences.calendar,
+        digits: preferences.digits ?? 'latn',
+        timeZone: clock.timeZone,
+      }),
+    })
+  }
 }
 
 /** A normalized value as its column binding: JSON columns are bound as JSON text. */
@@ -405,7 +439,10 @@ export async function persist(
   }
   const validator = resourceValidator(resource)
   // Declared defaults fill the keys a create leaves out, before validation (see Field.default).
-  const defaults = id === undefined ? missingDefaults(resource, form) : {}
+  // Function and 'today' defaults are evaluated now, for the user choosing the values (#115).
+  const clock = clockOf(ctx)
+  const defaults =
+    id === undefined ? await missingDefaults(resource, form, system?.chooser ?? actor, clock) : {}
   const formDefaults = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => resource.form.includes(key))
   )
@@ -655,6 +692,18 @@ export async function persist(
             `${key}: اختر مستخدماً نشطاً من الوحدة التنظيمية للسجل أو الوحدات الأعلى منها`
           )
       }
+      // Date limits (#115): a relative one only on a create or a changed value, so a record
+      // dated yesterday under `min: 'today'` stays editable. Module code and imports bring
+      // dates as they were (2.5.0 decision).
+      if (!system && !historicalWrites.has(trx))
+        await requireDateLimits(
+          trx,
+          key,
+          field,
+          candidate[key],
+          id === undefined || candidate[key] !== existing[key],
+          clock
+        )
       // Shared lock: a value disabled or deleted by an administrator in a concurrent transaction
       // cannot be stored after the check (LookupsAdmin refuses while a stored record uses it).
       if (field.type === 'lookup' && candidate[key] !== null && candidate[key] !== undefined) {
@@ -937,6 +986,8 @@ export async function amend(
         // that no longer matches is refused rather than dropped, as for any new record.
         if (field.type === 'belongsTo')
           await requireChoice(trx, ctx.registry.get(field.resource), key, field, source[key], actor)
+        // The copy is a new record: its dates must satisfy the limits as of today (#115).
+        await requireDateLimits(trx, key, field, source[key], true, clockOf(ctx))
         values[column] = storedValue(field, source[key])
         copied.push(key)
       }

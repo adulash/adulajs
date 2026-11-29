@@ -1,5 +1,6 @@
 import { subject } from '@casl/ability'
-import type { RecordData, SerializedRecord } from '../../resource/types.js'
+import type { JsonValue, RecordData, SerializedRecord } from '../../resource/types.js'
+import { fieldDefault, resolveBound, wireField, type Clock } from '../../resource/dynamic.js'
 import { columnName } from '../../resource/define_resource.js'
 import { inOrgScope, type Actor } from '../../auth/ability.js'
 import { accessibleBy } from '../../auth/sql.js'
@@ -15,6 +16,7 @@ import {
   authorizeAction,
   columns,
   eligibleUsers,
+  clockOf,
   fieldLevel,
   find,
   hydrate,
@@ -57,6 +59,7 @@ export async function editor(
     requireRecord(ability, actor, resource, action, record)
     if (resource.submittable && record.docStatus !== 0) throw documentLocked()
   }
+  const clock = clockOf(ctx)
   const fields = resource.form
     .filter((key) => {
       const field = resource.fields[key]
@@ -66,7 +69,7 @@ export async function editor(
         ability.can(action, record ? subject(name, record) : name, key)
       )
     })
-    .map((key) => editorField(key, resource.fields[key]))
+    .map((key) => editorField(key, resource.fields[key], clock))
   // User choices also carry the person's picture (null without one, ADR 050).
   const options: Record<string, { value: string; label: string; avatarUrl?: string | null }[]> = {}
   const relationSearch: Record<string, boolean> = {}
@@ -118,7 +121,7 @@ export async function editor(
           actor.permissionLevel >= fieldLevel(child, key)
       )
       inline[field.key] = {
-        fields: childFields.map((key) => editorField(key, child.fields[key])),
+        fields: childFields.map((key) => editorField(key, child.fields[key], clock)),
         createFields: childFields.filter((key) => ability.can('create', child.name, key)),
         updateFields: Object.fromEntries(
           records.map((row) => [
@@ -233,12 +236,17 @@ export async function editor(
   }
   const defaults: SerializedRecord = {}
   // Declared field defaults prefill a create form; requested defaults below override them.
+  // Function and 'today' defaults are evaluated for this actor now (#115).
   if (id === undefined)
-    for (const field of fields)
-      if (field.default !== undefined && field.default !== null)
-        defaults[field.key] = Array.isArray(field.default)
-          ? [...(field.default as string[])]
-          : (field.default as string | number | boolean)
+    for (const field of fields) {
+      const value = await fieldDefault(
+        resource.fields[field.key],
+        actor,
+        clock,
+        `${resource.name}.${field.key}`
+      )
+      if (value !== undefined && value !== null) defaults[field.key] = value as JsonValue
+    }
   const requested = request.defaults
   if (id === undefined && requested && typeof requested === 'object')
     for (const field of fields) {
@@ -422,9 +430,17 @@ async function userOptions(
   }
 }
 
-/** A form field as the editor sends it: a multiple attachment field carries its resolved limit. */
-function editorField(key: string, field: Field): ResourceField {
-  return field.type === 'attachment' && field.multiple
-    ? { key, ...field, max: attachmentLimit(field) }
-    : { key, ...field }
+/**
+ * A form field as the editor sends it: a multiple attachment field carries its resolved
+ * limit, a date or datetime field its limits resolved for today ('today' becomes the date),
+ * and a function default is left out (the form receives its value in `defaults`).
+ */
+function editorField(key: string, field: Field, clock: Clock): ResourceField {
+  const sent = wireField(key, field)
+  if (sent.type === 'attachment' && sent.multiple) return { ...sent, max: attachmentLimit(field) }
+  if (sent.type === 'date' || sent.type === 'datetime') {
+    for (const side of ['min', 'max'] as const)
+      if (sent[side] !== undefined) sent[side] = resolveBound(field, side, clock)
+  }
+  return sent
 }
