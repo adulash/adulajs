@@ -1,7 +1,13 @@
 import type { Knex } from 'knex'
 import type { AdulaAbility, Actor } from './ability.js'
 import { abilitySchemas } from './ability.js'
-import { predicates, usesActor, type Conditions } from './conditions.js'
+import {
+  actorConditionField,
+  predicates,
+  resolveActorConditions,
+  usesActor,
+  type Conditions,
+} from './conditions.js'
 import type { Resource } from '../resource/types.js'
 import { columnName } from '../resource/define_resource.js'
 import {
@@ -98,6 +104,17 @@ export function conditionSql(conditions: Conditions | undefined, resource: Resou
     })
     .join(' AND ')
   return { text: text || 'TRUE', bindings }
+}
+
+/**
+ * The SQL of a belongsTo field's `choices.where` on its target (alias `r`), with
+ * `'$actor.id'` resolved on the target's user, createdBy and updatedBy fields.
+ */
+export function choiceSql(where: Conditions, target: Resource, actorId: number): Sql {
+  return conditionSql(
+    resolveActorConditions(where, actorId, (field) => actorConditionField(target, field)),
+    target
+  )
 }
 
 export function authorizationSql(
