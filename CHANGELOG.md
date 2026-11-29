@@ -16,6 +16,10 @@
   create-migration; a cycle defers only the relation of the create-migration that runs
   first. A later run rewrites the pending deferred migration, and `adula:doctor` counts its
   fields as part of the table.
+* Resource hooks receive `existing` (the stored record, `null` on create), `changes` (the
+  changed field keys), `system` (module-code write) and `reason` in `HookContext`, so
+  `beforeSave` / `afterSave` compare with the stored values and tell a user write from
+  `systemSave` or `rehome` without a query (#134).
 
 ## 2.4.0 — 2026-11-20
 
