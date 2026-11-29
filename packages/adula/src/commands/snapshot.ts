@@ -1,5 +1,5 @@
 import type { Field, Resource } from '../resource/types.js'
-import { decimalShape } from '../resource/values.js'
+import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 
 const EMBEDDED = /(createResourceTable\([^,]+,\s*)(\{[\s\S]*\})(\s*\)\s*\})/
 
@@ -49,7 +49,7 @@ export function fieldSnapshot(field: Field): Field {
     ...typeSpecificKeys(field),
     ...(field.column ? { column: field.column } : {}),
     ...(field.required ? { required: true } : {}),
-    ...(field.unique ? { unique: true } : {}),
+    ...(field.unique ? { unique: uniqueIgnoresCase(field) ? { ignoreCase: true } : true } : {}),
     ...(field.searchable ? { searchable: true } : {}),
     ...(field.sequence ? { sequence: field.sequence } : {}),
     // The resolved numeric shape: replay never depends on the package's defaults.
