@@ -7,11 +7,13 @@ import {
   createResourceTable,
   defineResource,
 } from '../index.js'
-import type { RecordData } from '../index.js'
+import type { HookContext, RecordData } from '../index.js'
 import { db, setup, admin, customer, order, line } from './helpers.js'
 import { ace, powerless } from './helpers/actors.js'
 import { diagnoseScopeParentRoles } from '../src/commands/doctor.js'
 
+// The context each shipment beforeSave received (#134).
+const shipmentHooks: HookContext[] = []
 // A shipment belongs to an order and always lives in the order's organization unit (#45).
 // Its validator and hooks prove that system writes keep the resource's own rules (#44).
 const shipment = defineResource({
@@ -53,7 +55,8 @@ const shipment = defineResource({
     },
   },
   hooks: {
-    beforeSave: async (record) => {
+    beforeSave: async (record, context) => {
+      shipmentHooks.push(context)
       record.code = `${String(record.carrier).toUpperCase()}-${record.orderId}`
     },
   },
@@ -198,11 +201,18 @@ test.group('Inherited organization scope (#45)', (group) => {
       { notes: 'moved', orgUnitId: 3, version: parent.version },
       Number(parent.id)
     )
+    shipmentHooks.length = 0
     const moved = await service.rehome('orders', Number(parent.id), {
       actorId: admin.id,
       reason: 'order moved',
     })
     assert.equal(moved, 1)
+    // The hook sees a system write with its reason and the stored record (#134).
+    assert.lengthOf(shipmentHooks, 1)
+    assert.isTrue(shipmentHooks[0].system)
+    assert.equal(shipmentHooks[0].reason, 'order moved')
+    assert.equal(shipmentHooks[0].action, 'update')
+    assert.equal(shipmentHooks[0].existing?.carrier, 'smsa')
     const stored = await db('shipments').where('id', Number(child.id)).first()
     assert.equal(stored.org_unit_id, 3)
     assert.equal(stored.version, 2)
