@@ -9,7 +9,7 @@ import type {
   SerializedRecord,
 } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
-import { isMultipleAttachment } from '../../resource/values.js'
+import { isMultipleAttachment, TEXT_LIMITS } from '../../resource/values.js'
 import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
 import {
   isRelativeBound,
@@ -20,7 +20,7 @@ import {
 import { uiPreferences } from '../../core/ui_preferences.js'
 import { formatDate } from '../../integrations/print_templates.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
-import { buildAbility, type Actor } from '../../auth/ability.js'
+import { buildAbility, inOrgScope, type Actor } from '../../auth/ability.js'
 import { accessibleBy } from '../../auth/sql.js'
 import { fromRow, serialize, systemInput, writableInput } from '../contracts.js'
 import {
@@ -31,11 +31,12 @@ import {
   inlineScope,
   invalidDocumentState,
   invalidInline,
+  invalidReference,
   missingActor,
   notFound,
   requiredField,
 } from '../errors.js'
-import { sequence } from '../../services/settings.js'
+import { advanceSequence, parseSequence, sequence } from '../../services/settings.js'
 import { indexKeyColumn, resourceSchema } from '../../database/schema.js'
 import type { FieldChange } from '../../events/record_mutation.js'
 import {
@@ -236,6 +237,70 @@ function changedKeys(resource: Resource, existing: RecordData | null, record: Re
     .map(([key]) => key)
 }
 
+/** A sequence value written by module code without the reason that keeping one needs. */
+function sequenceWithoutReason(key: string) {
+  return new AdulaError(
+    422,
+    'E_FIELD_NOT_WRITABLE',
+    `Field is not writable: ${key} (a sequence field keeps an explicit number only with a systemSave reason)`
+  )
+}
+
+/**
+ * The sequence numbers a system write keeps instead of issuing new ones (#136), such as the
+ * number a document carried in a previous system. Each needs the write's `reason`, is a
+ * non-empty string that fits the column, and must not be held by another record of the
+ * resource, deleted or cancelled ones included, since a number once issued names one
+ * document. A number in the sequence's own format (a counter of at most 15 digits) moves
+ * its counter past it, so the sequence never issues it again. A transaction advisory lock
+ * on the value serializes concurrent writers of the same kept number, and the counter's
+ * row lock serializes a kept number with a create issuing the same one.
+ */
+async function keepSequenceNumbers(
+  trx: Knex.Transaction,
+  resource: Resource,
+  input: RecordData,
+  id: number | undefined,
+  existing: RecordData,
+  system: SystemWrite
+) {
+  const kept = new Map<string, string>()
+  for (const [key, field] of Object.entries(resource.fields)) {
+    if (!field.sequence || !(key in input)) continue
+    const raw = input[key]
+    const value = typeof raw === 'string' ? raw.trim() : raw
+    if (id !== undefined && value === existing[key]) continue
+    const name = labelText(field.label)
+    if (!system.reason?.trim()) throw sequenceWithoutReason(key)
+    const limit = TEXT_LIMITS[field.type] ?? 255
+    if (typeof value !== 'string' || !value || value.length > limit)
+      throw new AdulaError(
+        422,
+        'E_SEQUENCE_VALUE',
+        `${name}: الرقم المحفوظ يجب أن يكون نصًا غير فارغ لا يتجاوز ${limit} حرفًا`
+      )
+    const column = field.column ?? columnName(key)
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [
+      `adula.sequence:${resource.name}.${column}:${value}`,
+    ])
+    // The counter moves before the holder check: its row lock waits for any open
+    // transaction that issued a number from it, so the check (a new READ COMMITTED
+    // statement) sees that record once it commits and answers 409 instead of a second copy.
+    const parsed = parseSequence(field.sequence, field.sequenceFormat, value)
+    if (parsed) await advanceSequence(trx, parsed.counter, parsed.value)
+    const holder = trx(resource.name).where(column, value)
+    if (id !== undefined) holder.whereNot('id', id)
+    if (await holder.first('id'))
+      throw new AdulaError(
+        409,
+        'E_DUPLICATE',
+        translate('errors.E_DUPLICATE.fields', currentLanguage(), { fields: name })
+      )
+    kept.set(key, value)
+  }
+  return kept
+}
+
 /** Replaces the links of one manyToMany field by difference: removed pairs go, new pairs come. */
 async function syncLinks(
   trx: Knex.Transaction,
@@ -342,6 +407,10 @@ export async function persist(
     ? buildAbility([{ action: 'manage', subject: 'all' }], registry.all())
     : authorizeAction(ctx, resource, actor, action)
   const form = system ? systemInput(resource, input) : writableInput(resource, input)
+  // A create cannot hold the stored number already, so a missing reason is answered first.
+  if (system && id === undefined && !system.reason?.trim())
+    for (const key of Object.keys(form))
+      if (resource.fields[key]?.sequence) throw sequenceWithoutReason(key)
   const load = (db: Knex, target: Resource, key: number, lock = false) =>
     system ? findAny(db, target, key, lock) : find(db, target, actor, ability, key, lock)
   const check = (target: Resource, act: Action, record: RecordData) => {
@@ -358,6 +427,22 @@ export async function persist(
   )
   const validated = system ? {} : await validator.validate({ ...formDefaults, ...form })
   const work = async (trx: Knex.Transaction) => {
+    /**
+     * The linked record of `key`, loaded and authorized for viewing. A link that is missing,
+     * deleted or outside what the actor may view is a 422 naming the field (#130); other
+     * refusals pass through.
+     */
+    const linked = async (key: string, target: Resource, linkId: number) => {
+      try {
+        const record = await load(trx, target, linkId)
+        check(target, 'view', record)
+        return record
+      } catch (error) {
+        if (error instanceof AdulaError && [403, 404].includes(error.status))
+          throw invalidReference(key)
+        throw error
+      }
+    }
     const existing = id === undefined ? {} : await load(trx, resource, id, true)
     if (id !== undefined) {
       check(resource, action, existing)
@@ -400,25 +485,40 @@ export async function persist(
         if (field.type !== 'belongsTo' || !Number.isSafeInteger(parentId) || parentId <= 0)
           throw requiredField(resource.scope.from)
         const parentResource = registry.get(field.resource)
-        const parent = await load(trx, parentResource, parentId)
-        if (!system) requireParentView(ability, actor, resource, parentResource, parent)
-        candidate.orgUnitId = parent.orgUnitId
+        // Like any belongsTo, an unchanged parent is not re-checked (#130): when it was
+        // deleted or moved out of the writer's scope, the record keeps its unit.
+        const unchanged = id !== undefined && parentId === Number(existing[resource.scope.from])
+        let parent: RecordData | undefined
+        try {
+          parent = await load(trx, parentResource, parentId)
+          if (!system) requireParentView(ability, actor, resource, parentResource, parent)
+        } catch (error) {
+          // A missing or out-of-scope parent is 404 here; the 403 of requireParentView
+          // names the missing rule and stays (#140).
+          if (!(error instanceof AdulaError) || error.status !== 404) throw error
+          if (!unchanged) throw invalidReference(resource.scope.from)
+          parent = undefined
+        }
+        candidate.orgUnitId = parent ? parent.orgUnitId : existing.orgUnitId
       } else if (!system || 'orgUnitId' in input || id === undefined) {
         candidate.orgUnitId = input.orgUnitId ?? existing.orgUnitId
-        // A user write without a unit names the missing field (#130, #132); a unit that does
-        // not exist or lies outside the actor's scope stays 404 below. System writes keep
+        // A user write without a unit, or with a new unit that does not exist or lies outside
+        // the actor's scope, is a 422 naming orgUnitId (#130, #132). System writes keep
         // their 422 E_ORG_UNIT.
         if (!system && [undefined, null, ''].includes(candidate.orgUnitId as never))
-          throw new AdulaError(
-            422,
-            'E_REQUIRED',
-            `${translate('ui.form.orgUnit', currentLanguage())}: ${translate('validation.required', currentLanguage())}`
-          )
+          throw fieldError('orgUnitId', 'orgUnitRequired')
       }
       const unit = await trx('org_units')
         .where('id', Number(candidate.orgUnitId) || -1)
         .first('path')
       if (system && !unit) throw new AdulaError(422, 'E_ORG_UNIT', 'الوحدة التنظيمية غير موجودة')
+      if (
+        !system &&
+        !resource.scope &&
+        (id === undefined || Number(candidate.orgUnitId) !== Number(existing.orgUnitId)) &&
+        (!unit || !inOrgScope(unit.path, actor.orgPaths))
+      )
+        throw fieldError('orgUnitId', 'orgUnitUnavailable')
       candidate.orgPath = unit?.path
     }
     await locate()
@@ -452,8 +552,16 @@ export async function persist(
       if (field.sequence)
         throw new AdulaError(422, 'E_SEQUENCE_READONLY', 'Sequence fields are generated')
     }
+    const keptNumbers = system
+      ? await keepSequenceNumbers(trx, resource, form, id, existing, system)
+      : new Map<string, string>()
     for (const [key, field] of Object.entries(resource.fields))
-      if (field.sequence && id === undefined) candidate[key] = await sequence(trx, field.sequence)
+      if (keptNumbers.has(key)) candidate[key] = keptNumbers.get(key)
+      else if (field.sequence && id === undefined)
+        candidate[key] = await sequence(trx, field.sequence, {
+          format: field.sequenceFormat,
+          timeZone: ctx.timeZone,
+        })
     const hookContext = (record: RecordData): HookContext => ({
       trx,
       userId: actor.id,
@@ -511,14 +619,13 @@ export async function persist(
         candidate[key] !== undefined &&
         (id === undefined || Number(candidate[key]) !== Number(existing[key]))
       ) {
-        const related = registry.get(field.resource)
-        const target = await load(trx, related, Number(candidate[key]))
-        check(related, 'view', target)
+        await linked(key, registry.get(field.resource), Number(candidate[key]))
       }
       // Every newly linked record must be viewable, like a belongsTo value; links kept
       // unchanged are not re-checked, so an edit never fails on a record moved out of scope.
       // One query for all of them: the live targets the actor may view (scope and rules
-      // as SQL); any target missing from the count is 404, like an unviewable belongsTo.
+      // as SQL); any target missing from the count is a 422 naming the field, like an
+      // unviewable belongsTo (#130).
       if (field.type === 'manyToMany' && Array.isArray(candidate[key])) {
         const related = registry.get(field.resource)
         const before = new Set(Array.isArray(existing[key]) ? (existing[key] as number[]) : [])
@@ -531,7 +638,7 @@ export async function persist(
             .whereIn('r.id', added)
           if (!system) accessibleBy(targets, ability, actor, 'view', related)
           const [{ count }] = await targets.count({ count: 'r.id' })
-          if (Number(count) !== added.length) throw notFound()
+          if (Number(count) !== added.length) throw invalidReference(key)
         }
       }
       // A new user, or a record moved by a user to another unit, needs an eligible user.
@@ -842,7 +949,11 @@ export async function amend(
     for (const [key, field] of Object.entries(resource.fields)) {
       if (field.type === 'hasMany' || field.type === 'manyToMany' || !(key in source)) continue
       const column = field.column ?? columnName(key)
-      if (field.sequence) values[column] = await sequence(trx, field.sequence)
+      if (field.sequence)
+        values[column] = await sequence(trx, field.sequence, {
+          format: field.sequenceFormat,
+          timeZone: ctx.timeZone,
+        })
       else if (field.type === 'attachment') continue
       else {
         // The copy is a new record: its dates must satisfy the limits as of today (#115).

@@ -117,9 +117,20 @@ export type Field = {
   permissionLevel?: number
   /**
    * Numbering sequence key; the next number is assigned on create and the field is not
-   * part of the form input.
+   * part of the form input. Module code may keep an existing number instead (an import
+   * from a previous system): `systemSave` with a `reason` stores an explicit value that no
+   * other record of the resource holds, deleted ones included.
    */
   sequence?: string
+  /**
+   * The pattern of the numbers `sequence` issues: literal text, `{YYYY}` for the year
+   * (the counter then restarts every year) and exactly one counter `{0000}`, padded to
+   * that many digits. `'ORD-{YYYY}-{0000}'` issues ORD-2026-0001. The year follows the
+   * ResourceService `timeZone` option. A kept number written in this pattern moves the
+   * counter past it, so it is never issued again.
+   * @default `<sequence>-{000000}` (ORD-000042)
+   */
+  sequenceFormat?: string
   /**
    * Applied on create when the input omits the key (server side, before validation),
    * prefilled in the create form, and the column default for scalar types. An array

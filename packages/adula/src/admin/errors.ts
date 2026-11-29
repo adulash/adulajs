@@ -102,3 +102,11 @@ export function fieldError(field: string, rule: string, params: MessageParams = 
     { field, rule, message: translate(`validation.${rule}`, currentLanguage(), params) },
   ])
 }
+
+/**
+ * A link the write may not make: the linked record is missing, deleted or outside what the
+ * actor may view. A 422 naming the field, like any other field error (#130).
+ */
+export function invalidReference(field: string) {
+  return fieldError(field, 'reference')
+}

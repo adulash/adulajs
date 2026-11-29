@@ -221,7 +221,8 @@ export function ResourceForm({
         sections[section.key] = `${child ? label(child.label) : key}: ${entry.message}`
         continue
       }
-      unknown.push(key ? `${key}: ${entry.message}` : entry.message)
+      // The unit's own message names it («الوحدة التنظيمية مطلوبة», #130).
+      unknown.push(key && key !== 'orgUnitId' ? `${key}: ${entry.message}` : entry.message)
     }
     setErrors(fieldErrors)
     setSectionErrors(sections)

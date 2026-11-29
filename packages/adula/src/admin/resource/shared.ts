@@ -30,7 +30,10 @@ export type ResourceContext = {
   db: Knex
   registry: ResourceRegistry
   attachments?: AttachmentPreviewOptions
-  /** The system time zone of 'today' defaults and date limits (#115). */
+  /**
+   * The IANA time zone (default UTC) of sequence `{YYYY}` years (#136) and of 'today'
+   * defaults and date limits (#115).
+   */
   timeZone?: string
 }
 

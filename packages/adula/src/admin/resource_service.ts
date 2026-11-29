@@ -44,8 +44,8 @@ export class ResourceService {
 
   /**
    * `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047).
-   * `timeZone` (an IANA name, UTC by default) decides the day of `'today'` defaults and
-   * date limits; pass the system's `timeZone`.
+   * `timeZone` (an IANA name, default UTC) decides the `{YYYY}` year of sequence formats and
+   * the day of `'today'` defaults and date limits; pass the system's `timeZone`.
    */
   constructor(
     private db: Knex,
@@ -235,7 +235,9 @@ export class ResourceService {
    * snapshots and listener updates. It runs the validator, hooks, lookup, relation and
    * attachment checks, versioning and the audit trail exactly like save(), and skips only
    * the actor's role rules and organization scope. Values may set any stored field except
-   * sequences and inline children. Updates merge the given values into the stored record.
+   * inline children; a sequence field takes an explicit value only with `reason`, for
+   * example to keep the number an imported document carried (see Field.sequence). Updates
+   * merge the given values into the stored record.
    * Returns the full stored record; module code must not send it to users unfiltered.
    */
   async systemSave(

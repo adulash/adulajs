@@ -591,6 +591,11 @@ export type ResourceAddition = {
    */
   recreateUnique?: readonly { index: string; columns: readonly string[] }[]
   /**
+   * Adds the standard `version integer NOT NULL DEFAULT 1` column of a resource that gained
+   * `version: true` (#138): existing rows start at version 1. A no-op when it exists.
+   */
+  addVersion?: boolean
+  /**
    * Existing columns that gain a case-insensitive unique index over `lower(column)`
    * (`unique: { ignoreCase: true }`). Creating it fails with a message listing the values
    * when live rows already differ only by letter case; resolve those rows first.
@@ -609,7 +614,8 @@ async function hasDocStatus(db: Knex, table: string) {
 }
 
 /**
- * Applies a ResourceAddition: drops NOT NULL from the named columns, adds the columns
+ * Applies a ResourceAddition: adds the version column (addVersion), drops NOT NULL from the
+ * named columns, adds the columns
  * (NOT NULL only with a default, since the table may hold rows), creates join tables,
  * recreates the named unique indexes with the cancelled-document predicate and creates
  * the new unique indexes (excluding cancelled documents on a submittable table). It never
@@ -622,6 +628,10 @@ export async function alterResourceTable(db: Knex, name: string, addition: Resou
   const fields = Object.entries(addition.fields ?? {})
   const columns = fields.filter(([, field]) => fieldColumnType(field))
   const excludeCancelled = await hasDocStatus(db, table)
+  if (addition.addVersion)
+    await db.raw('ALTER TABLE ?? ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1', [
+      table,
+    ])
   for (const column of addition.dropNotNull ?? [])
     await db.raw('ALTER TABLE ?? ALTER COLUMN ?? DROP NOT NULL', [table, identifier(column)])
   if (columns.length)

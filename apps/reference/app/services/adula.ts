@@ -43,7 +43,8 @@ let appearanceService: Appearance | undefined
 
 export function adula() {
   const knex = db.connection().getWriteClient()
-  // The system time zone decides 'today' defaults and date limits (#115).
+  // timeZone decides the {YYYY} year of sequenceFormat numbers (#136) and the day of 'today'
+  // defaults and date limits (#115).
   const resources = new ResourceService(knex, registry, {
     attachments: adulaConfig.attachments,
     timeZone: adulaConfig.timeZone,

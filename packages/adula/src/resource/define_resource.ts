@@ -9,6 +9,7 @@ import {
   isMultipleAttachment,
 } from './values.js'
 import { assertPrintTemplates } from '../integrations/print_templates.js'
+import { sequenceFormatProblem } from '../services/settings.js'
 
 export function identifier(value: string): string {
   if (!/^[a-z][a-z0-9_]*$/.test(value)) throw new Error(`Unsafe SQL identifier: ${value}`)
@@ -193,6 +194,11 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
         (field.max !== undefined && !tokens.includes(field.max) && value > field.max))
     )
       throw new Error(`${context}: the default is outside min and max`)
+  }
+  if (raw.sequenceFormat !== undefined) {
+    if (!field.sequence) throw new Error(`${context}: sequenceFormat needs sequence`)
+    const problem = sequenceFormatProblem(raw.sequenceFormat)
+    if (problem) throw new Error(`${context}: ${problem}`)
   }
   if (field.default !== undefined) {
     if (NO_DEFAULT.includes(field.type) || field.sequence)
