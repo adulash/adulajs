@@ -1,5 +1,6 @@
 import type { Field, Resource } from '../resource/types.js'
 import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
+import { staticDefault } from '../resource/dynamic.js'
 import { columnName, identifier } from '../resource/define_resource.js'
 import { fieldColumnType } from '../database/schema.js'
 
@@ -58,8 +59,8 @@ export function fieldSnapshot(field: Field): Field {
     ...(field.type === 'decimal' || field.type === 'percent' ? decimalShape(field) : {}),
     // Decides nullability: a required field that visibleWhen may hide is a nullable column.
     ...(field.visibleWhen !== undefined ? { visibleWhen: field.visibleWhen } : {}),
-    ...(field.default !== undefined && !Array.isArray(field.default)
-      ? { default: field.default }
+    ...(staticDefault(field) !== undefined && !Array.isArray(staticDefault(field))
+      ? { default: staticDefault(field) }
       : {}),
   } as Field
 }

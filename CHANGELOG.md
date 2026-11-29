@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+* Create-form defaults can be dynamic, and date fields have a range (#115). `default: 'today'`
+  on a date field and a function default `({ actor, today, timeZone }) => value` (sync or
+  async) are evaluated per create and per create form instead of when the definition loads;
+  they have no column default. `date` and `datetime` take `min` and `max`: a canonical value,
+  `'today'` or, on datetime, `'now'`. A user's save outside them is 422 on the field (rules
+  `date.afterOrEqual` and `date.beforeOrEqual`); module code (`systemSave`) and imports bring
+  dates as they were. Relative limits are checked on a create (an amended copy included) and
+  on a changed value only, so an unchanged older value never blocks an edit. The message shows
+  the limit in the configured calendar and digits (a datetime in the system time zone). The
+  editor sends the limits resolved for today and the date picker (Gregorian and Hijri)
+  disables the days outside them, except the record's own stored value on edit. A required
+  belongsTo whose actor can choose one record already starts on it. `today` is the day in the
+  system time zone: `ResourceService` takes a `timeZone` option (UTC by default) and new
+  systems pass `adulaConfig.timeZone`; an existing system adds `timeZone: adulaConfig.timeZone`
+  to the `ResourceService` options in its `app/services/adula.ts`. The suppliers fixture adds
+  supplier evaluations as the consumer (fixture migration `1792200000000`). `pnpm check:api` reports `Field` and `ResourceField`
+  as changed (date limits, the function default; `ResourceField` never carries a function)
+  and the new types `DateConstraints`, `DefaultContext` and `DefaultFunction`; it also lists
+  `CloseNotePolicy`, `DecisionOutcome` and `WorkflowDecisionForm`, whose printed literal union
+  only changed order (`'required' | 'optional'`).
 * New systems type the API serializer's pagination metadata with `LucidPaginatorMetaData`
   from `@adonisjs/core/types/transformers`. `@adonisjs/http-transformers` 2.3.3 (resolved by
   any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
