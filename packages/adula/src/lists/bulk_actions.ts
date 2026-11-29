@@ -9,6 +9,7 @@ import { AdulaError, forbiddenAction } from '../admin/errors.js'
 import { labelText, translate } from '../languages/catalog.js'
 import { fieldLevel } from '../admin/resource/shared.js'
 import { fromRow } from '../admin/contracts.js'
+import { cancelReason } from '../admin/resource/lifecycle.js'
 
 /** A resource-defined bulk action: an ordinary update that writes fixed values (ADR 046). */
 export type BulkActionDefinition = {
@@ -41,6 +42,8 @@ export type BulkRequest = {
   ids: unknown
   /** Versioned resources: the version of each selected record, by id. */
   versions?: unknown
+  /** cancel: why the documents are cancelled, stored with every row (Resource.cancel, #135). */
+  reason?: unknown
 }
 export type BulkFailure = { id: number; code: string; message: string }
 export type BulkActionsOptions = {
@@ -182,10 +185,12 @@ export class BulkActions {
       Boolean(this.defined.get(resource.name)?.has(action))
     if (!known) throw new AdulaError(422, 'E_BULK', 'الإجراء الجماعي غير معروف')
     if (!offered.some((option) => option.key === action)) throw forbiddenAction()
+    // One reason for every row, refused at its field before any row runs (#135).
+    const reason = action === 'cancel' ? cancelReason(resource, request.reason) : undefined
     const result: BulkResult = { succeeded: [], failed: [] }
     for (const id of ids) {
       try {
-        await this.one(resource, actor, action, id, versions[id])
+        await this.one(resource, actor, action, id, versions[id], reason)
         result.succeeded.push(id)
       } catch (error) {
         const failure = failureOf(error)
@@ -201,12 +206,21 @@ export class BulkActions {
     actor: Actor,
     action: string,
     id: number,
-    version: number | undefined
+    version: number | undefined,
+    reason?: string
   ) {
     const name = resource.name
     if (action === 'restore') return this.resources.restore(name, id, actor)
     if (action === 'delete' || action === 'submit' || action === 'cancel')
-      return this.resources.transition(name, id, actor, action, version)
+      return this.resources.transition(
+        name,
+        id,
+        actor,
+        action,
+        version,
+        undefined,
+        reason === undefined ? undefined : { reason }
+      )
     const definition = this.defined.get(name)!.get(action)!
     const ability = buildAbility(actor.rules, this.registry.all())
     // Read and write under one row lock, so a concurrent edit between reading the stored

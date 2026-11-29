@@ -1053,7 +1053,9 @@
         "resource-actions",
         "resource-value",
         "list-filters",
-        "messages"
+        "messages",
+        "label",
+        "textarea"
       ],
       "dependencies": [
         "axios@1.19.0",

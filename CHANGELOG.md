@@ -38,7 +38,9 @@
   cancel for a viewer who may not read the reason field). The
   resource description gains `requireCancelReason`; the cancel dialog asks for «سبب الإلغاء»,
   marked required or optional, shows a refusal under it, and asks before discarding a typed
-  reason; the activity log shows it (#135).
+  reason; the activity log shows it. Bulk cancel takes one reason for every selected row,
+  stored per row and refused at the field before any row runs when it is required. The
+  options apply to submittable resources only, where the cancel transition exists (#135).
 
 ## 2.4.0 — 2026-11-20
 

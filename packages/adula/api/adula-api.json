@@ -386,7 +386,7 @@
     },
     "BulkRequest": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ action: unknown; ids: unknown; versions?: unknown; }"
+      "type": "{ action: unknown; ids: unknown; versions?: unknown; reason?: unknown; }"
     },
     "BulkResult": {
       "kind": "TypeAliasDeclaration",

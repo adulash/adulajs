@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { CircleAlert, CircleCheck, X } from 'lucide-react'
@@ -15,6 +15,8 @@ import {
   DialogTitle,
 } from '~/components/ui/dialog'
 import { LongDialogContent } from '~/components/ui/long-dialog'
+import { Label } from '~/components/ui/label'
+import { Textarea } from '~/components/ui/textarea'
 import { failureMessage } from '~/components/ui/resource-actions'
 import { documentCount, recordCount, useMessages } from '~/components/ui/messages'
 import { relationLabel } from '~/components/ui/resource-value'
@@ -111,6 +113,7 @@ export function BulkBar({
   actions,
   selected,
   rows,
+  requireCancelReason = false,
   onClear,
   onDone,
 }: {
@@ -118,6 +121,8 @@ export function BulkBar({
   actions: BulkAction[]
   selected: string[]
   rows: SerializedRecord[]
+  /** Cancelling needs a reason (ResourceDescription.requireCancelReason, #135). */
+  requireCancelReason?: boolean
   onClear: () => void
   onDone: (result: BulkResult) => void
 }) {
@@ -127,6 +132,10 @@ export function BulkBar({
   const [failure, setFailure] = useState('')
   const [result, setResult] = useState<BulkResult | null>(null)
   const [ids, setIds] = useState<string[]>([])
+  // One cancel reason for every selected row; a refusal of it shows under its box (#135).
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
+  const reasonId = useId()
   const over = selected.length > BULK_LIMIT
   const name = (action: BulkAction) =>
     action.label ? action.label : t(builtInLabels[action.key] ?? action.key)
@@ -148,10 +157,14 @@ export function BulkBar({
     if (!pending) return
     setBusy(true)
     setFailure('')
+    setReasonError('')
     try {
       const response = await axios.post<{ data: BulkResult }>(
         `/resources/${resource}/bulk`,
-        bulkPayload(pending.key, ids, rows),
+        {
+          ...bulkPayload(pending.key, ids, rows),
+          ...(pending.key === 'cancel' && reason.trim() ? { reason: reason.trim() } : {}),
+        },
         { headers: { Accept: 'application/json' }, withXSRFToken: true }
       )
       const outcome = response.data.data
@@ -159,7 +172,15 @@ export function BulkBar({
       if (!outcome.failed.length)
         toast.success(t('نُفذ الإجراء: {records}', { records: recordCount(outcome.succeeded.length, t) }))
     } catch (error) {
-      setFailure(failureMessage(error, t('تعذر تنفيذ الإجراء. تحقق من صلاحياتك وحاول مجدداً.'), t))
+      const refusedReason =
+        axios.isAxiosError(error) && Array.isArray(error.response?.data?.errors)
+          ? (error.response.data.errors as { field?: string; message: string }[]).find(
+              (entry) => entry.field === 'reason'
+            )
+          : undefined
+      if (refusedReason) setReasonError(refusedReason.message)
+      else
+        setFailure(failureMessage(error, t('تعذر تنفيذ الإجراء. تحقق من صلاحياتك وحاول مجدداً.'), t))
     } finally {
       setBusy(false)
     }
@@ -172,6 +193,8 @@ export function BulkBar({
     setPending(null)
     setResult(null)
     setFailure('')
+    setReason('')
+    setReasonError('')
   }
   if (!selected.length && !pending) return null
   return (
@@ -209,6 +232,8 @@ export function BulkBar({
                   setIds(selected)
                   setResult(null)
                   setFailure('')
+                  setReason('')
+                  setReasonError('')
                   setPending(action)
                 }}
               >
@@ -252,6 +277,40 @@ export function BulkBar({
             )
           }
         >
+          {pending?.key === 'cancel' && !result && (
+            <div className="grid gap-2">
+              {/* The marker stays outside the label so the box's accessible name is the label alone. */}
+              <div className="flex items-center gap-1">
+                <Label htmlFor={reasonId}>{t('سبب الإلغاء')}</Label>
+                {requireCancelReason ? (
+                  <span className="text-destructive" aria-hidden="true">
+                    *
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">({t('اختياري')})</span>
+                )}
+              </div>
+              <Textarea
+                id={reasonId}
+                value={reason}
+                rows={3}
+                maxLength={2000}
+                disabled={busy}
+                aria-required={requireCancelReason || undefined}
+                aria-invalid={reasonError ? true : undefined}
+                aria-describedby={reasonError ? `${reasonId}-error` : undefined}
+                onChange={(event) => {
+                  setReason(event.target.value)
+                  setReasonError('')
+                }}
+              />
+              {reasonError && (
+                <p role="alert" id={`${reasonId}-error`} className="text-sm text-destructive">
+                  {reasonError}
+                </p>
+              )}
+            </div>
+          )}
           {result && (
             <div className="grid gap-3">
               {result.succeeded.length > 0 && (

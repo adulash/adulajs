@@ -571,6 +571,48 @@ test.group('Cancel reason (#135)', (group) => {
     assert.isNull(copy.cancelReason ?? null)
   })
 
+  test('bulk cancel applies one reason to every row, refused at the field when empty', async ({
+    assert,
+  }) => {
+    const first = await submitted('جماعي ١')
+    const second = await submitted('جماعي ٢')
+    const ids = [Number(first.id), Number(second.id)]
+    const versions = { [first.id as number]: first.version, [second.id as number]: second.version }
+    const bulk = new BulkActions(registry, service)
+    // Under requireReason an empty reason is refused before any row runs.
+    for (const reason of [undefined, '  '])
+      assert.equal(
+        await outcome(() =>
+          bulk.run('vouchers', admin, { action: 'cancel', ids, versions, reason })
+        ),
+        '422 E_VALIDATION_ERROR reason'
+      )
+    const untouched = await db('vouchers').whereIn('id', ids).pluck('doc_status')
+    assert.deepEqual(untouched, [1, 1])
+    const result = await bulk.run('vouchers', admin, {
+      action: 'cancel',
+      ids,
+      versions,
+      reason: ' تكرار ',
+    })
+    assert.sameMembers(result.succeeded, ids)
+    const rows = await db('vouchers')
+      .whereIn('id', ids)
+      .orderBy('id')
+      .select('doc_status', 'cancel_reason')
+    assert.deepEqual(
+      rows.map((row) => [row.doc_status, row.cancel_reason]),
+      [
+        [2, 'تكرار'],
+        [2, 'تكرار'],
+      ]
+    )
+    for (const id of ids) {
+      const [entry] = await service.activity('vouchers', id, admin)
+      assert.equal(entry.reason, 'تكرار')
+    }
+  })
+
   test('cancel options are checked when the resource is defined', ({ assert }) => {
     assert.throws(
       () => defineResource({ ...voucher, cancel: { reasonField: 'title2' } }),

@@ -143,6 +143,7 @@ export function createResourceController(
           action: ctx.request.input('action'),
           ids: ctx.request.input('ids'),
           versions: ctx.request.input('versions'),
+          reason: ctx.request.input('reason'),
         }),
       }))
     }

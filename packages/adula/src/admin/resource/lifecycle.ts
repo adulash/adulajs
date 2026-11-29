@@ -243,9 +243,10 @@ function reasonError(rule: 'required' | 'string' | 'maxLength', params: { max?: 
 
 /**
  * The trimmed reason of a cancel. A missing one when the resource requires it, a value that
- * is not text, or one longer than the field can hold is a 422 on the `reason` field.
+ * is not text, or one longer than the field can hold is a 422 on the `reason` field. Bulk
+ * cancel checks it once before any row runs.
  */
-function cancelReason(resource: Resource, value: unknown) {
+export function cancelReason(resource: Resource, value: unknown) {
   if (value !== undefined && value !== null && typeof value !== 'string')
     throw reasonError('string')
   const reason = typeof value === 'string' && value.trim() ? value.trim() : undefined
