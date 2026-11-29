@@ -28,8 +28,9 @@ or snapshot to keep in step.
    until then saving it hidden is 422 `E_NOT_NULL`), and `recreateUnique` drops and
    recreates, in the same migration, a unique index of a submittable table that still
    counts cancelled documents. `NOT NULL` is never added to an existing column. A resource
-   that gained `version: true` gets its `version` column in the same migration (existing
-   rows start at version 1); another missing standard column, such as `org_unit_id`, is
+   that gained `version: true` gets its `version` column in the same migration
+   (`addVersion: true`: `version integer NOT NULL DEFAULT 1`, so existing rows start at
+   version 1; a hand-written migration may use the same key); another missing standard column, such as `org_unit_id`, is
    reported and the command exits 1, because no default can supply it.
 4. `node ace adula:doctor` runs the `resources.schema` check: for every registered resource
    it reports a missing table, missing columns, different column types, `NOT NULL` columns
@@ -144,8 +145,15 @@ A `manyToMany` field stores no column. Its join table is `table`, or
 pair and an index on the target. `joinTable(owner, key, field)` returns those names. A write
 replaces the whole list (at most 500 ids) and the server syncs it by difference inside the
 record's transaction; every newly linked record must be live and viewable by the actor
-(scope and role rules), checked with one query per field: 404 when any of them is not. Links
-kept unchanged are not re-checked. Amend-by-copy links the same records, on the document and
+(scope and role rules), checked with one query per field: 422 naming the field when any of
+them is not. Links kept unchanged are not re-checked. A `belongsTo` value (and the parent of
+`scope: { from }`) is checked the same way, only when it is new or changed: a missing,
+deleted or unviewable record is 422 naming the field, so a record whose parent was deleted
+or moved out of the writer's scope still saves its other fields. A user write of a scoped
+resource without `orgUnitId` is 422 «الوحدة التنظيمية مطلوبة», and a new unit that does not
+exist or lies outside the writer's scope is 422 naming `orgUnitId`. These are validation
+errors (`E_VALIDATION_ERROR`, `errors: [{ field, message, rule }]` for JSON clients) like
+any other field error. Amend-by-copy links the same records, on the document and
 on its copied inline lines (a line's links are copied only when the actor may create that
 field, like its other values).
 
@@ -180,7 +188,8 @@ names joined with «، »; import does not accept attachment columns. See ADR 04
 | `searchable` | Part of the generated full-text vector. Only string, text, email, url, phone, enum and lookup. |
 | `filterable` | Offered as a list filter. |
 | `permissionLevel` | Field-level access level for role rules. |
-| `sequence` | Numbering sequence key; the value is assigned on create. |
+| `sequence` | Numbering sequence key; the value is assigned on create and users cannot write it (422 `E_FIELD_NOT_WRITABLE`). Module code may keep a number an earlier system issued: `systemSave(name, { number: 'OLD-17' }, undefined, { actorId, reason })` stores it when no other record of the resource holds it, deleted or cancelled ones included (409 `E_DUPLICATE`); without `reason` it is 422 `E_FIELD_NOT_WRITABLE`. A kept number written in the sequence's own format moves its counter past it, so it is never issued again. |
+| `sequenceFormat` | The pattern of the numbers `sequence` issues: literal text, `{YYYY}` for the year and exactly one counter `{0000}` padded to that many digits (longer numbers keep every digit). `'ORD-{YYYY}-{0000}'` issues ORD-2026-0001, and a format with `{YYYY}` restarts its counter each year (the sequences row `ORD.2026`). The year follows the `ResourceService` `timeZone` option (the starter passes `config/adula.ts` `timeZone`; default UTC). Without it the format is `<key>-{000000}` (ORD-000042), as before. Fields sharing a key must share the format. |
 | `column` | Column name when it is not the snake_case key. |
 
 multiSelect, manyToMany and hasMany fields cannot be `unique`, `sortable` or `searchable`,
