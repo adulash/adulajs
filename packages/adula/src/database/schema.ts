@@ -1,7 +1,7 @@
 import type { Knex } from 'knex'
 import type { Field, Resource, Scalar } from '../resource/types.js'
 import { identifier, columnName, joinTable } from '../resource/define_resource.js'
-import { decimalShape, TEXT_LIMITS } from '../resource/values.js'
+import { decimalShape, TEXT_LIMITS, uniqueIgnoresCase } from '../resource/values.js'
 
 export async function createCoreSchema(db: Knex) {
   await db.raw('CREATE EXTENSION IF NOT EXISTS ltree WITH SCHEMA public')
@@ -201,6 +201,11 @@ export type ResourceUniqueIndex = {
   fields: string[]
   /** The predicate also excludes cancelled documents (submittable resources). */
   excludeCancelled: boolean
+  /**
+   * A single-field index over `lower(column)` (`unique: { ignoreCase: true }`), named
+   * `<table>_<column>_active_ci_unique`.
+   */
+  ignoreCase?: boolean
 }
 /** The join table of one manyToMany field. */
 export type ResourceJoinTable = {
@@ -224,6 +229,30 @@ export type ResourceSchema = {
 
 /** PostgreSQL limits identifiers to 63 bytes and silently truncates longer index names. */
 const indexName = (name: string) => name.slice(0, 63)
+/** The name of the `lower(column)` unique index of `unique: { ignoreCase: true }`. */
+const caseInsensitiveIndexName = (table: string, column: string) =>
+  indexName(`${table}_${column}_active_ci_unique`)
+
+/**
+ * The column one key part of a unique index names, from PostgreSQL's spelling of it
+ * (`pg_get_indexdef(index, n, true)` or the `Key (...)` of a 23505 detail): `code`,
+ * `"order"` or, for a case-insensitive index, `lower(code::text)` / `lower(code)`.
+ * `ignoreCase` tells the two apart; any other expression is returned as written.
+ */
+export function indexKeyColumn(part: string): { column: string; ignoreCase: boolean } {
+  const bare = (text: string) =>
+    text
+      .trim()
+      .replace(/::text$/, '')
+      .replace(/^\((.*)\)$/, '$1')
+      .replace(/::text$/, '')
+      .replace(/^"(.*)"$/, '$1')
+      .replace(/""/g, '"')
+  const lower = /^lower\((.*)\)$/i.exec(part.trim())
+  return lower
+    ? { column: bare(lower[1]), ignoreCase: true }
+    : { column: bare(part), ignoreCase: false }
+}
 
 /** The column type of one stored field (format_type() spelling), or null when it has none. */
 export function fieldColumnType(field: Field): string | null {
@@ -331,12 +360,22 @@ export function resourceSchema(resource: ResourceTableDefinition): ResourceSchem
             : {}),
     })
     if (field.unique)
-      unique.push({
-        name: indexName(`${table}_${columnName(key)}_active_unique`),
-        columns: [name],
-        fields: [key],
-        excludeCancelled: Boolean(resource.submittable),
-      })
+      unique.push(
+        uniqueIgnoresCase(field)
+          ? {
+              name: caseInsensitiveIndexName(table, name),
+              columns: [name],
+              fields: [key],
+              excludeCancelled: Boolean(resource.submittable),
+              ignoreCase: true,
+            }
+          : {
+              name: indexName(`${table}_${columnName(key)}_active_unique`),
+              columns: [name],
+              fields: [key],
+              excludeCancelled: Boolean(resource.submittable),
+            }
+      )
   }
   for (const keys of resource.unique ?? []) {
     const names = keys.map((key) => identifier(columnOf(key)))
@@ -450,7 +489,7 @@ async function createUniqueIndexes(
   for (const index of indexes)
     await db.raw(
       `CREATE UNIQUE INDEX ${ifNotExists ? 'IF NOT EXISTS ' : ''}?? ON ?? (${index.columns
-        .map(() => '??')
+        .map(() => (index.ignoreCase ? 'lower(??)' : '??'))
         .join(
           ', '
         )})${index.columns.length > 1 ? ' NULLS NOT DISTINCT' : ''} WHERE ${uniquePredicate(
@@ -549,6 +588,12 @@ export type ResourceAddition = {
    * amended copy can keep the values of its cancelled original. Only relaxes.
    */
   recreateUnique?: readonly { index: string; columns: readonly string[] }[]
+  /**
+   * Existing columns that gain a case-insensitive unique index over `lower(column)`
+   * (`unique: { ignoreCase: true }`). Creating it fails with a message listing the values
+   * when live rows already differ only by letter case; resolve those rows first.
+   */
+  uniqueIgnoreCase?: readonly string[]
 }
 
 /** Whether a live table holds submittable documents (it has a doc_status column). */
@@ -600,9 +645,14 @@ export async function alterResourceTable(db: Knex, name: string, addition: Resou
   // live, non-cancelled rows throughout, and the new predicate only admits more rows.
   for (const stale of addition.recreateUnique ?? []) {
     await db.raw('DROP INDEX IF EXISTS ??', [identifier(stale.index)])
-    await createUniqueIndexes(db, table, [named(stale.columns)], true)
+    await createUniqueIndexes(
+      db,
+      table,
+      [{ ...named(stale.columns), ...staleCaseInsensitive(table, stale) }],
+      true
+    )
   }
-  await createUniqueIndexes(db, table, [
+  const indexes = [
     // Added unique fields get the index createResourceTable would have created.
     ...resourceSchema({
       name: table,
@@ -611,7 +661,44 @@ export async function alterResourceTable(db: Knex, name: string, addition: Resou
       fields: Object.fromEntries(columns),
     }).unique,
     ...(addition.unique ?? []).map(named),
-  ])
+    ...(addition.uniqueIgnoreCase ?? []).map((column) => ({
+      ...named([column]),
+      name: caseInsensitiveIndexName(table, identifier(column)),
+      ignoreCase: true,
+    })),
+  ]
+  for (const index of indexes) if (index.ignoreCase) await refuseCaseDuplicates(db, table, index)
+  await createUniqueIndexes(db, table, indexes)
+}
+
+/** A stale index recreated by name keeps `lower(column)` when it was case-insensitive. */
+function staleCaseInsensitive(table: string, stale: { index: string; columns: readonly string[] }) {
+  return stale.columns.length === 1 &&
+    stale.index === caseInsensitiveIndexName(table, identifier(stale.columns[0]))
+    ? { name: stale.index, ignoreCase: true }
+    : {}
+}
+
+/**
+ * A case-insensitive unique index cannot be built while live rows already hold values that
+ * differ only by letter case: name up to five of them so the operator can resolve them
+ * (rename or delete) before migration:run is repeated. The migration transaction rolls back.
+ */
+async function refuseCaseDuplicates(db: Knex, table: string, index: ResourceUniqueIndex) {
+  const column = index.columns[0]
+  const result = await db.raw(
+    `SELECT lower(??) AS value, count(*)::int AS count, array_agg(id ORDER BY id) AS ids
+       FROM ?? WHERE ${uniquePredicate(index.excludeCancelled)} AND ?? IS NOT NULL
+      GROUP BY lower(??) HAVING count(*) > 1 ORDER BY lower(??) LIMIT 5`,
+    [column, table, column, column, column]
+  )
+  if (!result.rows.length) return
+  const list = result.rows
+    .map((row: { value: string; ids: number[] }) => `${row.value} (ids ${row.ids.join(', ')})`)
+    .join('; ')
+  throw new Error(
+    `${table}.${column}: live rows differ only by letter case, so the case-insensitive unique index ${index.name} cannot be created: ${list}. Rename or delete the duplicates, then run the migration again.`
+  )
 }
 
 /** Record collaboration (phase 3): comments with mentions, followers, tags and field history. */

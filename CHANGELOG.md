@@ -6,12 +6,29 @@
   takes role-rule conditions on the target, such as `{ active: true }` (#116). The form options
   and `GET /resources/:r/options/:field` list matching targets only, and a create, a changed
   value or an amended copy of a cancelled document outside them is refused with 422 on the
-  field (`errors: [{ field, rule: 'choice' }]`).
-  A record already linked to a target that no longer matches keeps it and still saves
-  unchanged; filters and reads are not limited. The suppliers fixture adds an active flag on
+  field (`errors: [{ field, rule: 'choice' }]`). Module code (`systemSave`) and imports may
+  keep a link outside the choices (owner decision). A record already linked to a target that
+  no longer matches keeps it and still saves unchanged; filters and reads are not limited. The suppliers fixture adds an active flag on
   supply categories and a supplier's primary category (fixture migration `1792100000000`).
   `pnpm check:api` reports `Field` as changed: one optional member, so existing definitions
   are unaffected.
+* New systems type the API serializer's pagination metadata with `LucidPaginatorMetaData`
+  from `@adonisjs/core/types/transformers`. `@adonisjs/http-transformers` 2.3.3 (resolved by
+  any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
+  fail `tsc` in `providers/api_provider.ts`; this is the upstream starter fix (starter-kits
+  `d37ba5d2`). Existing systems apply the same three-line change to that file.
+* Resource hooks receive `existing` (the stored record, `null` on create), `changes` (the
+  changed field keys), `system` (module-code write) and `reason` in `HookContext`, so
+  `beforeSave` / `afterSave` compare with the stored values and tell a user write from
+  `systemSave` or `rehome` without a query (#134).
+* A unique field can ignore letter case (#137): `unique: { ignoreCase: true }` on a string,
+  text, email, url or phone field creates a partial unique index over `lower(column)`, so
+  `AB-1` and `ab-1` are a 409 `E_DUPLICATE` naming the field, while the stored value keeps
+  its letters. Upsert imports match such a field without case and the dry run reports
+  case-only repeats in a file. Arabic has no letter case, so Arabic values are compared
+  exactly as before. On an existing table `adula:resource:migration` writes the index
+  (`uniqueIgnoreCase` in `ResourceAddition`), `adula:doctor` reports it while missing, and
+  the migration stops with the values to resolve while live rows already differ only by case.
 
 ## 2.4.0 — 2026-11-20
 

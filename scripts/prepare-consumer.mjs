@@ -71,6 +71,18 @@ export async function prepareConsumer({ baseline } = {}) {
   layout = layout.replace('if (flash.success)', "if (typeof flash.success === 'string')")
     .replace('if (flash.error)', "if (typeof flash.error === 'string')")
   await writeFile(layoutPath, layout)
+  // @adonisjs/http-transformers 2.3.3 types the paginator metadata with numbers; the pinned
+  // snapshot still uses Lucid's key map. Apply the upstream fix (starter-kits d37ba5d2).
+  const apiProvider = join(target, 'providers/api_provider.ts')
+  await writeFile(
+    apiProvider,
+    (await readFile(apiProvider, 'utf8'))
+      .replace(
+        "import { type SimplePaginatorMetaKeys } from '@adonisjs/lucid/types/querybuilder'",
+        "import { type LucidPaginatorMetaData } from '@adonisjs/core/types/transformers'"
+      )
+      .replaceAll('SimplePaginatorMetaKeys', 'LucidPaginatorMetaData')
+  )
 
   const pkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
   const pins = JSON.parse(await readFile(join(repo, 'apps/reference/package.json'), 'utf8'))

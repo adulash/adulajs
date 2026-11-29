@@ -192,7 +192,7 @@ names joined with «، »; import does not accept attachment columns. See ADR 04
 | `required` | A value is needed (at least one for multiSelect and manyToMany). The column is `NOT NULL` unless the field has `visibleWhen`; optional fields are nullable columns. A column created `NOT NULL` before `visibleWhen` was added keeps the constraint until `adula:resource:migration` drops it (the doctor reports it); meanwhile a save that hides the field is 422 `E_NOT_NULL` naming the field. |
 | `default` | Applied on create when the input omits the key (before validation), prefilled in the create form (`editor.defaults`) and the column default for scalar types. Must be a canonical value of the type (`'0.00'` for a scale-2 percent); an array only for multiSelect. Not allowed on belongsTo, user, attachment, json, hasMany, manyToMany or sequence fields. A default is the definition's value, not a field write by the actor. |
 | `visibleWhen` | `{ sibling: value \| value[] }`: the field applies only while every named sibling equals the value or one of the listed values (a multiSelect sibling must contain it; `null` matches an empty value, and for a multiSelect sibling no selection). A field whose sibling is itself hidden is evaluated with that sibling cleared, repeated until stable, on the server and in the generated form (inline rows included). Each value must be a canonical value of the controlling field (`'12.50'` for a scale-2 decimal, an option value for enum and multiSelect), checked by `defineResource`; the server makes the record's value canonical before comparing. While the field does not apply the form hides it, `required` is not enforced and the server stores null (an empty list for manyToMany) on create and on update, whatever was submitted, except that an update keeps the stored value or links of a field the actor may not write. Siblings must exist and cannot be hasMany, manyToMany, json or attachment. |
-| `unique` | Partial unique index over live rows (`WHERE deleted_at IS NULL`). On a submittable resource cancelled documents do not count (`AND doc_status <> 2`), so an amended copy keeps the value of its cancelled original. |
+| `unique` | Partial unique index over live rows (`WHERE deleted_at IS NULL`). On a submittable resource cancelled documents do not count (`AND doc_status <> 2`), so an amended copy keeps the value of its cancelled original. `unique: { ignoreCase: true }` (string, text, email, url, phone) indexes `lower(column)` instead, so `AB-1` and `ab-1` are a 409 `E_DUPLICATE`; the stored value keeps its letters and upsert imports match without case. Arabic has no letter case: Arabic values are compared exactly (hamza forms, tā' marbūṭa and diacritics are not folded). `lower()` follows the database's `LC_CTYPE`; a `C` locale folds ASCII letters only. On an existing table `adula:resource:migration` adds the index (`uniqueIgnoreCase`); it stops with the values to resolve while live rows already differ only by case. |
 | `sortable` | Allowed in `sort`. Not on multiSelect, manyToMany or hasMany. |
 | `searchable` | Part of the generated full-text vector. Only string, text, email, url, phone, enum and lookup. |
 | `filterable` | Offered as a list filter. |
@@ -221,7 +221,7 @@ manyToMany yet.
 | `unique` | Composite unique combinations, for example `[['orgUnitId', 'code']]`: a partial unique index over live rows (not cancelled documents on a submittable resource) per combination that treats NULLs as equal (`NULLS NOT DISTINCT`: two rows with the same code and both empty in another member conflict). Adding a combination with `adula:resource:migration` fails while live rows already repeat it, null members included: correct those rows first. Each needs two or more distinct stored fields; `orgUnitId` is allowed on a scoped resource (a code unique per unit). |
 | `submittable`, `version` | Draft/submit/cancel/amend-by-copy; optimistic versions (default with submittable). |
 | `actions` | `view`, `create`, `update`, `delete`, and `submit`, `cancel`, `amend` when submittable. |
-| `hooks` | `beforeSave` / `afterSave`, inside the write transaction. |
+| `hooks` | `beforeSave` / `afterSave`, inside the write transaction; see [Hooks](#hooks). |
 | `printTemplates` | Printable layouts offered on the record page; see [Print templates](#print-templates). |
 | `validator` | Optional; see below. |
 | `model` | Optional and never read: AdulaJS persists through Knex. Keep it if your own code uses the Lucid model. |
@@ -269,6 +269,27 @@ violates it fails with 422 until the value is corrected. A unique violation, sin
 
 `@vinejs/vine` (`^4.0.0`) is a peer dependency of `adula`; every AdonisJS application
 already has it.
+
+## Hooks
+
+`hooks.beforeSave(record, context)` runs inside the write transaction after validation and
+authorization, before the row is stored; it may change `record`. `hooks.afterSave(saved,
+context)` runs after the row, its links and the activity entry are written. Throwing from
+either rolls the whole write back. `context` holds:
+
+| Key | Value |
+| --- | --- |
+| `trx` | The write transaction; read and write other records through it. |
+| `userId` | The author (0 for an unattributed `systemSave`). |
+| `action` | `create` or `update`. |
+| `existing` | The stored record before this write, locked for update; `null` on create. |
+| `changes` | Field keys whose value differs from `existing` (before: the merged candidate; after: the stored result). On create, every field given a value. |
+| `system` | `true` for `systemSave` and `rehome`, `false` for a user's save. |
+| `reason` | The `reason` module code passed to `systemSave`, when any. |
+
+A status transition rule reads `context.existing?.status` and `record.status` without a
+query, and a hook that writes another record through `systemSave` can tell its own nested
+write (`context.system`) from a user's.
 
 ## Print templates
 
