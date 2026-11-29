@@ -11,7 +11,19 @@ import {
   schemaDrift,
 } from '../index.js'
 import type { Actor, RecordData } from '../index.js'
-import { laterRelationTargets, resourceSnapshot } from '../src/commands/snapshot.js'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import {
+  deferLaterRelations,
+  deferredAddition,
+  deferredMigrationName,
+  deferredMigrationSource,
+  laterRelationTargets,
+  resourceSnapshot,
+  rewriteResourceSnapshot,
+} from '../src/commands/snapshot.js'
+import { diagnoseResourceSnapshots } from '../src/commands/doctor.js'
 import {
   additionMigrationSource,
   inSync,
@@ -655,5 +667,178 @@ test.group('Resource migrations generated from definitions', (group) => {
       ]),
       []
     )
+  })
+  test('a create-migration that links later tables runs without editing the files (#99)', async ({
+    assert,
+  }) => {
+    const shop = defineResource({
+      name: 'rd99_shop',
+      label: label('المتجر'),
+      model: BaseModel,
+      scoped: false,
+      fields: {
+        code: { type: 'string', required: true, label: label('الرمز') },
+        // A later table, required and part of a composite unique key.
+        customerId: {
+          type: 'belongsTo',
+          resource: 'rd99_customers',
+          required: true,
+          label: label('العميل'),
+        },
+        tags: { type: 'manyToMany', resource: 'rd99_tags', label: label('الوسوم') },
+        // A self-reference and a core table stay in the create-migration.
+        parent: { type: 'belongsTo', resource: 'rd99_shop', label: label('الأصل') },
+        owner: { type: 'user', label: label('المالك') },
+      },
+      unique: [['customerId', 'code']],
+      list: ['code'],
+      form: ['code', 'customerId', 'tags', 'parent', 'owner'],
+      show: ['code'],
+      actions: ['view'],
+      validator: passthrough,
+    })
+    // A cycle: customers link the shop back; its create-migration runs after the shop's.
+    const customers = defineResource({
+      name: 'rd99_customers',
+      label: label('العملاء'),
+      model: BaseModel,
+      scoped: false,
+      fields: {
+        name: { type: 'string', label: label('الاسم') },
+        favorite: { type: 'belongsTo', resource: 'rd99_shop', label: label('المفضل') },
+      },
+      list: ['name'],
+      form: ['name', 'favorite'],
+      show: ['name'],
+      actions: ['view'],
+      validator: passthrough,
+    })
+    const tags = defineResource({
+      name: 'rd99_tags',
+      label: label('الوسوم'),
+      model: BaseModel,
+      scoped: false,
+      fields: { name: { type: 'string', label: label('الاسم') } },
+      list: ['name'],
+      form: ['name'],
+      show: ['name'],
+      actions: ['view'],
+      validator: passthrough,
+    })
+    // Three module folders in the configured order; the shop's folder runs first although
+    // its create-migration is the newest, as when a resource gains links to later ones.
+    const root = await mkdtemp(join(fileURLToPath(new URL('..', import.meta.url)), 'tmp-rd99-'))
+    const adula = new URL('../index.js', import.meta.url).href
+    const scaffold = (name: string) =>
+      `import { BaseSchema } from '@adonisjs/lucid/schema'\nimport { createResourceTable } from 'adula'\nexport default class extends BaseSchema {\n  async up() { await createResourceTable(this.db.getWriteClient(), ${JSON.stringify({ name, scoped: false, fields: {} }, null, 2)}) }\n  async down() { throw new Error('Use an expand/contract migration or restore a backup') }\n}\n`
+    const folders = ['shop', 'customers', 'tags'].map((folder) => join(root, folder))
+    const created = [
+      [folders[0], '1764000000003_create_rd99_shop', shop],
+      [folders[1], '1764000000001_create_rd99_customers', customers],
+      [folders[2], '1764000000002_create_rd99_tags', tags],
+    ] as const
+    try {
+      for (const [folder, name, resource] of created) {
+        await mkdir(folder, { recursive: true })
+        await writeFile(join(folder, `${name}.ts`), scaffold(resource.name))
+      }
+      const migrations = created.map(([folder, name, resource]) => ({
+        name: join(folder, name),
+        resource: resource.name,
+      }))
+      // What adula:resource:snapshot writes for each resource, in the runner's order.
+      for (const [index, [, , resource]] of created.entries()) {
+        const file = `${migrations[index].name}.ts`
+        const { snapshot, deferred } = deferLaterRelations(
+          resourceSnapshot(resource),
+          migrations[index].name,
+          migrations
+        )
+        await writeFile(file, rewriteResourceSnapshot(await readFile(file, 'utf8'), snapshot))
+        if (resource === shop) {
+          assert.deepEqual(Object.keys(snapshot.fields), ['code', 'parent', 'owner'])
+          assert.notProperty(snapshot, 'unique')
+          assert.deepEqual(
+            deferred?.links.map((link) => link.field),
+            ['customerId', 'tags']
+          )
+          assert.equal(deferred?.after, migrations[2].name)
+          assert.deepEqual(deferred?.unique, [['customer_id', 'code']])
+          await writeFile(
+            `${deferredMigrationName(deferred!)}.ts`,
+            deferredMigrationSource(shop.name, deferred)
+          )
+        } else assert.isUndefined(deferred, resource.name)
+      }
+      // The doctor sees the create-migration and its deferred relations as one table.
+      const pending: { file: string; source: string }[] = []
+      for (const folder of folders) {
+        const names = await readdir(folder)
+        for (const name of names.sort())
+          pending.push({
+            file: join(folder, name),
+            source: await readFile(join(folder, name), 'utf8'),
+          })
+      }
+      const deferredFile = `${deferredMigrationName({ after: migrations[2].name, resource: shop.name })}.ts`
+      assert.deepEqual(
+        pending.map((entry) => entry.file),
+        [...migrations.map((migration) => `${migration.name}.ts`), deferredFile]
+      )
+      const definitions = new Map([shop, customers, tags].map((entry) => [entry.name, entry]))
+      assert.equal(
+        diagnoseResourceSnapshots(pending, (name) => definitions.get(name)).status,
+        'pass'
+      )
+      // The deferred migration sorts after the latest target in both of Lucid's sort modes
+      // (file names with extension, plain or natural), also for an unusual target name.
+      const natural = (a: string, b: string) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      for (const target of ['1764000000002_create_rd99_tags', '9_create_rd99_tags', 'tags']) {
+        const deferredName = basename(
+          deferredMigrationName({ after: join(folders[2], target), resource: shop.name })
+        )
+        const names = [
+          `${target}.ts`,
+          `${deferredName}.ts`,
+          '2_create_x.ts',
+          '1764000000009_create_x.ts',
+        ]
+        for (const sorted of [[...names].sort(), [...names].sort(natural)])
+          assert.isAbove(
+            sorted.indexOf(`${deferredName}.ts`),
+            sorted.indexOf(`${target}.ts`),
+            `${target}: ${sorted.join(', ')}`
+          )
+      }
+      // migration:run: every folder in order, its files sorted, each file's up() as written.
+      const client = { getWriteClient: () => db }
+      for (const entry of pending) {
+        const runnable = join(dirname(entry.file), `run_${basename(entry.file)}`)
+        await writeFile(runnable, entry.source.replaceAll("from 'adula'", `from '${adula}'`))
+        const { default: Migration } = await import(pathToFileURL(runnable).href)
+        await new Migration(client, entry.file).up()
+      }
+      for (const resource of [shop, customers, tags])
+        assert.isTrue(inSync(await schemaDrift(db, resource)), resource.name)
+      const column = await db.raw(
+        "SELECT is_nullable FROM information_schema.columns WHERE table_name = 'rd99_shop' AND column_name = 'customer_id'"
+      )
+      assert.equal(column.rows[0].is_nullable, 'NO')
+      const customer = await db('rd99_customers')
+        .insert({ name: 'عميل', created_by: 1, updated_by: 1 })
+        .returning('id')
+      const row = { code: 'A', customer_id: customer[0].id, created_by: 1, updated_by: 1 }
+      await db('rd99_shop').insert(row)
+      await assert.rejects(() => db('rd99_shop').insert(row), /unique/)
+      // A later run without the later relations rewrites the deferred migration to add nothing.
+      assert.deepEqual(deferredAddition(deferredMigrationSource(shop.name)), {
+        resource: shop.name,
+        fields: {},
+        unique: [],
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })
