@@ -379,7 +379,7 @@ test.group('Field types hardening: review fixes on PostgreSQL', (group) => {
     assert.equal(canonicalDecimal(0.000001, 18, 6), '0.000001')
   })
 
-  test('manyToMany targets are checked in one query; one unviewable target is 404', async ({
+  test('manyToMany targets are checked in one query; one unviewable target is a field error', async ({
     assert,
   }) => {
     const draft = await service.save(doc.name, admin, { code: 'M-1', ...pair() })
@@ -404,7 +404,13 @@ test.group('Field types hardening: review fixes on PostgreSQL', (group) => {
           tags: [Number(unitTwo.id), Number(unitThree.id), Number(unitTwoB.id)],
         })
       )
-      assert.equal(denied.status, 404)
+      // A 422 naming the field, not a bare 404 (#130).
+      assert.equal(denied.status, 422)
+      assert.equal(denied.code, 'E_VALIDATION_ERROR')
+      assert.deepEqual(
+        denied.messages?.map((entry) => entry.field),
+        ['tags']
+      )
       assert.lengthOf(await db('fh_doc_lines').where('doc_id', Number(draft.id)), 0)
       queries.length = 0
       const saved = await service.save(docLine.name, outsider, {
@@ -433,7 +439,11 @@ test.group('Field types hardening: review fixes on PostgreSQL', (group) => {
         tags: [Number(unitTwo.id), Number(unitTwoB.id)],
       })
     )
-    assert.equal(gone.status, 404)
+    assert.equal(gone.status, 422)
+    assert.deepEqual(
+      gone.messages?.map((entry) => entry.field),
+      ['tags']
+    )
     await db('fh_tags').where('id', Number(unitTwoB.id)).update({ deleted_at: null })
   })
 })
