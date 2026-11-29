@@ -58,9 +58,13 @@ export type Field = {
   /**
    * A partial unique index over live rows (`WHERE deleted_at IS NULL`); on a submittable
    * resource cancelled documents do not count. Not on multiSelect, manyToMany or hasMany.
+   * `{ ignoreCase: true }` (string, text, email, url and phone only) indexes `lower(column)`
+   * instead, so `AB-1` and `ab-1` are duplicates; the stored value keeps its letters.
+   * Arabic has no letter case, so Arabic text is compared exactly as before (hamza forms,
+   * tā' marbūṭa and diacritics are not folded).
    * @default false
    */
-  unique?: boolean
+  unique?: boolean | { ignoreCase: boolean }
   /**
    * Allowed in the list `sort` parameter. Not on multiSelect, manyToMany or hasMany.
    * @default false

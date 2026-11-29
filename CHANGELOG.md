@@ -11,6 +11,14 @@
   changed field keys), `system` (module-code write) and `reason` in `HookContext`, so
   `beforeSave` / `afterSave` compare with the stored values and tell a user write from
   `systemSave` or `rehome` without a query (#134).
+* A unique field can ignore letter case (#137): `unique: { ignoreCase: true }` on a string,
+  text, email, url or phone field creates a partial unique index over `lower(column)`, so
+  `AB-1` and `ab-1` are a 409 `E_DUPLICATE` naming the field, while the stored value keeps
+  its letters. Upsert imports match such a field without case and the dry run reports
+  case-only repeats in a file. Arabic has no letter case, so Arabic values are compared
+  exactly as before. On an existing table `adula:resource:migration` writes the index
+  (`uniqueIgnoreCase` in `ResourceAddition`), `adula:doctor` reports it while missing, and
+  the migration stops with the values to resolve while live rows already differ only by case.
 * A user update validates the merge of the stored record and the submitted values, after
   loading the authorized record: `PATCH /resources/:name/:id` with only the changed fields
   and the `version` saves them and keeps the rest, and an unknown or out-of-scope id answers
