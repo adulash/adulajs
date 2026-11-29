@@ -522,7 +522,8 @@ test.group('Stored field contracts', (group) => {
             lines: [{ title: 'بند لن يحفظ' }],
             ...input,
           }),
-        /السجل غير موجود|Invalid lookup/
+        // A missing customer is a field error (#130); bad lookups keep their message.
+        /Validation failure|Invalid lookup/
       )
     assert.deepEqual(await effects(), before)
   })

@@ -38,6 +38,15 @@
   systems pass `timeZone: adulaConfig.timeZone` to `new ResourceService(...)` and to
   `new SequencesAdmin(...)` in their own `app/services/adula.ts` and sequences controller.
 
+* A write that links a missing, deleted or unviewable record answers 422 naming the field
+  instead of a bare 404 `E_NOT_FOUND`: a new or changed `belongsTo` value, the parent of
+  `scope: { from }`, and newly added `manyToMany` targets (`E_VALIDATION_ERROR`, with
+  `errors: [{ field, message }]` for JSON clients, like other field errors). An unchanged
+  scope parent that was deleted or moved out of the writer's scope no longer blocks editing
+  the record. A user write of a scoped resource without a unit is 422 «الوحدة التنظيمية
+  مطلوبة» on `orgUnitId` (was `E_REQUIRED` with no field), and a new unit that does not exist
+  or lies outside the writer's scope is 422 on `orgUnitId` instead of 404 (#130). An import
+  row refused on a field reports that field's message instead of «Validation failure».
 ## 2.4.0 — 2026-11-20
 
 * AdulaJS UI is shadcn/ui on Radix throughout (ADR 055, #168). The workspace sidebar is

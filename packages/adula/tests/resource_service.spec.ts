@@ -12,7 +12,7 @@ import {
   line,
   customer as customerResource,
 } from './helpers.js'
-import { failure } from './helpers/failure.js'
+import { failure, fieldFailure } from './helpers/failure.js'
 import { powerless } from './helpers/actors.js'
 
 test.group('Transactional resource service', (group) => {
@@ -98,9 +98,14 @@ test.group('Transactional resource service', (group) => {
       () => service.save('orders', reader, { orgUnitId: 2, total: 100 }),
       /Field is forbidden/
     )
-    await assert.rejects(
-      () => service.save('orders', reader, { orgUnitId: 3, notes: 'x' }),
-      /السجل غير موجود/
+    // A unit outside the writer's scope is a 422 naming orgUnitId (#130).
+    const foreign = await fieldFailure(() =>
+      service.save('orders', reader, { orgUnitId: 3, notes: 'x' })
+    )
+    assert.equal(foreign.status, 422)
+    assert.deepEqual(
+      foreign.messages.map((entry) => entry.field),
+      ['orgUnitId']
     )
   })
   test('fields added by a validator are authorized like submitted fields', async ({ assert }) => {

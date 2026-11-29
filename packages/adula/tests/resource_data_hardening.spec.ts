@@ -19,7 +19,7 @@ import {
 } from '../src/database/schema_diff.js'
 import { diagnoseResourceSchemas } from '../src/commands/doctor.js'
 import { admin, db, setup } from './helpers.js'
-import { failure } from './helpers/failure.js'
+import { failure, fieldFailure, type FieldFailure } from './helpers/failure.js'
 import { addUserProfileColumns } from './helpers/actors.js'
 
 const passthrough = { validate: async (data: unknown) => data as RecordData }
@@ -120,6 +120,19 @@ async function itemRow(id: unknown) {
 async function createItem(values: RecordData) {
   return service.save('rd_items', admin, { orgUnitId: 2, ...values })
 }
+/** Asserts a 422 that names exactly `field` (#130). */
+function namesField(
+  assert: { equal: Function; deepEqual: Function },
+  refusal: FieldFailure,
+  field: string
+) {
+  assert.equal(refusal.status, 422)
+  assert.equal(refusal.code, 'E_VALIDATION_ERROR')
+  assert.deepEqual(
+    refusal.messages.map((entry) => entry.field),
+    [field]
+  )
+}
 
 test.group('Resource writes: reference checks and the organization unit', (group) => {
   group.setup(async () => {
@@ -152,21 +165,29 @@ test.group('Resource writes: reference checks and the organization unit', (group
     assert.equal(row.qty, 4)
     assert.equal(row.parent_id, kept)
 
-    // Changing the link is checked: a deleted parent stays 404 for users and module code.
+    // Changing the link is checked: a deleted parent is a 422 naming the field, for users
+    // and module code (#130).
     const gone = await createParent('محذوف', 2)
     await service.transition('rd_parents', gone, admin, 'delete')
-    const user = await failure(() =>
+    const user = await fieldFailure(() =>
       service.save('rd_items', unitA, { parentId: gone, version: 3 }, Number(saved.id))
     )
-    assert.equal(user.status, 404)
-    const system = await failure(() =>
+    namesField(assert, user, 'parentId')
+    assert.equal(user.messages[0].message, 'السجل المرتبط غير موجود أو محذوف أو خارج صلاحياتك')
+    const system = await fieldFailure(() =>
       service.systemSave('rd_items', { parentId: gone }, Number(saved.id), { actorId: admin.id })
     )
-    assert.equal(system.status, 404)
-    const created = await failure(() =>
+    namesField(assert, system, 'parentId')
+    const created = await fieldFailure(() =>
       service.save('rd_items', unitA, { code: 'L2', parentId: gone, orgUnitId: 2 })
     )
-    assert.equal(created.status, 404)
+    namesField(assert, created, 'parentId')
+    // A record that never existed is the same answer (#130 reproduction a).
+    const unknown = await fieldFailure(() =>
+      service.save('rd_items', unitA, { code: 'L3', parentId: 999999, orgUnitId: 2 })
+    )
+    namesField(assert, unknown, 'parentId')
+    assert.notExists(await db('rd_items').whereIn('code', ['L2', 'L3']).first())
     const afterKept = await itemRow(saved.id)
     assert.equal(afterKept.parent_id, kept)
     // A live parent is accepted.
@@ -189,43 +210,48 @@ test.group('Resource writes: reference checks and the organization unit', (group
       Number(saved.id)
     )
     assert.equal(edited.title, 'محدث')
-    // Linking another record of unit 1.3 is refused like an unknown one.
+    // Linking another record of unit 1.3 is refused like an unknown one, naming the field.
     const foreign = await createParent('خارجي', 3)
-    const refused = await failure(() =>
+    const refused = await fieldFailure(() =>
       service.save('rd_items', unitA, { parentId: foreign, version: 2 }, Number(saved.id))
     )
-    assert.equal(refused.status, 404)
+    namesField(assert, refused, 'parentId')
   })
 
   test('a link changed by a hook is checked like a submitted one', async ({ assert }) => {
     const own = await createParent('أصلي', 2)
     const saved = await createItem({ code: 'H1', parentId: own })
     hookParent = await createParent('خارج النطاق', 3)
-    const refused = await failure(() =>
+    const refused = await fieldFailure(() =>
       service.save('rd_items', unitA, { title: 'خطاف', version: 1 }, Number(saved.id))
     )
-    assert.equal(refused.status, 404)
+    namesField(assert, refused, 'parentId')
     const afterOwn = await itemRow(saved.id)
     assert.equal(afterOwn.parent_id, own)
   })
 
-  test('a scoped create without a unit is 422 naming the unit; a foreign unit stays 404', async ({
+  test('a scoped create without a unit, or with an unknown or foreign unit, is 422 naming it', async ({
     assert,
   }) => {
-    const missing = await failure(() => service.save('rd_items', unitA, { code: 'U1' }))
-    assert.equal(missing.status, 422)
-    assert.equal(missing.code, 'E_REQUIRED')
-    assert.include(missing.message, 'الوحدة التنظيمية')
-    const blank = await failure(() =>
+    const missing = await fieldFailure(() => service.save('rd_items', unitA, { code: 'U1' }))
+    namesField(assert, missing, 'orgUnitId')
+    assert.equal(missing.messages[0].message, 'الوحدة التنظيمية مطلوبة')
+    const blank = await fieldFailure(() =>
       service.save('rd_items', admin, { code: 'U1', orgUnitId: '' })
     )
-    assert.equal(blank.code, 'E_REQUIRED')
+    namesField(assert, blank, 'orgUnitId')
     for (const orgUnitId of [3, 999]) {
-      const refused = await failure(() =>
+      const refused = await fieldFailure(() =>
         service.save('rd_items', unitA, { code: 'U1', orgUnitId })
       )
-      assert.equal(refused.status, 404, String(orgUnitId))
+      namesField(assert, refused, 'orgUnitId')
     }
+    // Moving a record to a unit outside the writer's scope is refused the same way.
+    const own = await createItem({ code: 'U2' })
+    const moved = await fieldFailure(() =>
+      service.save('rd_items', unitA, { orgUnitId: 3, version: 1 }, Number(own.id))
+    )
+    namesField(assert, moved, 'orgUnitId')
     assert.notExists(await db('rd_items').where('code', 'U1').first())
     // Module code keeps its own answer for a unit it did not supply.
     const system = await failure(() =>
@@ -371,6 +397,24 @@ test.group('Upsert imports look for matches within the importer reach', (group) 
     await setup()
     await addUserProfileColumns()
     for (const resource of registry.all()) await createResourceTable(db, resource)
+  })
+
+  test('a row refused on a field reports the field message, not a generic one (#130)', async ({
+    assert,
+  }) => {
+    const created = await imports().create('rd_items', unitA, {
+      fileName: 'unit.csv',
+      content: 'code,title,orgUnitId\nR1,وحدة مجهولة,999\n',
+      dryRun: true,
+    })
+    await imports().start(created.id, unitA, mapping)
+    await imports().process()
+    const { report } = await imports().show(created.id, unitA)
+    assert.deepEqual(report[0], {
+      row: 2,
+      ok: false,
+      message: 'orgUnitId: الوحدة التنظيمية غير موجودة أو خارج نطاقك',
+    })
   })
 
   test('a match held in another unit answers as a create of it would', async ({ assert }) => {

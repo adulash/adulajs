@@ -136,8 +136,15 @@ A `manyToMany` field stores no column. Its join table is `table`, or
 pair and an index on the target. `joinTable(owner, key, field)` returns those names. A write
 replaces the whole list (at most 500 ids) and the server syncs it by difference inside the
 record's transaction; every newly linked record must be live and viewable by the actor
-(scope and role rules), checked with one query per field: 404 when any of them is not. Links
-kept unchanged are not re-checked. Amend-by-copy links the same records, on the document and
+(scope and role rules), checked with one query per field: 422 naming the field when any of
+them is not. Links kept unchanged are not re-checked. A `belongsTo` value (and the parent of
+`scope: { from }`) is checked the same way, only when it is new or changed: a missing,
+deleted or unviewable record is 422 naming the field, so a record whose parent was deleted
+or moved out of the writer's scope still saves its other fields. A user write of a scoped
+resource without `orgUnitId` is 422 «الوحدة التنظيمية مطلوبة», and a new unit that does not
+exist or lies outside the writer's scope is 422 naming `orgUnitId`. These are validation
+errors (`E_VALIDATION_ERROR`, `errors: [{ field, message, rule }]` for JSON clients) like
+any other field error. Amend-by-copy links the same records, on the document and
 on its copied inline lines (a line's links are copied only when the actor may create that
 field, like its other values).
 
