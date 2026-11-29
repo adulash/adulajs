@@ -15,11 +15,19 @@ export default defineResource({
       sortable: true,
       label: { ar: 'الاسم', en: 'Name' },
     },
+    // A retired category stays on the suppliers that use it but is no longer offered (#116).
+    active: {
+      type: 'boolean',
+      required: true,
+      default: true,
+      filterable: true,
+      label: { ar: 'نشطة', en: 'Active' },
+    },
   },
   // One name per organization unit among live records.
   unique: [['orgUnitId', 'name']],
-  list: ['name'],
-  form: ['name'],
-  show: ['name'],
+  list: ['name', 'active'],
+  form: ['name', 'active'],
+  show: ['name', 'active'],
   actions: ['view', 'create', 'update', 'delete'],
 })

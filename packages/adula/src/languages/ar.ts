@@ -63,6 +63,7 @@ export const arabicMessages: Readonly<Record<string, string>> = Object.freeze({
   'validation.unsafeNumber':
     'هذا الرقم أطول من أن يُنقل رقمًا دون تقريب؛ أرسل القيمة نصًا، مثل "12345678901234567.89"',
   'validation.relation': 'اختر سجلات صحيحة',
+  'validation.choice': 'اختر قيمة من الخيارات المتاحة',
   'validation.attachments': 'أرفق ملفات صحيحة',
   'validation.attachments.distinct': 'الملف مرفق أكثر من مرة',
   'validation.attachments.max': 'يمكن إرفاق {max} ملفات على الأكثر',

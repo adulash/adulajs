@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* A `belongsTo` field can limit which viewable targets it may newly link: `choices: { where }`
+  takes role-rule conditions on the target, such as `{ active: true }` (#116). The form options
+  and `GET /resources/:r/options/:field` list matching targets only, and a create, a changed
+  value or an amended copy of a cancelled document outside them is refused with 422 on the
+  field (`errors: [{ field, rule: 'choice' }]`). Module code (`systemSave`) and imports may
+  keep a link outside the choices (owner decision). A record already linked to a target that
+  no longer matches keeps it and still saves unchanged; filters and reads are not limited. The suppliers fixture adds an active flag on
+  supply categories and a supplier's primary category (fixture migration `1792100000000`).
+  `pnpm check:api` reports `Field` as changed: one optional member, so existing definitions
+  are unaffected.
 * Create-form defaults can be dynamic, and date fields have a range (#115). `default: 'today'`
   on a date field and a function default `({ actor, today, timeZone }) => value` (sync or
   async) are evaluated per create and per create form instead of when the definition loads;
