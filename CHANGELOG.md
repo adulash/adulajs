@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Dependency security fixes; `pnpm audit` reports no known vulnerabilities. New applications
+  inherit them through the creator. `@adonisjs/mail` 10.4.1 with nodemailer ^10.6.1 (SMTP
+  address parsing and AUTH advisories), `shadcn` 4.23.1 (MCP SDK 1.32, undici 7.30,
+  systeminformation, fast-uri, ip-address, `@hono/node-server`), `eslint` 10.16.0 (minimatch
+  11), and the queue dashboard's `hono` ^4.13.16 by override. Transitive `qs`, `zod` and
+  `minimatch` resolve to patched releases.
+
 ## 2.5.0 — 2026-11-29
 
 * The release API check compares types in canonical form, so the order TypeScript prints

@@ -13,12 +13,13 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - lucide-react@1.47.0
 overrides:
-  eslint-plugin-react>eslint: 10.9.0
+  eslint-plugin-react>eslint: 10.16.0
   monaco-editor>dompurify: 3.4.17
   node-cron>uuid: 11.1.1
-  "@adonisjs/mail>nodemailer": 10.0.12
+  "@adonisjs/mail>nodemailer": ^10.6.1
   "@queuedash/api>zod": ^4.6.7
   "@queuedash/ui>zod": ^4.6.7
+  "@queuedash/api>hono": ^4.13.16
   axios: ^1.20.0
   express>body-parser: ^2.4.0
   follow-redirects: ^1.16.2
