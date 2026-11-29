@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.5.1 — 2026-11-29
+
 * Dependency security fixes; `pnpm audit` reports no known vulnerabilities. New applications
   inherit them through the creator. `@adonisjs/mail` 10.4.1 with nodemailer ^10.6.1 (SMTP
   address parsing and AUTH advisories), `shadcn` 4.23.1 (MCP SDK 1.32, undici 7.30,
