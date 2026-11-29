@@ -27,6 +27,63 @@ export class AdulaError extends Error {
   }
 }
 
+/**
+ * A PostgreSQL constraint failure as the catalog error a client can act on, or undefined
+ * for any other error: 23505 is 409 E_DUPLICATE, 23502 is 422 E_NOT_NULL, a foreign key
+ * that rows of another table still reference (a hard delete, or a trigger refusing an
+ * orphaning delete with that detail) is 409 E_HAS_DEPENDENTS naming that table, a 23503 a
+ * trigger raises itself (`RAISE foreign_key_violation USING MESSAGE …`) is 422 E_RELATION
+ * with the trigger's own message, and any other 23503 is 422 E_RELATION with the catalog
+ * message (#139). `label` names a table, usually its resource label.
+ */
+export function databaseError(
+  error: unknown,
+  label: (table: string) => string = (table) => table
+): AdulaError | undefined {
+  const failure = error as {
+    code?: string
+    detail?: string
+    message?: string
+    routine?: string
+    where?: string
+  }
+  if (failure?.code === '23505')
+    return new AdulaError(409, 'E_DUPLICATE', translate('errors.E_DUPLICATE', currentLanguage()))
+  // A NOT NULL column the definition lets be empty (see adula:resource:migration).
+  if (failure?.code === '23502')
+    return new AdulaError(422, 'E_NOT_NULL', translate('errors.E_NOT_NULL', currentLanguage()))
+  if (failure?.code !== '23503') return undefined
+  const referencing = /is still referenced from table "([^"]+)"/.exec(failure.detail ?? '')?.[1]
+  return referencing
+    ? new AdulaError(
+        409,
+        'E_HAS_DEPENDENTS',
+        translate('errors.E_HAS_DEPENDENTS', currentLanguage(), { dependents: label(referencing) })
+      )
+    : new AdulaError(
+        422,
+        'E_RELATION',
+        raisedByTrigger(failure) && triggerMessage(failure.message)
+          ? triggerMessage(failure.message)!
+          : translate('errors.E_RELATION', currentLanguage())
+      )
+}
+
+/**
+ * The trigger's own text. Knex prefixes the driver's message with the failed SQL and its
+ * bindings (`<sql> - <message>`); only the part after the last separator is kept, so the
+ * SQL and its values never reach a client (a trigger text containing " - " is shortened).
+ */
+function triggerMessage(message: string | undefined) {
+  const text = (message ?? '').split(' - ').pop()?.trim()
+  return text ? text.slice(0, 300) : undefined
+}
+
+/** Whether a PostgreSQL error was raised by PL/pgSQL `RAISE`, so its message is the author's. */
+function raisedByTrigger(failure: { routine?: string; where?: string }) {
+  return failure.routine === 'exec_stmt_raise' || / at RAISE$/.test(failure.where ?? '')
+}
+
 /*
  * Named constructors for errors that recur across the resource service. Each keeps the
  * exact status, code and message of the sites it replaced; clients and tests rely on them.
