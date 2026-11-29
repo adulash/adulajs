@@ -138,27 +138,42 @@ await ace('configure-again', ['configure', 'adula'])
 assert.equal(await digest(service), customized, 'Configure overwrote the consumer service')
 if (!reuse) {
   await ace('generate', ['adula:resource', 'samples', '--module=examples'])
+  // Generated after samples, so its create-migration runs later (#99).
+  await ace('generate-later', ['adula:resource', 'sample_owners', '--module=examples'])
   // Fill the definition, then refresh the pending create-migration from it (#20).
   const resourcePath = join(target, 'app/modules/examples/resources/samples.ts')
   await writeFile(
     resourcePath,
     (await readFile(resourcePath, 'utf8')).replace(
-      "fields: { title: {",
-      "fields: { notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' } }, kind: { type: 'lookup', group: 'kinds', label: { ar: 'النوع', en: 'Kind' } }, title: {"
+      'fields: { title: {',
+      "fields: { notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' } }, kind: { type: 'lookup', group: 'kinds', label: { ar: 'النوع', en: 'Kind' } }, owner: { type: 'belongsTo', resource: 'sample_owners', label: { ar: 'المالك', en: 'Owner' } }, title: {"
     )
   )
   await ace('snapshot', ['adula:resource:snapshot', 'samples'])
+  await ace('snapshot-later', ['adula:resource:snapshot', 'sample_owners'])
   const migrations = join(target, 'app/modules/examples/migrations')
-  const [created] = (await readdir(migrations)).filter((name) => name.endsWith('_create_samples.ts'))
+  const files = await readdir(migrations)
+  const [created] = files.filter((name) => name.endsWith('_create_samples.ts'))
+  const createdSource = await readFile(join(migrations, created), 'utf8')
   assert(
-    (await readFile(join(migrations, created), 'utf8')).includes('"notes"'),
+    createdSource.includes('"notes"'),
     'adula:resource:snapshot did not refresh the pending migration'
   )
   // The snapshot keeps the lookup group: the consumer typecheck below compiles this
   // migration, which fails (TS2322) without it (#98).
   assert(
-    (await readFile(join(migrations, created), 'utf8')).includes('"group": "kinds"'),
+    createdSource.includes('"group": "kinds"'),
     'adula:resource:snapshot dropped the group of a lookup field'
+  )
+  // The relation to the later table moves to a migration that runs after that table exists;
+  // migration:run below must succeed without editing any generated file.
+  assert(!createdSource.includes('"owner"'), 'The create-migration still links a later table')
+  const [later] = files.filter((name) => name.endsWith('_create_sample_owners.ts'))
+  const deferred = later.replace(/_create_sample_owners\.ts$/, '_link_samples.ts')
+  assert(files.includes(deferred), `adula:resource:snapshot did not write ${deferred}`)
+  assert(
+    (await readFile(join(migrations, deferred), 'utf8')).includes('"owner"'),
+    'The deferred migration does not add the relation'
   )
 }
 await ace('migrate', ['migration:run', '--force'])

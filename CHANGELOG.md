@@ -7,6 +7,15 @@
   any fresh install of `@adonisjs/core` 7.5) made the old `SimplePaginatorMetaKeys` typing
   fail `tsc` in `providers/api_provider.ts`; this is the upstream starter fix (starter-kits
   `d37ba5d2`). Existing systems apply the same three-line change to that file.
+* `adula:resource:snapshot` no longer refuses a `belongsTo` or `manyToMany` field that links
+  a table whose create-migration runs later (#99): it keeps the field (and any composite
+  `unique` key naming it) out of the create-migration and writes a deferred migration,
+  `<timestamp of the latest target create-migration>_link_<name>` in the target's folder, that adds it right
+  after the target table exists, NOT NULL included. `migration:run` then succeeds on a fresh
+  database without editing the generated files. Self-references stay in the
+  create-migration; a cycle defers only the relation of the create-migration that runs
+  first. A later run rewrites the pending deferred migration, and `adula:doctor` counts its
+  fields as part of the table.
 * `adula:resource:snapshot` and `adula:resource:migration` keep every type-specific key of a
   field in the embedded definition, not only the lookup `group`: a string's `format` and
   limits, numeric limits, `options`, the attachment's `accept`, `maxSize`, `multiple` and
@@ -30,6 +39,15 @@
   exactly as before. On an existing table `adula:resource:migration` writes the index
   (`uniqueIgnoreCase` in `ResourceAddition`), `adula:doctor` reports it while missing, and
   the migration stops with the values to resolve while live rows already differ only by case.
+* `createResourceController` lets page and Inertia visits reach the application's exception
+  handler instead of answering its errors as JSON; `Accept: application/json` clients still
+  get `{ error: { code, message } }`. The reference handler (and new applications) render
+  the new `errors/forbidden` page for 403 and `errors/not_found` for 404 on such visits;
+  existing applications add the same negotiation to their project-owned
+  `app/exceptions/handler.ts` to show their pages. A foreign-key failure whose row is still
+  referenced is 409 `E_HAS_DEPENDENTS` naming the referencing resource, apart from the
+  generic 422 `E_RELATION`, and a 23503 a trigger raises itself keeps the trigger's message;
+  `databaseError()` maps PostgreSQL constraint failures (#139).
 * Sequence fields keep imported numbers and have a fixed pattern (#136). `systemSave` with a
   `reason` stores an explicit value in a sequence field (an import keeps `OLD-17`) when no
   other record of the resource holds it, deleted ones included (409 `E_DUPLICATE`); without
