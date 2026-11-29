@@ -4,7 +4,7 @@ import type { Settings } from '../services/settings.js'
 import { ADULA_VERSION } from '../version.js'
 import { agentAssets, managedRules, digest } from './agent_assets.js'
 import { columnName, joinTable } from '../resource/define_resource.js'
-import { decimalShape } from '../resource/values.js'
+import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 import type { Knex } from 'knex'
 import type { Field, Resource } from '../resource/types.js'
 import type { Rule } from '../auth/ability.js'
@@ -337,7 +337,7 @@ function tableShape(resource: TableShape) {
       ...(field.sequence || (field.required && field.visibleWhen === undefined)
         ? ['required']
         : []),
-      ...(field.unique ? ['unique'] : []),
+      ...(field.unique ? [uniqueIgnoresCase(field) ? 'unique ignoreCase' : 'unique'] : []),
       ...(field.searchable ? ['searchable'] : []),
       ...(field.default !== undefined && !Array.isArray(field.default)
         ? [`default ${JSON.stringify(field.default)}`]

@@ -45,7 +45,7 @@ Every field accepts these props, whatever its `type`.
 | `label` | `Label` | required | Field label in forms, list headers and messages. |
 | `column` | `string` | the field key in snake_case | Column name when it is not the snake_case form of the field key. |
 | `required` | `boolean` | `false` | A value is needed (at least one for multiSelect and manyToMany). The column is `NOT NULL` unless the field has `visibleWhen`. |
-| `unique` | `boolean` | `false` | A partial unique index over live rows (`WHERE deleted_at IS NULL`); on a submittable resource cancelled documents do not count. Not on multiSelect, manyToMany or hasMany. |
+| `unique` | `boolean \| { ignoreCase: boolean }` | `false` | A partial unique index over live rows (`WHERE deleted_at IS NULL`); on a submittable resource cancelled documents do not count. Not on multiSelect, manyToMany or hasMany. `{ ignoreCase: true }` (string, text, email, url and phone only) indexes `lower(column)` instead, so `AB-1` and `ab-1` are duplicates; the stored value keeps its letters. Arabic has no letter case, so Arabic text is compared exactly as before (hamza forms, tā' marbūṭa and diacritics are not folded). |
 | `sortable` | `boolean` | `false` | Allowed in the list `sort` parameter. Not on multiSelect, manyToMany or hasMany. |
 | `searchable` | `boolean` | `false` | Part of the generated full-text search vector. Only string, text, email, url, phone, enum and lookup. |
 | `filterable` | `boolean` | `false` | Offered as a list filter (`filters[key]=value`). |

@@ -32,6 +32,7 @@ import {
   requiredField,
 } from '../errors.js'
 import { sequence } from '../../services/settings.js'
+import { indexKeyColumn, resourceSchema } from '../../database/schema.js'
 import type { FieldChange } from '../../events/record_mutation.js'
 import {
   claimAttachment,
@@ -123,7 +124,13 @@ async function constraintViolations<T>(resource: Resource, write: () => Promise<
   try {
     return await write()
   } catch (error) {
-    const failure = error as { code?: string; table?: string; detail?: string; column?: string }
+    const failure = error as {
+      code?: string
+      table?: string
+      detail?: string
+      column?: string
+      constraint?: string
+    }
     if (!['23505', '23502'].includes(failure?.code ?? '') || failure.table !== resource.name)
       throw error
     const byColumn = new Map(
@@ -148,7 +155,14 @@ async function constraintViolations<T>(resource: Resource, write: () => Promise<
             })
           : translate('errors.E_NOT_NULL', currentLanguage())
       )
-    const columns = /^Key \(([^)]*)\)=/.exec(failure.detail ?? '')?.[1]?.split(', ') ?? []
+    // The violated index names the fields; a case-insensitive index (#137) reports its key
+    // as lower(code::text), so the detail is only the fallback for indexes made elsewhere.
+    const index = resourceSchema(resource).unique.find((entry) => entry.name === failure.constraint)
+    const columns =
+      index?.columns ??
+      (/^Key \((.*?)\)=\(/.exec(failure.detail ?? '')?.[1]?.split(', ') ?? []).map(
+        (part) => indexKeyColumn(part).column
+      )
     const labels = columns.map(label)
     throw new AdulaError(
       409,
