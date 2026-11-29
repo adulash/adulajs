@@ -1,7 +1,9 @@
 import type { Field, Label, Resource, ResourceInput } from './types.js'
 import { assertTitle } from '../admin/record_title.js'
+import { isDynamicDefault } from './dynamic.js'
 import {
   MULTIPLE_ATTACHMENT_MAX,
+  canonicalDate,
   decimalShape,
   fieldValue,
   isMultipleAttachment,
@@ -164,6 +166,35 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
     !['string', 'text', 'email', 'url', 'phone', 'enum', 'lookup'].includes(field.type)
   )
     throw new Error(`${context}: only text fields can be searchable`)
+  if (field.type === 'date' || field.type === 'datetime') {
+    const tokens = field.type === 'date' ? ['today'] : ['today', 'now']
+    for (const bound of ['min', 'max'] as const)
+      if (
+        raw[bound] !== undefined &&
+        !tokens.includes(raw[bound] as string) &&
+        !canonicalDate(raw[bound], field.type)
+      )
+        throw new Error(
+          `${context}: ${bound} must be a canonical ${field.type} or ${tokens.map((token) => `'${token}'`).join(' or ')}`
+        )
+    if (
+      field.min !== undefined &&
+      field.max !== undefined &&
+      !tokens.includes(field.min) &&
+      !tokens.includes(field.max) &&
+      field.min > field.max
+    )
+      throw new Error(`${context}: min is after max`)
+    // A fixed default must satisfy the fixed limits (write.ts checks them on every save).
+    const value = typeof field.default === 'string' ? field.default : undefined
+    if (
+      value !== undefined &&
+      !(field.type === 'date' && value === 'today') &&
+      ((field.min !== undefined && !tokens.includes(field.min) && value < field.min) ||
+        (field.max !== undefined && !tokens.includes(field.max) && value > field.max))
+    )
+      throw new Error(`${context}: the default is outside min and max`)
+  }
   if (raw.sequenceFormat !== undefined) {
     if (!field.sequence) throw new Error(`${context}: sequenceFormat needs sequence`)
     const problem = sequenceFormatProblem(raw.sequenceFormat)
@@ -172,6 +203,8 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
   if (field.default !== undefined) {
     if (NO_DEFAULT.includes(field.type) || field.sequence)
       throw new Error(`${context}: ${field.type} fields cannot declare a default`)
+  }
+  if (field.default !== undefined && !isDynamicDefault(field)) {
     if (Array.isArray(field.default) !== (field.type === 'multiSelect'))
       throw new Error(`${context}: only multiSelect defaults are arrays`)
     if (field.default !== null)

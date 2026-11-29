@@ -29,9 +29,18 @@ const pad = (value: number) => String(value).padStart(2, '0')
 export function HijriCalendar({
   value,
   onSelect,
+  min,
+  max,
+  keep,
 }: {
   value: string
   onSelect: (iso: string) => void
+  /** Earliest selectable Gregorian day (YYYY-MM-DD); earlier days are disabled. */
+  min?: string
+  /** Latest selectable Gregorian day (YYYY-MM-DD); later days are disabled. */
+  max?: string
+  /** A day that stays selectable outside min and max (the record's stored value). */
+  keep?: string
 }) {
   // Today is the viewer's local day; its UTC date is yesterday shortly after midnight east of UTC.
   const now = new Date()
@@ -127,6 +136,10 @@ export function HijriCalendar({
               size="icon-sm"
               variant={iso === value ? 'default' : 'ghost'}
               aria-pressed={iso === value}
+              disabled={
+                iso !== keep &&
+                ((min !== undefined && iso < min) || (max !== undefined && iso > max))
+              }
               aria-label={calendarDisplay(iso, 'islamic-umalqura')}
               onClick={() => onSelect(iso)}
             >

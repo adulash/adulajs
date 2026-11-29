@@ -424,7 +424,11 @@ function formatMoney(value: JsonValue, digits: DigitsPreference) {
   )
 }
 
-function formatDate(value: JsonValue, type: string, format: Formatting) {
+/**
+ * A date or date-time as people read it: the configured calendar(s) and digits, a date-time in
+ * the system time zone. Also formats the limit named by a refused date (#115).
+ */
+export function formatDate(value: JsonValue, type: string, format: Formatting) {
   const raw = String(value)
   const date = new Date(
     type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00Z` : raw
