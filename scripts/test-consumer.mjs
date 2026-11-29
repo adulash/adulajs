@@ -146,7 +146,7 @@ if (!reuse) {
     resourcePath,
     (await readFile(resourcePath, 'utf8')).replace(
       'fields: { title: {',
-      "fields: { notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' } }, owner: { type: 'belongsTo', resource: 'sample_owners', label: { ar: 'المالك', en: 'Owner' } }, title: {"
+      "fields: { notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' } }, kind: { type: 'lookup', group: 'kinds', label: { ar: 'النوع', en: 'Kind' } }, owner: { type: 'belongsTo', resource: 'sample_owners', label: { ar: 'المالك', en: 'Owner' } }, title: {"
     )
   )
   await ace('snapshot', ['adula:resource:snapshot', 'samples'])
@@ -158,6 +158,12 @@ if (!reuse) {
   assert(
     createdSource.includes('"notes"'),
     'adula:resource:snapshot did not refresh the pending migration'
+  )
+  // The snapshot keeps the lookup group: the consumer typecheck below compiles this
+  // migration, which fails (TS2322) without it (#98).
+  assert(
+    createdSource.includes('"group": "kinds"'),
+    'adula:resource:snapshot dropped the group of a lookup field'
   )
   // The relation to the later table moves to a migration that runs after that table exists;
   // migration:run below must succeed without editing any generated file.

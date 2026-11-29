@@ -46,6 +46,11 @@
   create-migration; a cycle defers only the relation of the create-migration that runs
   first. A later run rewrites the pending deferred migration, and `adula:doctor` counts its
   fields as part of the table.
+* `adula:resource:snapshot` and `adula:resource:migration` keep every type-specific key of a
+  field in the embedded definition, not only the lookup `group`: a string's `format` and
+  limits, numeric limits, `options`, the attachment's `accept`, `maxSize`, `multiple` and
+  `max`, and the relation target and join table (#98). Shared presentation keys
+  (`sortable`, `filterable`, `permissionLevel`) stay out.
 * `ResourceAddition` has an `addVersion: true` key (#138): `alterResourceTable` adds the
   standard `version integer NOT NULL DEFAULT 1` column of a resource that gained
   `version: true` (existing rows start at version 1; replaying it is harmless), and
