@@ -122,6 +122,8 @@ test.group('Database errors (#139)', (group) => {
     const refusal = databaseError(caught)
     assert.equal(refusal?.status, 422)
     assert.equal(refusal?.code, 'E_RELATION')
+    // Only the trigger's words: knex's SQL prefix never reaches the client.
     assert.equal(refusal?.message, 'لا يمكن حذف هذا الأصل لأن له سندات مفتوحة')
+    assert.notInclude(refusal?.message, 'error_parents')
   })
 })

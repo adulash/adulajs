@@ -56,10 +56,20 @@ export function databaseError(
     : new AdulaError(
         422,
         'E_RELATION',
-        raisedByTrigger(failure) && failure.message
-          ? failure.message.slice(0, 300)
+        raisedByTrigger(failure) && triggerMessage(failure.message)
+          ? triggerMessage(failure.message)!
           : translate('errors.E_RELATION', currentLanguage())
       )
+}
+
+/**
+ * The trigger's own text. Knex prefixes the driver's message with the failed SQL and its
+ * bindings (`<sql> - <message>`); only the part after the last separator is kept, so the
+ * SQL and its values never reach a client (a trigger text containing " - " is shortened).
+ */
+function triggerMessage(message: string | undefined) {
+  const text = (message ?? '').split(' - ').pop()?.trim()
+  return text ? text.slice(0, 300) : undefined
 }
 
 /** Whether a PostgreSQL error was raised by PL/pgSQL `RAISE`, so its message is the author's. */
