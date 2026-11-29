@@ -234,6 +234,15 @@ test.group('Partial update (#131)', (group) => {
       await outcome(() => service.save('tickets', admin, { name: 'x', version: 1 }, 999999)),
       '404 E_NOT_FOUND'
     )
+    // A soft-deleted record is gone too: 404 even for a value that would fail validation.
+    const removed = await service.save('tickets', admin, { code: 'P-9', name: 'gone' })
+    await service.transition('tickets', Number(removed.id), admin, 'delete', removed.version)
+    assert.equal(
+      await outcome(() =>
+        service.save('tickets', admin, { name: '  ', version: 2 }, Number(removed.id))
+      ),
+      '404 E_NOT_FOUND'
+    )
     // The reader works in unit 1.2; an order in unit 3 is outside its scope.
     const outside = await service.save('orders', admin, { notes: 'unit 3', orgUnitId: 3 })
     assert.equal(
