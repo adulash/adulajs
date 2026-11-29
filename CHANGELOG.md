@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.5.0 — 2026-11-29
+
 * The release API check compares types in canonical form, so the order TypeScript prints
   union and object members in is no longer a breaking change. A minor release may list
   reviewed additive changes to existing exports, with their reasons, in
@@ -127,6 +129,7 @@
   مطلوبة» on `orgUnitId` (was `E_REQUIRED` with no field), and a new unit that does not exist
   or lies outside the writer's scope is 422 on `orgUnitId` instead of 404 (#130). An import
   row refused on a field reports that field's message instead of «Validation failure».
+
 ## 2.4.0 — 2026-11-20
 
 * AdulaJS UI is shadcn/ui on Radix throughout (ADR 055, #168). The workspace sidebar is
