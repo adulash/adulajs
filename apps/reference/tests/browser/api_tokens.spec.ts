@@ -146,6 +146,8 @@ test.group('API tokens in the settings (administrators only)', (group) => {
     for (const url of ['/admin/tokens', '/account/tokens']) {
       const response = await page.goto(url)
       assert.equal(response?.status(), 403, url)
+      // Counts only once the refusal page has rendered, so a tab mounted later still fails.
+      await page.getByRole('heading', { level: 1 }).waitFor()
       assert.equal(await page.getByRole('tab', { name: 'رموز API' }).count(), 0)
       assert.equal(await page.getByRole('button', { name: 'إنشاء رمز', exact: true }).count(), 0)
     }
