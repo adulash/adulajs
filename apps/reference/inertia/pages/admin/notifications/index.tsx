@@ -94,7 +94,7 @@ export default function NotificationsIndex({ notifications }: Props) {
             <li
               key={item.id}
               data-testid="notification"
-              className={`relative flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-5 py-4 ${leads ? 'transition-colors hover:bg-muted/40' : ''} ${item.readAt ? 'border-border' : 'border-primary/40 shadow-[0_2px_10px_color-mix(in_oklab,var(--foreground)_3%,transparent)]'}`}
+              className={`relative flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-5 py-4 ${leads ? 'transition-colors hover:bg-muted/50' : ''} ${item.readAt ? 'border-border' : 'border-primary/40 shadow-[0_2px_10px_color-mix(in_oklab,var(--foreground)_3%,transparent)]'}`}
             >
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 font-semibold">
@@ -105,7 +105,7 @@ export default function NotificationsIndex({ notifications }: Props) {
                     <Link
                       href={`/notifications/${item.id}/open`}
                       onClick={(event) => open(event, item)}
-                      className="underline-offset-4 after:absolute after:inset-0 after:rounded-xl hover:text-primary hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      className="underline-offset-4 after:absolute after:inset-0 after:rounded-xl hover:text-primary hover:underline focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
                     >
                       {item.title}
                     </Link>

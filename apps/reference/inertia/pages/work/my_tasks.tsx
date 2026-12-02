@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import axios from 'axios'
-import { CalendarClock, CheckCircle2, ListChecks, XCircle } from 'lucide-react'
+import { CalendarClock, CheckCircle2, Info, ListChecks, XCircle } from 'lucide-react'
 import type { Assignment, AssignmentPage, WorkflowRun } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { useDateTimeFormatter } from '~/components/admin-nav'
+import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Badge } from '~/components/ui/badge'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import { Button } from '~/components/ui/button'
@@ -171,12 +172,10 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
         </Tabs>
       </div>
       {focus?.missing && (
-        <p
-          role="status"
-          className="mb-4 rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground"
-        >
-          هذه المهمة لم تعد مسندة إليك.
-        </p>
+        <Alert role="status" className="mb-4">
+          <Info />
+          <AlertDescription>هذه المهمة لم تعد مسندة إليك.</AlertDescription>
+        </Alert>
       )}
       {error && (
         <p
@@ -192,7 +191,7 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
             key={item.id}
             data-task-id={item.id}
             aria-current={focus?.id === item.id ? 'true' : undefined}
-            className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-5 py-4 ${focus?.id === item.id ? 'border-primary ring-2 ring-primary/20' : ''}`}
+            className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-5 py-4 ${focus?.id === item.id ? 'bg-primary/10' : 'bg-card'}`}
           >
             <div className="min-w-0 flex-1 space-y-1">
               <p className="flex flex-wrap items-center gap-2 font-semibold">

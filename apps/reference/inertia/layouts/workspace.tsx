@@ -66,7 +66,6 @@ import { useAppearance } from '~/components/appearance'
 import { NotificationBell } from '~/components/notification-bell'
 import AssistantLauncher from '~/components/assistant/assistant-launcher'
 import { TasksButton } from '~/components/tasks-button'
-import { Button } from '~/components/ui/button'
 import { TopNavigation } from '~/components/top-navigation'
 import { NavOrderDialog, type OrderGroup } from '~/components/nav-order-dialog'
 import { SIDEBAR_ACTIVE, SidebarEntry, useRailSide } from '~/components/rail-link'
@@ -560,12 +559,14 @@ export default function Workspace({ children }: { children: ReactNode }) {
                   >
                     {returnsToNotifications(page.url) && (
                       // Opened from a notification (`/notifications/:id/open`): one step back.
-                      <Button variant="ghost" size="sm" asChild className="mb-4 -ms-2">
-                        <Link href="/notifications" data-testid="back-to-notifications">
-                          <ArrowRight className="rtl:rotate-0 ltr:rotate-180" aria-hidden />
-                          {t('العودة إلى الإشعارات')}
-                        </Link>
-                      </Button>
+                      <Link
+                        href="/notifications"
+                        data-testid="back-to-notifications"
+                        className="mb-6 inline-flex items-center gap-2 text-xs text-muted-foreground"
+                      >
+                        <ArrowRight size={15} className="ltr:rotate-180" aria-hidden />
+                        {t('العودة إلى الإشعارات')}
+                      </Link>
                     )}
                     {children}
                   </div>
