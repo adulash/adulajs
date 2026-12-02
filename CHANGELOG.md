@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.6.0 — 2026-12-02
+
 * Notifications lead to where the reader acts on them, and back. A notification may name a
   page (`{ link: { kind, id? } }`) besides a record: a new task, an approval and an approval
   due soon or overdue open the task in «مهامي» (`/my-tasks?task=<id>`, which finds the task
