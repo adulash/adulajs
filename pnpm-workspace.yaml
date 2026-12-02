@@ -23,6 +23,8 @@ overrides:
   express>body-parser: ^2.4.0
   follow-redirects: ^1.16.2
   source-map-js: ^1.2.2
+  cross-spawn: ^7.1.2
+  "@queuedash/ui>react-router": ^7.18.7
 auditConfig:
   ignoreGhsas:
     # braces <=3.0.3 has no patched release yet (3.0.4 is not published); reached only through
