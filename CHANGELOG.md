@@ -12,8 +12,11 @@
   closed shows its state. Additive migration `notification_links` (`link_kind`, `link_id`);
   `notify`/`notifyWithTemplate` take a `NotificationDestination`, `NotificationTarget` gains
   an optional `link`, `Notification` gains `link` and `href`, `MailSender` messages gain
-  `open`, and the registry
-  `ResourceSurface` closes into the notifications page for `return=notifications`.
+  `open`, and the registry `ResourceSurface` closes into the notifications page for `return=notifications`.
+
+* Dependency security fixes; `pnpm audit` reports no known vulnerabilities again. `cross-spawn`
+  ^7.1.2 (command injection on Windows, critical, through `@adonisjs/ally`) and the queue
+  dashboard's `react-router` ^7.18.7 (denial of service and prototype pollution) by override.
 
 * The refusal page at an administration address no longer shows that section's tabs to a
   non-administrator (such as «رموز API» at `/admin/tokens`). The browser test now waits for
