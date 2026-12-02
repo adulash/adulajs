@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Dependency security fixes; `pnpm audit` reports no known vulnerabilities again. `cross-spawn`
+  ^7.1.2 (command injection on Windows, critical, through `@adonisjs/ally`) and the queue
+  dashboard's `react-router` ^7.18.7 (denial of service and prototype pollution) by override.
+
 * The refusal page at an administration address no longer shows that section's tabs to a
   non-administrator (such as «رموز API» at `/admin/tokens`). The browser test now waits for
   the page to render before counting, so it fails on the tabs instead of passing before
