@@ -16,10 +16,14 @@ export default class NotificationsController {
     return ctx.inertia.render('admin/notifications/index', { notifications })
   }
 
-  /** Marks the notification read and opens its record; the record page authorizes the reader. */
+  /**
+   * Marks the notification read and opens where it leads (its task, page or record); the
+   * destination authorizes the reader. `return=notifications` brings the reader back here.
+   */
   async open(ctx: HttpContext) {
     const href = await inbox().open(actorId(ctx), positiveId(ctx.params.id))
-    return ctx.response.redirect(href ?? '/notifications')
+    if (!href) return ctx.response.redirect('/notifications')
+    return ctx.response.redirect(`${href}${href.includes('?') ? '&' : '?'}return=notifications`)
   }
 
   async read(ctx: HttpContext) {

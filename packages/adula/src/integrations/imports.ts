@@ -629,11 +629,14 @@ export class ImportBatches {
             lease_expires_at: null,
           })
         if (count)
-          await notifyWithTemplate(trx, Number(batch.user_id), 'import.finished', {
-            resource: resource.label.ar,
-            created: created + updated,
-            failed,
-          })
+          await notifyWithTemplate(
+            trx,
+            Number(batch.user_id),
+            'import.finished',
+            { resource: resource.label.ar, created: created + updated, failed },
+            undefined,
+            { link: { kind: 'import', id: Number(batch.id) } }
+          )
         return count
       })
       if (!written) return null

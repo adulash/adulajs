@@ -52,6 +52,21 @@ only items on records the user can still read.
 - A database trigger NOTIFYs on commit; each web process forwards the signal over
   SSE (`@adonisjs/transmit`, channel `notifications/<userId>`), and the bell
   refreshes without a page reload.
+- Every notification leads to where the reader acts on it. The last argument of
+  `notify`/`notifyWithTemplate` names a record (`{ resource, recordId }`), a page
+  (`{ link: { kind, id? } }`), or both; the link is opened first and the record is the
+  fallback. Kinds: `assignment` (the task in «مهامي», `/my-tasks?task=<id>`), `import`,
+  `webhook`, `delegations`, `backups` and `setup`. AdulaJS resolves the address when the
+  notification is read (`notificationLinkHref`), so stored rows survive route changes, and
+  drops a link whose task no longer exists.
+- Notifications that ask for an action (a new task or approval, an approval due soon or
+  overdue) open the task; informational ones (a task done or cancelled, comments, record
+  changes, an escalation to a manager) open the record. A task that is no longer open shows
+  its state on the notification.
+- Opening goes through `/notifications/:id/open`: it marks the notification read and
+  redirects with `return=notifications`, so the record's close control and the page's
+  «العودة إلى الإشعارات» link return to the list. The whole row is the link; e-mails and the
+  bell's «عرض» use the same address.
 
 ## Outgoing webhooks
 

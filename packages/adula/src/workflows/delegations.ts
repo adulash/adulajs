@@ -307,11 +307,18 @@ export class WorkflowDelegations {
         action: 'delegation_created',
         changes: { delegatorId, delegateId, startsOn, endsOn },
       })
-      await notifyWithTemplate(trx, delegateId, 'workflow.delegated', {
-        delegator: delegator.full_name ?? delegator.email ?? `#${delegatorId}`,
-        from: startsOn,
-        to: endsOn,
-      })
+      await notifyWithTemplate(
+        trx,
+        delegateId,
+        'workflow.delegated',
+        {
+          delegator: delegator.full_name ?? delegator.email ?? `#${delegatorId}`,
+          from: startsOn,
+          to: endsOn,
+        },
+        undefined,
+        { link: { kind: 'delegations', id: Number(id) } }
+      )
       return this.present(await this.query(trx).where('d.id', id).first())
     })
   }

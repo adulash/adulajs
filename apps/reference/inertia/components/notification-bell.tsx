@@ -33,7 +33,14 @@ function realtime() {
  * Opens this tab's subscription to the user's notification channel; returns a closer.
  * Each open stream holds one of the browser's six HTTP/1.1 connections to this host.
  */
-function openStream(userId: number, onMessage: () => void, onSubscribed?: () => void) {
+/** The id a notification signal carries; older servers sent none. */
+type Signal = { id?: number }
+function signalId(data: unknown) {
+  const id = Number((data as Signal | null)?.id)
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined
+}
+
+function openStream(userId: number, onMessage: (id?: number) => void, onSubscribed?: () => void) {
   const transmit = realtime()
   const subscription = transmit.subscription(`notifications/${userId}`)
   let active = true
@@ -44,7 +51,7 @@ function openStream(userId: number, onMessage: () => void, onSubscribed?: () => 
       else if (subscription.isCreated) onSubscribed?.()
     })
     .catch(() => {})
-  const stop = subscription.onMessage(onMessage)
+  const stop = subscription.onMessage((data) => onMessage(signalId(data)))
   return () => {
     active = false
     stop()
@@ -62,21 +69,22 @@ function openStream(userId: number, onMessage: () => void, onSubscribed?: () => 
  * refreshes the count for all tabs once it is subscribed.
  * Browsers without these APIs fall back to a stream per visible tab.
  */
-function joinRealtime(userId: number, onMessage: () => void, onCatchUp: () => void) {
+function joinRealtime(userId: number, onMessage: (id?: number) => void, onCatchUp: () => void) {
   const name = `adula:notifications:${userId}`
   if (typeof BroadcastChannel === 'undefined' || !('locks' in navigator)) {
     return openStream(userId, onMessage)
   }
   const channel = new BroadcastChannel(name)
-  channel.onmessage = (event) => (event.data === 'catch-up' ? onCatchUp() : onMessage())
+  channel.onmessage = (event) =>
+    event.data === 'catch-up' ? onCatchUp() : onMessage(signalId(event.data))
   const leave = new AbortController()
   const lead = async (takeover: boolean) => {
     if (leave.signal.aborted) return
     const stop = openStream(
       userId,
-      () => {
-        onMessage()
-        channel.postMessage('notification')
+      (id) => {
+        onMessage(id)
+        channel.postMessage({ id })
       },
       takeover
         ? () => {
@@ -124,13 +132,17 @@ export function NotificationBell() {
   useEffect(() => {
     if (!userId) return
     let leaveRealtime: (() => void) | undefined
-    const onMessage = () => {
+    const onMessage = (id?: number) => {
       // New work arrives with a notification, so «مهامي» refreshes with the bell (#156).
       // Asynchronous like the catch-up: a background refresh never replaces the page, or a
       // dialog the user opened over it meanwhile.
       router.reload({ only: ['unreadNotifications', 'openTasks'], async: true })
       toast(text.current('وصلك إشعار جديد'), {
-        action: { label: text.current('عرض'), onClick: () => router.visit('/notifications') },
+        // «عرض» opens this notification where it leads, and returns to the list from there.
+        action: {
+          label: text.current('عرض'),
+          onClick: () => router.visit(id ? `/notifications/${id}/open` : '/notifications'),
+        },
       })
     }
     // Asynchronous, so a catch-up never cancels the navigation the user is making.

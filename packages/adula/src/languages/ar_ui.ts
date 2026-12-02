@@ -85,6 +85,7 @@ export const arabicInterfaceMessages = {
   'ui.dialog.closeWithoutSaving': 'إغلاق دون حفظ',
   'ui.common.close': 'إغلاق',
   'ui.surface.backToList': 'العودة إلى القائمة',
+  'ui.surface.backToNotifications': 'العودة إلى الإشعارات',
   'ui.activity.create': 'إنشاء السجل',
   'ui.record.edit': 'تعديل السجل',
   'ui.activity.amend': 'تعديل بعد الاعتماد',

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import {
+  ArrowRight,
   ChartColumn,
   ChevronDown,
   ClipboardList,
@@ -65,6 +66,7 @@ import { useAppearance } from '~/components/appearance'
 import { NotificationBell } from '~/components/notification-bell'
 import AssistantLauncher from '~/components/assistant/assistant-launcher'
 import { TasksButton } from '~/components/tasks-button'
+import { Button } from '~/components/ui/button'
 import { TopNavigation } from '~/components/top-navigation'
 import { NavOrderDialog, type OrderGroup } from '~/components/nav-order-dialog'
 import { SIDEBAR_ACTIVE, SidebarEntry, useRailSide } from '~/components/rail-link'
@@ -128,6 +130,17 @@ const SIDEBAR_WIDTH: Record<SidebarMode, string> = {
 /** A phone navigation link; the current page is marked like the other navigation. */
 const phoneLinkClass = (active: boolean) =>
   `inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 ${active ? 'bg-accent font-semibold text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`
+
+/**
+ * Pages opened from a notification carry `return=notifications`; record pages return
+ * through their own close control instead.
+ */
+function returnsToNotifications(url: string) {
+  const [path, query = ''] = url.split('?')
+  return (
+    !path.startsWith('/resources/') && new URLSearchParams(query).get('return') === 'notifications'
+  )
+}
 
 export default function Workspace({ children }: { children: ReactNode }) {
   const preferences = useUiPreferences()
@@ -545,6 +558,15 @@ export default function Workspace({ children }: { children: ReactNode }) {
                     key={(page.props.overlay?.list ?? page.url).split('?')[0]}
                     className={preferences.pageTransitions ? 'adula-page-enter' : undefined}
                   >
+                    {returnsToNotifications(page.url) && (
+                      // Opened from a notification (`/notifications/:id/open`): one step back.
+                      <Button variant="ghost" size="sm" asChild className="mb-4 -ms-2">
+                        <Link href="/notifications" data-testid="back-to-notifications">
+                          <ArrowRight className="rtl:rotate-0 ltr:rotate-180" aria-hidden />
+                          {t('العودة إلى الإشعارات')}
+                        </Link>
+                      </Button>
+                    )}
                     {children}
                   </div>
                 </AdminTabPanel>

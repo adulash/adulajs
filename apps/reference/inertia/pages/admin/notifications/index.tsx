@@ -6,11 +6,16 @@ import { BellOff, CheckCheck } from 'lucide-react'
 import type { NotificationPage } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { useDateTimeFormatter } from '~/components/admin-nav'
+import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { openRecord, plainClick } from '~/components/ui/resource-surface'
 import { RecordOverlayDialog } from '~/components/ui/resource-page'
 
 type Props = { notifications: NotificationPage }
+type Item = NotificationPage['data'][number]
+
+/** A task the notification asked for that is no longer open shows its current state. */
+const closedTask: Record<string, string> = { done: 'منجزة', cancelled: 'ملغاة' }
 
 export default function NotificationsIndex({ notifications }: Props) {
   const formatDateTime = useDateTimeFormatter()
@@ -22,11 +27,12 @@ export default function NotificationsIndex({ notifications }: Props) {
     setCursor(notifications.nextCursor)
   }, [notifications])
   // A notification about a record opens it in a dialog over this list, which stays mounted;
-  // it is marked read meanwhile. A modified click follows the link, which marks it read and
-  // opens the record page.
-  const open = (event: React.MouseEvent, item: NotificationPage['data'][number]) => {
+  // it is marked read meanwhile. A notification that leads to a page (its task, an import)
+  // and a modified click follow the open link, which marks it read, opens the destination
+  // and brings the reader back here.
+  const open = (event: React.MouseEvent, item: Item) => {
     const target = item.target
-    if (!target || !plainClick(event)) return
+    if (item.link || !target || !plainClick(event)) return
     if (target.href !== `/resources/${target.resource}/${target.recordId}`) return
     event.preventDefault()
     if (!item.readAt) {
@@ -81,43 +87,56 @@ export default function NotificationsIndex({ notifications }: Props) {
         </Button>
       </div>
       <ul className="space-y-3">
-        {rows.map((item) => (
-          <li
-            key={item.id}
-            className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-5 py-4 ${item.readAt ? 'border-border' : 'border-primary/40 shadow-[0_2px_10px_color-mix(in_oklab,var(--foreground)_3%,transparent)]'}`}
-          >
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2 font-semibold">
-                {!item.readAt && <span className="size-2 rounded-full bg-primary" />}
-                {item.target ? (
-                  // Opening marks it read; the record page decides whether the reader may see it.
-                  <Link
-                    href={`/notifications/${item.id}/open`}
-                    onClick={(event) => open(event, item)}
-                    className="underline-offset-4 hover:text-primary hover:underline"
-                  >
-                    {item.title}
-                  </Link>
-                ) : (
-                  item.title
-                )}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
-              <p className="mt-2 text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</p>
-            </div>
-            {!item.readAt && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  router.post(`/notifications/${item.id}/read`, {}, { preserveScroll: true })
-                }
-              >
-                تعيين كمقروء
-              </Button>
-            )}
-          </li>
-        ))}
+        {rows.map((item) => {
+          const leads = Boolean(item.link ?? item.target)
+          const state = item.link?.kind === 'assignment' ? item.link.state : undefined
+          return (
+            <li
+              key={item.id}
+              data-testid="notification"
+              className={`relative flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-5 py-4 ${leads ? 'transition-colors hover:bg-muted/40' : ''} ${item.readAt ? 'border-border' : 'border-primary/40 shadow-[0_2px_10px_color-mix(in_oklab,var(--foreground)_3%,transparent)]'}`}
+            >
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {!item.readAt && <span className="size-2 rounded-full bg-primary" />}
+                  {leads ? (
+                    // The whole row opens it: the link stretches over the row. Opening marks it
+                    // read; the destination decides whether the reader may see it.
+                    <Link
+                      href={`/notifications/${item.id}/open`}
+                      onClick={(event) => open(event, item)}
+                      className="underline-offset-4 after:absolute after:inset-0 after:rounded-xl hover:text-primary hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    >
+                      {item.title}
+                    </Link>
+                  ) : (
+                    item.title
+                  )}
+                  {state && state !== 'open' && (
+                    <Badge variant="secondary">{closedTask[state]}</Badge>
+                  )}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {formatDateTime(item.createdAt)}
+                </p>
+              </div>
+              {!item.readAt && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  // Above the row's stretched link, so marking read does not open it.
+                  className="relative z-10"
+                  onClick={() =>
+                    router.post(`/notifications/${item.id}/read`, {}, { preserveScroll: true })
+                  }
+                >
+                  تعيين كمقروء
+                </Button>
+              )}
+            </li>
+          )
+        })}
         {rows.length === 0 && (
           <li className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border p-12 text-muted-foreground">
             <BellOff size={26} />

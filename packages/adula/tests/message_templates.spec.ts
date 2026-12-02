@@ -97,6 +97,31 @@ test.group('Message templates and notification delivery', (group) => {
     assert.equal(failed.mail_error, 'SMTP down')
   })
 
+  test('a mailed notification links to its open address when it leads somewhere', async ({
+    assert,
+  }) => {
+    await db('notifications').del()
+    await notifyWithTemplate(
+      db,
+      1,
+      'assignment.created',
+      { title: 'ج', resource: 'ط', id: 4 },
+      undefined,
+      { resource: 'orders', recordId: 4, link: { kind: 'assignment', id: 4 } }
+    )
+    await notifyWithTemplate(db, 1, 'assignment.created', { title: 'د', resource: 'ط', id: 5 })
+    const mailed: { subject: string; open?: string | null }[] = []
+    await deliverNotificationMail(db, async (message) => {
+      mailed.push({ subject: message.subject, open: message.open })
+    })
+    const ids = await db('notifications').orderBy('id').pluck('id')
+    // Opening marks it read and returns to the notifications; nowhere to go, no link.
+    assert.deepEqual(
+      mailed.map((message) => message.open),
+      [`/notifications/${ids[0]}/open`, null]
+    )
+  })
+
   test('a committed notification emits the realtime signal; a rolled back one does not', async ({
     assert,
   }) => {

@@ -372,6 +372,52 @@ test.group('Core administration services', (group) => {
     assert.lengthOf(rest.data, 1)
   })
 
+  test('notifications: a page link leads where the reader acts, before the record', async ({
+    assert,
+  }) => {
+    await db('notifications').where('user_id', 2).del()
+    await notify(db, 2, 'استيراد', 'نص', { link: { kind: 'import', id: 5 } })
+    await notify(db, 2, 'webhook', 'نص', { link: { kind: 'webhook', id: 9 } })
+    await notify(db, 2, 'تفويض', 'نص', { link: { kind: 'delegations', id: 3 } })
+    await notify(db, 2, 'نسخ', 'نص', { link: { kind: 'backups' } })
+    await notify(db, 2, 'إعداد', 'نص', { link: { kind: 'setup' } })
+    // A task that no longer exists drops its link; the record remains.
+    await notify(db, 2, 'مهمة محذوفة', 'نص', {
+      resource: 'orders',
+      recordId: 7,
+      link: { kind: 'assignment', id: 999_999 },
+    })
+    const linked = new NotificationsAdmin(db, registry)
+    const page = await linked.list(2)
+    const hrefs = Object.fromEntries(page.data.map((row) => [row.title, row.href]))
+    assert.deepEqual(hrefs, {
+      'استيراد': '/imports',
+      'webhook': '/admin/webhooks',
+      'تفويض': '/account/delegations',
+      'نسخ': '/admin/backups',
+      'إعداد': '/admin/setup',
+      'مهمة محذوفة': '/resources/orders/7',
+    })
+    assert.deepEqual(page.data.find((row) => row.title === 'نسخ')?.link, {
+      kind: 'backups',
+      href: '/admin/backups',
+    })
+    assert.isNull(page.data.find((row) => row.title === 'نسخ')?.target)
+    const imported = page.data.find((row) => row.title === 'استيراد')!
+    assert.equal(await linked.open(2, imported.id), '/imports')
+    const read = await db('notifications').where('id', imported.id).first('read_at')
+    assert.isNotNull(read.read_at)
+    // Unknown kinds, bad ids and malformed stored kinds are refused.
+    await assert.rejects(() => notify(db, 2, 'x', 'y', { link: { kind: 'admin' as any } }))
+    await assert.rejects(() => notify(db, 2, 'x', 'y', { link: { kind: 'import', id: 0 } }))
+    await assert.rejects(() =>
+      db('notifications').insert({ user_id: 2, title: 'x', body: 'y', link_kind: 'Bad Kind' })
+    )
+    await assert.rejects(() =>
+      db('notifications').insert({ user_id: 2, title: 'x', body: 'y', link_id: 4 })
+    )
+  })
+
   test('notifications: a record target links while its resource is registered', async ({
     assert,
   }) => {

@@ -274,11 +274,14 @@ export class Webhooks {
         if (exhausted) {
           await trx('webhooks').where('id', row.webhook_id).increment('failing', 1)
           if (row.created_by)
-            await notifyWithTemplate(trx, Number(row.created_by), 'webhook.failed', {
-              name: row.name,
-              event: row.event,
-              error,
-            })
+            await notifyWithTemplate(
+              trx,
+              Number(row.created_by),
+              'webhook.failed',
+              { name: row.name, event: row.event, error },
+              undefined,
+              { link: { kind: 'webhook', id: Number(row.webhook_id) } }
+            )
         }
       })
     }
