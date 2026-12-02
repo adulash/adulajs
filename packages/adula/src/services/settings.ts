@@ -141,14 +141,47 @@ export async function advanceSequence(trx: Knex.Transaction, counter: string, va
     [counter, value.toString()]
   )
 }
-/** The record a notification is about; opening the notification opens the record. */
-export type NotificationTarget = { resource: string; recordId: number }
+/**
+ * The page a notification leads to where the reader acts on it. `assignment` opens the
+ * task in "my tasks"; the others open their administration or account page.
+ */
+export type NotificationLinkKind =
+  'assignment' | 'import' | 'webhook' | 'delegations' | 'backups' | 'setup'
+export type NotificationLink = { kind: NotificationLinkKind; id?: number }
+/**
+ * The record a notification is about; opening the notification opens the record. A link,
+ * when given, is opened instead and the record stays as the fallback (a closed task).
+ */
+export type NotificationTarget = { resource: string; recordId: number; link?: NotificationLink }
+/** Where a new notification leads: a record (with an optional page first) or a page alone. */
+export type NotificationDestination = NotificationTarget | { link: NotificationLink }
 
-export function targetColumns(target?: NotificationTarget | null) {
+const linkKinds = new Set<string>([
+  'assignment',
+  'import',
+  'webhook',
+  'delegations',
+  'backups',
+  'setup',
+])
+
+export function targetColumns(target?: NotificationDestination | null) {
   if (!target) return {}
-  if (!/^[a-z][a-z0-9_]*$/.test(target.resource) || !Number.isSafeInteger(target.recordId))
-    throw new Error('Invalid notification target')
-  return { resource: target.resource, record_id: target.recordId }
+  const columns: Record<string, string | number> = {}
+  if ('resource' in target) {
+    if (!/^[a-z][a-z0-9_]*$/.test(target.resource) || !Number.isSafeInteger(target.recordId))
+      throw new Error('Invalid notification target')
+    columns.resource = target.resource
+    columns.record_id = target.recordId
+  }
+  if (target.link) {
+    const { kind, id } = target.link
+    if (!linkKinds.has(kind) || (id !== undefined && (!Number.isSafeInteger(id) || id <= 0)))
+      throw new Error('Invalid notification link')
+    columns.link_kind = kind
+    if (id !== undefined) columns.link_id = id
+  }
+  return columns
 }
 
 export async function notify(
@@ -156,7 +189,7 @@ export async function notify(
   userId: number,
   title: string,
   body: string,
-  target?: NotificationTarget | null
+  target?: NotificationDestination | null
 ) {
   await db('notifications').insert({ user_id: userId, title, body, ...targetColumns(target) })
 }

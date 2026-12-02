@@ -90,6 +90,7 @@ export const englishInterfaceMessages: Partial<
   'ui.dialog.closeWithoutSaving': 'Close without saving',
   'ui.common.close': 'Close',
   'ui.surface.backToList': 'Back to list',
+  'ui.surface.backToNotifications': 'Back to notifications',
   'ui.activity.create': 'Record created',
   'ui.record.edit': 'Edit record',
   'ui.activity.amend': 'Amended after submission',

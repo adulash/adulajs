@@ -1495,3 +1495,25 @@ export async function createAppearanceSchema(db: Knex) {
     "ALTER TABLE appearance_occasions ADD CONSTRAINT appearance_occasions_color CHECK (primary_color IS NULL OR primary_color ~ '^#[0-9a-f]{6}$')"
   )
 }
+
+/**
+ * Notifications may lead to a page instead of, or before, a record: the task to decide,
+ * the import that finished, the failing webhook. `link_kind` names the page and `link_id`
+ * its subject; the application resolves the address when the notification is read, so a
+ * moved route never strands stored notifications.
+ */
+export async function createNotificationLinksSchema(db: Knex) {
+  await db.schema.alterTable('notifications', (t) => {
+    t.string('link_kind', 40)
+    t.bigInteger('link_id')
+  })
+  await db.raw(
+    "ALTER TABLE notifications ADD CONSTRAINT notifications_link_kind CHECK (link_kind IS NULL OR link_kind ~ '^[a-z][a-z_]*$')"
+  )
+  await db.raw(
+    'ALTER TABLE notifications ADD CONSTRAINT notifications_link_id CHECK (link_id IS NULL OR (link_kind IS NOT NULL AND link_id > 0))'
+  )
+  await db.raw(
+    "CREATE INDEX notifications_assignment_link ON notifications (link_id) WHERE link_kind = 'assignment'"
+  )
+}

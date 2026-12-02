@@ -123,7 +123,11 @@ test.group('Message templates and realtime notifications', (group) => {
       .loginAs(member.user)
       .redirects(0)
     opened.assertStatus(302)
-    assert.equal(opened.header('location'), `/resources/customers/${customer.id}`)
+    // The record page closes back into the notifications page.
+    assert.equal(
+      opened.header('location'),
+      `/resources/customers/${customer.id}?return=notifications`
+    )
     const read = await knex()('notifications').where('id', linked.id).first('read_at')
     assert.isNotNull(read.read_at)
     const fallback = await client

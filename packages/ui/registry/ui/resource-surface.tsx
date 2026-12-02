@@ -136,6 +136,20 @@ function localPath(href: unknown): string | null {
 const recordPath = (path: string) => path.split('?')[0].replace(/\/edit$/, '')
 
 /**
+ * Where closing returns when the record was opened from a notification
+ * (`/notifications/:id/open` adds `return=notifications`): a fixed token, never an address.
+ */
+function notificationsReturn() {
+  try {
+    return new URLSearchParams(window.location.search).get('return') === 'notifications'
+      ? '/notifications'
+      : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * The remembered view to return to when this record closes: the record's own list view, or
  * any page of this application that remembered itself for this record (for example «مهامي»).
  */
@@ -761,7 +775,7 @@ export function ResourceSurface({
         // Return to the list view the record was opened from: same query and scroll.
         const saved = listReturn(backHref)
         forgetListView()
-        router.visit(saved?.href ?? backHref, {
+        router.visit(saved?.href ?? notificationsReturn() ?? backHref, {
           // Closing a dialog never shows the top progress bar (owner decision 29).
           showProgress: false,
           onSuccess: () => {
@@ -779,7 +793,11 @@ export function ResourceSurface({
     return (
       <section dir={dir} className="space-y-6">
         <Button variant="outline" asChild>
-          <Link href={backHref}>{t('العودة إلى القائمة')}</Link>
+          {notificationsReturn() ? (
+            <Link href="/notifications">{t('العودة إلى الإشعارات')}</Link>
+          ) : (
+            <Link href={backHref}>{t('العودة إلى القائمة')}</Link>
+          )}
         </Button>
         <header>
           <h1 className="text-3xl font-semibold">{title}</h1>

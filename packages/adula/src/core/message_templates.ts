@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { Knex } from 'knex'
 import { AdulaError } from '../admin/errors.js'
-import { targetColumns, type NotificationTarget } from '../services/settings.js'
+import {
+  targetColumns,
+  type NotificationDestination,
+  type NotificationTarget,
+} from '../services/settings.js'
 import { PLACEHOLDER } from './template_language.js'
 
 export type TemplateDefinition = {
@@ -244,7 +248,7 @@ export async function notifyWithTemplate(
   key: string,
   variables: Record<string, unknown>,
   templates = new MessageTemplates(db),
-  target?: NotificationTarget | null
+  target?: NotificationDestination | null
 ): Promise<void> {
   await insertTemplatedNotification(db, userId, key, variables, templates, target)
 }
@@ -260,7 +264,7 @@ export async function insertTemplatedNotification(
   key: string,
   variables: Record<string, unknown>,
   templates = new MessageTemplates(db),
-  target?: NotificationTarget | null,
+  target?: NotificationDestination | null,
   link: { commentId?: number } = {}
 ): Promise<number> {
   const message = await templates.render(key, variables, db)
@@ -318,6 +322,12 @@ export type MailSender = (message: {
   text: string
   /** The record the notification is about; build an absolute link from the application URL. */
   target?: NotificationTarget | null
+  /**
+   * The notification's open address (`/notifications/:id/open`) when it leads somewhere:
+   * opening it marks the notification read, opens the record or the page where the reader
+   * acts, and returns to the notifications page. Prefer it to a record link.
+   */
+  open?: string | null
 }) => Promise<void>
 
 /**
@@ -342,6 +352,7 @@ export async function deliverNotificationMail(db: Knex, send: MailSender, limit 
         'n.mail_attempts',
         'n.resource',
         'n.record_id',
+        'n.link_kind',
         'u.email',
         'u.full_name',
         'u.disabled_at'
@@ -360,6 +371,10 @@ export async function deliverNotificationMail(db: Knex, send: MailSender, limit 
           target:
             row.resource && row.record_id !== null
               ? { resource: String(row.resource), recordId: Number(row.record_id) }
+              : null,
+          open:
+            (row.resource && row.record_id !== null) || row.link_kind
+              ? `/notifications/${row.id}/open`
               : null,
         })
         await trx('notifications')

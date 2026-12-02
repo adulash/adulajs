@@ -14,5 +14,12 @@
     ". ResourceDescription": "optional requireCancelReason of a description the framework returns (#135)",
     ". ResourceField": "follows . Field; a function default stays out of the wire field (#115)",
     ". ResourceUniqueIndex": "optional ignoreCase (#137)"
+  },
+  "2.6.0": {
+    ". MailSender": "optional open address of the message the framework passes to the sender (notification source links)",
+    ". Notification": "optional link and href of a notification the framework returns (notification source links)",
+    ". NotificationTarget": "optional link that opens a page before the record (notification source links)",
+    ". notify": "the target parameter also accepts a page link alone (NotificationDestination)",
+    ". notifyWithTemplate": "the target parameter also accepts a page link alone (NotificationDestination)"
   }
 }

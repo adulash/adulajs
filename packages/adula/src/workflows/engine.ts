@@ -754,7 +754,14 @@ export class WorkflowEngine {
         ...extra,
       },
       undefined,
-      { resource: String(run.resource), recordId: Number(run.record_id) }
+      // The holder acts on the task; whoever an escalation informs reads the record.
+      {
+        resource: String(run.resource),
+        recordId: Number(run.record_id),
+        ...(template === 'workflow.sla_escalated'
+          ? {}
+          : { link: { kind: 'assignment' as const, id: Number(row.id) } }),
+      }
     )
   }
 

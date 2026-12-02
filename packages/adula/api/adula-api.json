@@ -1286,7 +1286,7 @@
     },
     "MailSender": {
       "kind": "TypeAliasDeclaration",
-      "type": "(message: { to: string; name: string | null; subject: string; text: string; target?: NotificationTarget | null | undefined; }) => Promise<void>"
+      "type": "(message: { to: string; name: string | null; subject: string; text: string; target?: NotificationTarget | null | undefined; open?: string | null | undefined; }) => Promise<void>"
     },
     "MailSettings": {
       "kind": "ClassDeclaration",
@@ -1386,7 +1386,7 @@
     },
     "Notification": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ id: number; title: string; body: string; readAt: string | null; createdAt: string; target: { resource: string; recordId: number; href: string; } | null; }"
+      "type": "{ id: number; title: string; body: string; readAt: string | null; createdAt: string; target: { resource: string; recordId: number; href: string; } | null; link?: { kind: NotificationLinkKind; href: string; state?: NotificationTaskState | undefined; } | null | undefined; href?: string | null | undefined; }"
     },
     "NotificationChannel": {
       "kind": "InterfaceDeclaration",
@@ -1395,6 +1395,22 @@
     "NotificationChannels": {
       "kind": "ClassDeclaration",
       "type": "typeof NotificationChannels"
+    },
+    "NotificationDestination": {
+      "kind": "TypeAliasDeclaration",
+      "type": "NotificationTarget | { link: NotificationLink; }"
+    },
+    "NotificationLink": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ kind: NotificationLinkKind; id?: number | undefined; }"
+    },
+    "notificationLinkHref": {
+      "kind": "FunctionDeclaration",
+      "type": "(kind: string, id: number | null) => string | null"
+    },
+    "NotificationLinkKind": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"assignment\" | \"import\" | \"webhook\" | \"delegations\" | \"backups\" | \"setup\""
     },
     "NotificationPage": {
       "kind": "TypeAliasDeclaration",
@@ -1410,15 +1426,19 @@
     },
     "NotificationTarget": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ resource: string; recordId: number; }"
+      "type": "{ resource: string; recordId: number; link?: NotificationLink | undefined; }"
+    },
+    "NotificationTaskState": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"cancelled\" | \"done\" | \"open\""
     },
     "notify": {
       "kind": "FunctionDeclaration",
-      "type": "(db: Knex<any, any[]>, userId: number, title: string, body: string, target?: NotificationTarget | null | undefined) => Promise<void>"
+      "type": "(db: Knex<any, any[]>, userId: number, title: string, body: string, target?: NotificationDestination | null | undefined) => Promise<void>"
     },
     "notifyWithTemplate": {
       "kind": "FunctionDeclaration",
-      "type": "(db: Knex<any, any[]>, userId: number, key: string, variables: Record<string, unknown>, templates?: MessageTemplates | undefined, target?: NotificationTarget | null | undefined) => Promise<void>"
+      "type": "(db: Knex<any, any[]>, userId: number, key: string, variables: Record<string, unknown>, templates?: MessageTemplates | undefined, target?: NotificationDestination | null | undefined) => Promise<void>"
     },
     "NumberConstraints": {
       "kind": "TypeAliasDeclaration",

@@ -29,6 +29,7 @@ import { createPrintTemplatesSchema } from '../index.js'
 import {
   createAssistantSchema,
   createAppearanceSchema,
+  createNotificationLinksSchema,
   createCloudBackupsSchema,
   createCommentNotificationsSchema,
 } from '../src/database/schema.js'
@@ -200,6 +201,7 @@ export async function setup() {
   await createCloudBackupsSchema(db)
   await createAssistantSchema(db)
   await createAppearanceSchema(db)
+  await createNotificationLinksSchema(db)
   await db('org_units').insert([
     { id: 1, name: 'Root', type: 'root', path: '1' },
     { id: 2, parent_id: 1, name: 'A', type: 'unit', path: '1.2' },

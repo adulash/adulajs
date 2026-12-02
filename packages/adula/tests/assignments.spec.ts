@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import knex from 'knex'
-import { Assignments, ResourceService } from '../index.js'
+import { Assignments, NotificationsAdmin, ResourceService } from '../index.js'
 import { admin, db, reader, registry, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 import {
@@ -67,6 +67,52 @@ test.group('Assignments', (group) => {
     assert.deepEqual([back[0].resource, back[0].record_id], ['orders', orderId])
     const again = await failure(() => assignments().complete(created.id, viewer))
     assert.equal(again.code, 'E_ASSIGNMENT_CLOSED')
+  })
+
+  test('a task notification opens the task in my tasks, which finds it by id while open or closed', async ({
+    assert,
+  }) => {
+    const created = await assignments().assign('orders', orderId, reader, {
+      assigneeId: 4,
+      title: 'مراجعة العقد',
+    })
+    const row = await db('notifications').where('user_id', 4).first()
+    assert.deepEqual([row.link_kind, Number(row.link_id)], ['assignment', created.id])
+    const inbox = new NotificationsAdmin(db, registry)
+    const first = await inbox.list(4)
+    const [item] = first.data
+    // The task is where the assignee acts; the record stays as the fallback.
+    assert.deepEqual(item.link, {
+      kind: 'assignment',
+      href: `/my-tasks?task=${created.id}`,
+      state: 'open',
+    })
+    assert.equal(item.href, `/my-tasks?task=${created.id}`)
+    assert.equal(item.target?.href, `/resources/orders/${orderId}`)
+    assert.equal(await inbox.open(4, item.id), `/my-tasks?task=${created.id}`)
+
+    const focused = await assignments().mine(viewer, { status: 'open', assignmentId: created.id })
+    assert.deepEqual(
+      focused.data.map((task) => task.id),
+      [created.id]
+    )
+    // Someone else's view of the same id finds nothing.
+    const foreign = await assignments().mine(outsider, { status: 'open', assignmentId: created.id })
+    assert.lengthOf(foreign.data, 0)
+    const invalid = await failure(() => assignments().mine(viewer, { assignmentId: 0 }))
+    assert.equal(invalid.code, 'E_ASSIGNMENT')
+
+    // Once closed the notification shows the task's state, and my tasks finds it among the closed.
+    await assignments().complete(created.id, viewer)
+    const after = await inbox.list(4)
+    assert.equal(after.data.find((n) => n.id === item.id)?.link?.state, 'done')
+    const closed = await assignments().mine(viewer, { status: 'done', assignmentId: created.id })
+    assert.equal(closed.data[0]?.id, created.id)
+    // The completion notice to the assigner is information: it opens the record.
+    const assigner = await inbox.list(2)
+    const notice = assigner.data.find((n) => n.title === 'أُنجزت مهمة أسندتها')
+    assert.isNull(notice?.link ?? null)
+    assert.equal(notice?.href, `/resources/orders/${orderId}`)
   })
 
   test('assigning requires update access and an assignee who can read the record', async ({

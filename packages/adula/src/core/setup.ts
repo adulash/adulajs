@@ -96,6 +96,7 @@ export class InitialSetup {
           user_id: actorId,
           title: 'اختبار الإشعارات',
           body: 'وصل هذا الإشعار من معالج الإعداد الأولي. حدده كمقروء ثم ارجع إلى الإعداد الأولي للتحقق من النتيجة.',
+          link_kind: 'setup',
         })
         .returning('id')
       await settings.set(

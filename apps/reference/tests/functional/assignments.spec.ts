@@ -98,6 +98,68 @@ test.group('Assignments and my tasks over HTTP', (group) => {
     assert.equal(assigned.body().open, 0)
   })
 
+  test('a task notification opens the task in my tasks and returns to the notifications', async ({
+    client,
+    assert,
+  }) => {
+    const created = await client
+      .post(`${base}/assignments`)
+      .loginAs(manager.user)
+      .withCsrfToken()
+      .headers(json)
+      .json({ assigneeId: clerk.user.id, title: 'تدقيق المرفقات' })
+    created.assertStatus(201)
+    const assignmentId = Number(created.body().data.id)
+    const notification = await knex()('notifications')
+      .where({ user_id: clerk.user.id, link_kind: 'assignment', link_id: assignmentId })
+      .first('id')
+    const opened = await client
+      .get(`/notifications/${notification.id}/open`)
+      .loginAs(clerk.user)
+      .redirects(0)
+    opened.assertStatus(302)
+    assert.equal(opened.header('location'), `/my-tasks?task=${assignmentId}&return=notifications`)
+
+    const focused = await client
+      .get(`/my-tasks?task=${assignmentId}&return=notifications`)
+      .loginAs(clerk.user)
+      .header('Accept', 'text/html')
+      .withInertia()
+    focused.assertStatus(200)
+    assert.deepEqual(focused.body().props.focus, { id: assignmentId, missing: false })
+    assert.equal(focused.body().props.tab, 'all')
+    assert.include(
+      focused.body().props.assignments.data.map((task: { id: number }) => task.id),
+      assignmentId
+    )
+
+    // Closed, it opens on the closed tab; for anyone else it is missing, never shown.
+    await client
+      .post(`/my-tasks/${assignmentId}/complete`)
+      .loginAs(clerk.user)
+      .withCsrfToken()
+      .headers(json)
+      .json({ note: 'تم' })
+      .then((response) => response.assertStatus(200))
+    const closed = await client
+      .get(`/my-tasks?task=${assignmentId}`)
+      .loginAs(clerk.user)
+      .header('Accept', 'text/html')
+      .withInertia()
+    assert.equal(closed.body().props.tab, 'closed')
+    assert.equal(closed.body().props.assignments.data[0].id, assignmentId)
+    const foreign = await client
+      .get(`/my-tasks?task=${assignmentId}`)
+      .loginAs(outsider.user)
+      .header('Accept', 'text/html')
+      .withInertia()
+    assert.deepEqual(foreign.body().props.focus, { id: assignmentId, missing: true })
+    assert.notInclude(
+      foreign.body().props.assignments.data.map((task: { id: number }) => task.id),
+      assignmentId
+    )
+  })
+
   test('the my tasks badge counts only tasks on records the user may still open', async ({
     client,
     assert,

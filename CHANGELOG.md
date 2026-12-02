@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* Notifications lead to where the reader acts on them, and back. A notification may name a
+  page (`{ link: { kind, id? } }`) besides a record: a new task, an approval and an approval
+  due soon or overdue open the task in «مهامي» (`/my-tasks?task=<id>`, which finds the task
+  outside the first page or among the closed ones); an import, a failing webhook, a
+  delegation, a backup warning and the setup test open their pages. Opening through
+  `/notifications/:id/open` marks it read and returns to the notifications page, also from a
+  new tab, an e-mail and the bell's «عرض». The whole row is the link, and a task already
+  closed shows its state. Additive migration `notification_links` (`link_kind`, `link_id`);
+  `notify`/`notifyWithTemplate` take a `NotificationDestination`, `NotificationTarget` gains
+  an optional `link`, `Notification` gains `link` and `href`, `MailSender` messages gain
+  `open`, and the registry `ResourceSurface` closes into the notifications page for `return=notifications`.
+
 * Dependency security fixes; `pnpm audit` reports no known vulnerabilities again. `cross-spawn`
   ^7.1.2 (command injection on Windows, critical, through `@adonisjs/ally`) and the queue
   dashboard's `react-router` ^7.18.7 (denial of service and prototype pollution) by override.

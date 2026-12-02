@@ -234,7 +234,12 @@ export class Assignments {
           due: input.dueOn ?? '',
         },
         undefined,
-        { resource: input.resource, recordId: input.recordId }
+        // The task is where the assignee acts; the record stays as the fallback.
+        {
+          resource: input.resource,
+          recordId: input.recordId,
+          link: { kind: 'assignment', id: Number(row.id) },
+        }
       )
       return this.query(trx).where('a.id', row.id).first()
     }
@@ -296,6 +301,8 @@ export class Assignments {
       kind?: string
       cursor?: string
       limit?: number
+      /** Only this task, under the same visibility (a notification opening its task). */
+      assignmentId?: number
     } = {}
   ): Promise<AssignmentPage> {
     const status = options.status === 'done' || options.status === 'all' ? options.status : 'open'
@@ -316,6 +323,11 @@ export class Assignments {
     if (status === 'done') query.whereNot('a.status', 'open')
     if (options.kind === 'approval') query.whereNotNull('a.workflow_run_id')
     if (options.kind === 'task') query.whereNull('a.workflow_run_id')
+    if (options.assignmentId !== undefined) {
+      if (!Number.isSafeInteger(options.assignmentId) || options.assignmentId <= 0)
+        throw new AdulaError(422, 'E_ASSIGNMENT', 'رقم المهمة غير صالح')
+      query.where('a.id', options.assignmentId)
+    }
     let last: number | null = null
     if (options.cursor !== undefined && options.cursor !== '') {
       last = Number(options.cursor)

@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import axios from 'axios'
-import { CalendarClock, CheckCircle2, ListChecks, XCircle } from 'lucide-react'
+import { CalendarClock, CheckCircle2, Info, ListChecks, XCircle } from 'lucide-react'
 import type { Assignment, AssignmentPage, WorkflowRun } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { useDateTimeFormatter } from '~/components/admin-nav'
+import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Badge } from '~/components/ui/badge'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import { Button } from '~/components/ui/button'
@@ -28,7 +29,13 @@ import { OnBehalfOf, SlaBadge, WorkflowDecision } from '~/components/ui/record-w
 
 type Tab = 'all' | 'approvals' | 'assigned' | 'closed'
 /** Approval runs waiting for this user's decision, by workflow run id. */
-type Props = { assignments: AssignmentPage; tab: Tab; decisions: Record<string, WorkflowRun> }
+type Props = {
+  assignments: AssignmentPage
+  tab: Tab
+  decisions: Record<string, WorkflowRun>
+  /** The task a notification opened (?task=); `missing` when it is no longer the reader's. */
+  focus?: { id: number; missing: boolean } | null
+}
 
 const empty: Record<Tab, string> = {
   all: 'لا مهام ولا موافقات مفتوحة.',
@@ -61,7 +68,7 @@ function openTaskRecord(
   })
 }
 
-export default function MyTasks({ assignments, tab, decisions }: Props) {
+export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
   const formatDateTime = useDateTimeFormatter()
   const { calendar } = useUiPreferences()
   const [rows, setRows] = useState(assignments.data)
@@ -82,15 +89,23 @@ export default function MyTasks({ assignments, tab, decisions }: Props) {
     setCursor(assignments.nextCursor)
     setRuns(decisions)
   }, [assignments, decisions])
+  // The task a notification opened is scrolled into view once and stays marked.
+  useEffect(() => {
+    if (!focus || focus.missing) return
+    document
+      .querySelector(`[data-task-id="${focus.id}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [focus])
   const today = new Date().toISOString().slice(0, 10)
   const more = async () => {
     if (!cursor) return
-    const response = await axios.get<
-      AssignmentPage & { decisions: Record<string, WorkflowRun> }
-    >('/my-tasks', {
-      params: { cursor, tab },
-      headers: { Accept: 'application/json' },
-    })
+    const response = await axios.get<AssignmentPage & { decisions: Record<string, WorkflowRun> }>(
+      '/my-tasks',
+      {
+        params: { cursor, tab },
+        headers: { Accept: 'application/json' },
+      }
+    )
     setRows((current) => [...current, ...response.data.data])
     setRuns((current) => ({ ...current, ...response.data.decisions }))
     setCursor(response.data.nextCursor)
@@ -156,8 +171,17 @@ export default function MyTasks({ assignments, tab, decisions }: Props) {
           </TabsList>
         </Tabs>
       </div>
+      {focus?.missing && (
+        <Alert role="status" className="mb-4">
+          <Info />
+          <AlertDescription>هذه المهمة لم تعد مسندة إليك.</AlertDescription>
+        </Alert>
+      )}
       {error && (
-        <p role="alert" className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p
+          role="alert"
+          className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {error}
         </p>
       )}
@@ -165,7 +189,9 @@ export default function MyTasks({ assignments, tab, decisions }: Props) {
         {rows.map((item) => (
           <li
             key={item.id}
-            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-5 py-4"
+            data-task-id={item.id}
+            aria-current={focus?.id === item.id ? 'true' : undefined}
+            className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-5 py-4 ${focus?.id === item.id ? 'bg-primary/10' : 'bg-card'}`}
           >
             <div className="min-w-0 flex-1 space-y-1">
               <p className="flex flex-wrap items-center gap-2 font-semibold">
@@ -187,8 +213,7 @@ export default function MyTasks({ assignments, tab, decisions }: Props) {
               {item.note && <p className="text-sm text-muted-foreground">{item.note}</p>}
               {item.managed && item.status === 'open' && (
                 <p className="text-sm text-muted-foreground">
-                  تُغلق هذه المهمة تلقائياً عند إنجاز العمل المطلوب في السجل، أو يدوياً مع
-                  ملاحظة.
+                  تُغلق هذه المهمة تلقائياً عند إنجاز العمل المطلوب في السجل، أو يدوياً مع ملاحظة.
                 </p>
               )}
               {item.closeReason && (
@@ -213,18 +238,21 @@ export default function MyTasks({ assignments, tab, decisions }: Props) {
                 <span>{formatDateTime(item.createdAt)}</span>
                 {item.status === 'open' && item.sla && item.dueAt ? (
                   <SlaBadge state={item.sla} dueAt={item.dueAt} />
-                ) : item.dueOn && (
-                  <span
-                    className={
-                      item.status === 'open' &&
-                      (item.sla ? item.sla === 'overdue' : item.dueOn < today)
-                        ? 'flex items-center gap-1 font-medium text-destructive'
-                        : 'flex items-center gap-1'
-                    }
-                  >
-                    <CalendarClock size={13} />
-                    الاستحقاق <bdi className="tabular-nums">{formatDate(item.dueOn, calendar)}</bdi>
-                  </span>
+                ) : (
+                  item.dueOn && (
+                    <span
+                      className={
+                        item.status === 'open' &&
+                        (item.sla ? item.sla === 'overdue' : item.dueOn < today)
+                          ? 'flex items-center gap-1 font-medium text-destructive'
+                          : 'flex items-center gap-1'
+                      }
+                    >
+                      <CalendarClock size={13} />
+                      الاستحقاق{' '}
+                      <bdi className="tabular-nums">{formatDate(item.dueOn, calendar)}</bdi>
+                    </span>
+                  )
                 )}
               </p>
             </div>

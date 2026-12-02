@@ -19,17 +19,30 @@ export default class AssignmentsController {
   async mine(ctx: HttpContext) {
     return this.#run(ctx, async (actor) => {
       const requested = ctx.request.input('tab')
+      const cursor = ctx.request.input('cursor')
+      // ?task=<id> focuses one task, as a notification opens it: found while open or
+      // closed, it picks the tab and joins the first page even when older than it.
+      const task = Number(ctx.request.input('task'))
+      const focusing = Number.isSafeInteger(task) && task > 0 && !cursor
+      const find = async (status: 'open' | 'done') => {
+        const found = await adula().assignments.mine(actor, { status, assignmentId: task })
+        return found.data[0] ?? null
+      }
+      const focused = focusing ? ((await find('open')) ?? (await find('done'))) : null
       // Earlier links used ?status=open|done.
       const tab: Tab =
         typeof requested === 'string' && Object.hasOwn(tabs, requested)
           ? (requested as Tab)
-          : ctx.request.input('status') === 'done'
-            ? 'closed'
-            : 'all'
-      const page = await adula().assignments.mine(actor, {
-        ...tabs[tab],
-        cursor: ctx.request.input('cursor'),
-      })
+          : focused
+            ? focused.status === 'open'
+              ? 'all'
+              : 'closed'
+            : ctx.request.input('status') === 'done'
+              ? 'closed'
+              : 'all'
+      const page = await adula().assignments.mine(actor, { ...tabs[tab], cursor })
+      if (focused && !page.data.some((item) => item.id === focused.id))
+        page.data = [focused, ...page.data]
       // Decision steps name their outcomes on the run: load the runs of this page's rows,
       // for the first page and for every "load more" page alike.
       const runIds = page.data
@@ -38,7 +51,13 @@ export default class AssignmentsController {
       const runs = await adula().workflows.inbox(actor, { runIds })
       const decisions = Object.fromEntries(runs.map((run) => [run.id, run]))
       if (wantsJson(ctx)) return { ...page, decisions }
-      return ctx.inertia.render('work/my_tasks', { assignments: page, tab, decisions })
+      return ctx.inertia.render('work/my_tasks', {
+        assignments: page,
+        tab,
+        decisions,
+        // The task a notification opened; `missing` when it is no longer the reader's.
+        focus: focusing ? { id: task, missing: !focused } : null,
+      })
     })
   }
 

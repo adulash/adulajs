@@ -354,7 +354,12 @@ export type {
 export { diagnoseAttachments } from './src/attachments/doctor.js'
 export { Settings, sequence, formatSequence, notify } from './src/services/settings.js'
 export type { SequenceOptions } from './src/services/settings.js'
-export type { NotificationTarget } from './src/services/settings.js'
+export type {
+  NotificationDestination,
+  NotificationLink,
+  NotificationLinkKind,
+  NotificationTarget,
+} from './src/services/settings.js'
 export {
   uiPreferences,
   validateUiPreferences,
@@ -454,8 +459,12 @@ export { OrgUnitsAdmin } from './src/core/org_units.js'
 export type { OrgUnitNode } from './src/core/org_units.js'
 export { SavedViews } from './src/core/saved_views.js'
 export type { SavedView, SavedViewQuery } from './src/core/saved_views.js'
-export { NotificationsAdmin } from './src/core/notifications.js'
-export type { Notification, NotificationPage } from './src/core/notifications.js'
+export { NotificationsAdmin, notificationLinkHref } from './src/core/notifications.js'
+export type {
+  Notification,
+  NotificationPage,
+  NotificationTaskState,
+} from './src/core/notifications.js'
 export {
   SettingsAdmin,
   isProtectedSetting,
