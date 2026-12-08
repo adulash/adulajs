@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* Proposed architecture decisions for a shared organization structure (#218), waiting for
+  the owner's approval, with no code yet: ADR 057 (declared unit types with allowed parents
+  and a retype operation, one profile per unit for each application, an optional unit code
+  with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two
+  levels above the parent) and ADR 058 (sign-in as a property of the person, separate from
+  `disabled_at`, activated through the invitation flow, with per-application person
+  profiles).
+
 ## 2.6.0 — 2026-12-02
 
 * Notifications lead to where the reader acts on them, and back. A notification may name a
