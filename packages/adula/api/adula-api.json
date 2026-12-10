@@ -1900,6 +1900,18 @@
       "kind": "TypeAliasDeclaration",
       "type": "Omit<RoleSummary, \"rules\"> & { rules: RoleRule[]; }"
     },
+    "RoleHolders": {
+      "kind": "ClassDeclaration",
+      "type": "typeof RoleHolders"
+    },
+    "RoleHoldersOptions": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ db?: Knex<any, any[]> | undefined; }"
+    },
+    "RoleHolding": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ roleId: number; key: string | null; name: string; unitPath: string | null; }"
+    },
     "RoleMatrix": {
       "kind": "TypeAliasDeclaration",
       "type": "{ actions: string[]; subjects: MatrixSubject[]; }"
