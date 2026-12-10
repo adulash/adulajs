@@ -1,7 +1,7 @@
 # ADR 057 — One shared organization structure: unit types, unit profiles, unit code
 
-Date: 2026-12-08. Status: proposed; waits for the owner's approval. No code before it is
-accepted. Issue #218. Amends ADR 001 (resource framework: a new field type and a new
+Date: 2026-12-08. Status: accepted by the owner on 2026-12-09 («أعتمدها كلها», covering every
+architect decision listed in PR #219). Issue #218. Amends ADR 001 (resource framework: a new field type and a new
 resource kind) and the core administration of ADR 014 (who may change the tree).
 Companion: ADR 058 (the person in core).
 

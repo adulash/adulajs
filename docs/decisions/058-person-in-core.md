@@ -1,7 +1,7 @@
 # ADR 058 — The person in core: sign-in is a property a person may or may not have
 
-Date: 2026-12-08. Status: proposed; waits for the owner's approval. No code before it is
-accepted. Issue #218. Amends ADR 022 (invitations may activate an existing person) and
+Date: 2026-12-08. Status: accepted by the owner on 2026-12-09 («أعتمدها كلها», covering every
+architect decision listed in PR #219). Issue #218. Amends ADR 022 (invitations may activate an existing person) and
 touches ADR 042 (single sign-on) and ADR 044 (task recipients). Companion: ADR 057.
 
 ## Context
