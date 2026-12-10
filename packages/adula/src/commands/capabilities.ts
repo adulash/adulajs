@@ -62,7 +62,7 @@ export const RESOURCE_OPTIONS = [
 ]
 /** Role assignment per organization unit (user_roles.org_unit_id), as ActorStore applies it. */
 export const ROLE_ASSIGNMENT =
-  "a role is assigned system-wide or in one organization unit (`UsersAdmin.assignRole(actorId, userId, roleId, orgUnitId)`, stored in `user_roles.org_unit_id`). A system-wide role applies its rules in every unit the user is a member of. A role assigned in a unit applies its rules only to scoped records of that unit and its descendants, still within the user's unit memberships, and grants nothing on central (`scoped: false`) resources; privileged field access (`permissionLevel`) comes only from system-wide roles. Workflow SLA escalation `{ manager: roleKey }` goes to the holders of the role assigned in the approver's unit or the nearest ancestor unit (system-wide holders and the approver are not counted); approval and notify recipients `{ role }` are every active holder of the role, whatever the unit, and an approval keeps only those who can view the record."
+  "a role is assigned system-wide or in one organization unit (`UsersAdmin.assignRole(actorId, userId, roleId, orgUnitId)`, stored in `user_roles.org_unit_id`). A system-wide role applies its rules in every unit the user is a member of. A role assigned in a unit applies its rules only to scoped records of that unit and its descendants, still within the user's unit memberships, and grants nothing on central (`scoped: false`) resources; privileged field access (`permissionLevel`) comes only from system-wide roles. Workflow SLA escalation `{ manager: roleKey }` goes to the holders of the role assigned in the approver's unit or the nearest ancestor unit (system-wide holders and the approver are not counted); `new RoleHolders(db).at(unitPath, roleKey)` answers the same question for any unit, and `.of(userId, unitPath)` lists the roles a user holds effective there (system-wide ones with a null unit), so applications never compute «the role in this unit» themselves; approval and notify recipients `{ role }` are every active holder of the role, whatever the unit, and an approval keeps only those who can view the record."
 export const CONDITION_OPERATORS = ['$eq', '$ne', '$in', '$lt', '$gt', '$like']
 export const WORKFLOW_STEPS = [
   'condition',
@@ -137,7 +137,7 @@ export const SERVICES: Record<string, string[]> = {
     'SyncJobs',
     'defineSyncJob',
   ],
-  'Security': ['UserInvitations', 'UsersAdmin', 'RolesAdmin', 'TwoFactor'],
+  'Security': ['UserInvitations', 'UsersAdmin', 'RolesAdmin', 'RoleHolders', 'TwoFactor'],
   'Organization and people': [
     'OrgUnitsAdmin',
     'moveOrgUnit',
@@ -204,7 +204,7 @@ export function capabilityCatalog(
     '',
     `Resource options: ${RESOURCE_OPTIONS.join(', ')}.`,
     '',
-    `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request. A role may be assigned at an organizational unit (\`user_roles.org_unit_id\`) and applies there and below; \`new RoleHolders(db).at(unitPath, roleKey)\` gives its active holders at the unit or the nearest ancestor with any (the workflow \`{ manager }\` rule), and \`.of(userId, unitPath)\` the roles a user holds effective there. Use it instead of computing «the role in this unit» from global roles.`,
+    `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request.`,
     '',
     `Role assignment: ${ROLE_ASSIGNMENT}`,
     '',
