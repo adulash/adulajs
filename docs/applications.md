@@ -46,10 +46,11 @@ owner's quoted words and date. The `domain-review` skill reviews a change agains
 
 `node ace adula:doctor` reports the `domain.model` check: it fails when a registered resource
 is missing from the Resources table, or when a concept of the Concepts table does not name
-exactly one owner resource in backticks (none, or several in one row or in several rows). A
-system without `docs/domain-model.md`, or with one in another format (neither table), such as
-one upgraded from an earlier release, gets a warning instead, until its architect writes the
-model from the template.
+exactly one owner resource in backticks (none, or several in one row or in several rows), or
+when the file has no Concepts or Resources table. A system without `docs/domain-model.md`,
+such as one upgraded from an earlier release, gets a warning instead, until its architect
+writes the model from the template. This warning for an absent file is a proposal, awaiting
+the owner's approval, that keeps a minor upgrade from failing `adula:doctor`.
 
 ## Add an application
 
