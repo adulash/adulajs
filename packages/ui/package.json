@@ -20,7 +20,7 @@
     "build": "node ../../scripts/ui-registry.mjs build"
   },
   "devDependencies": {
-    "shadcn": "4.23.1"
+    "shadcn": "4.24.1"
   },
   "publishConfig": {
     "access": "public",
