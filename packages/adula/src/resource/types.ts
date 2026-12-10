@@ -381,6 +381,13 @@ export type Resource = {
    */
   actions: readonly Action[]
   /**
+   * `false` leaves the resource's generic list out of the navigation, for a resource that a
+   * designed page of its application (`Module.pages`) already shows. Its routes, API and
+   * permissions are unchanged; only the menu entry and the application tab are hidden.
+   * @default true
+   */
+  nav?: boolean
+  /**
    * Field combinations that must be unique among live records (a partial unique index
    * `WHERE deleted_at IS NULL`, and `AND doc_status <> 2` on a submittable resource so
    * cancelled documents do not count), for example `[['customerId', 'code']]`. Every key
@@ -468,6 +475,31 @@ export type ModuleRole = {
     fields?: string[] | null
   }[]
 }
+/**
+ * A designed page of an application (#217): a route the project serves itself, shown as a
+ * tab of its application. The resource and action decide who sees the tab; the route's own
+ * authorization still decides who may open it.
+ */
+export type ModulePage = {
+  /** Stable within the application: a lower-case letter, then lower-case letters, digits and `_`. */
+  key: string
+  /** The tab text. */
+  label: Label
+  /**
+   * The page's address: `/<module>` or beneath it, without parameters, for example
+   * `/suppliers/reviews`. Addresses beneath it (`/suppliers/reviews/7`) belong to the same tab.
+   */
+  route: string
+  /** The resource whose permission shows the tab: its module or one it depends on. */
+  resource: string
+  /**
+   * The action on `resource` the viewer must hold, one the resource offers.
+   * @default 'view'
+   */
+  action?: Action
+  /** An icon key of the project-owned page icon map (`components/page_icons.ts`). */
+  icon?: string
+}
 /** One application of a system, exported by `app/modules/<name>/module.ts`. */
 export type Module = {
   /** Module (application) name: its folder under app/modules. */
@@ -483,6 +515,11 @@ export type Module = {
   dependsOn: readonly string[]
   /** The module's resource definitions. */
   resources: readonly Resource[]
+  /**
+   * Designed pages, shown as the application's first tabs in this order, before the lists of
+   * its resources (#217). Each route lies under `/<name>`.
+   */
+  pages?: readonly ModulePage[]
   /** Versioned workflows of this module's submittable resources (phase 4). */
   workflows?: readonly WorkflowDefinition[]
   /**

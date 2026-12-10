@@ -68,6 +68,10 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       navigation: ctx.inertia.always(
         actor ? this.#localizedNavigation(adula().resources.navigation(actor), language) : []
       ),
+      // The applications with their tabs (#217): one sidebar entry each, the tabs in the page.
+      applications: ctx.inertia.always(
+        actor ? this.#localizedApplications(adula().resources.applications(actor), language) : []
+      ),
       // Indicator pages the user may open (ADR 046), for a navigation link to /dashboards/:name.
       dashboards: ctx.inertia.always(
         actor ? runWithLanguage(language, () => adula().dashboards.list(actor)) : []
@@ -147,6 +151,29 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
         moduleLabel: module
           ? (localLabel(module.label, language) ?? entry.moduleLabel)
           : entry.moduleLabel,
+      }
+    })
+  }
+
+  /** Application, page and list labels in the user's language (`label.<lang>`, else Arabic). */
+  #localizedApplications(
+    applications: ReturnType<ReturnType<typeof adula>['resources']['applications']>,
+    language: string
+  ) {
+    if (language === 'ar') return applications
+    const { registry } = adula()
+    return applications.map((entry) => {
+      const module = registry.modules().find((candidate) => candidate.name === entry.name)
+      return {
+        ...entry,
+        label: (module && localLabel(module.label, language)) ?? entry.label,
+        tabs: entry.tabs.map((tab) => {
+          const label =
+            tab.kind === 'resource'
+              ? registry.get(tab.key).label
+              : module?.pages?.find((page) => page.key === tab.key)?.label
+          return { ...tab, label: (label && localLabel(label, language)) ?? tab.label }
+        }),
       }
     })
   }

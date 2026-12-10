@@ -90,6 +90,10 @@ files['app/controllers/resources_controller.ts'] = files['app/controllers/resour
     /^    const custom = await fixtureRenderers.*\n    if \(custom !== undefined\) return custom\n/gm,
     ''
   )
+// The example applications' designed pages (#217) exist only in the reference test runtime.
+files['start/routes.ts'] = files['start/routes.ts']
+  .replace(/^import \{ testFixturesEnabled \}.*\n/m, '')
+  .replace(/\n\/\/ The example applications' designed pages.*\nif \(testFixturesEnabled\).*\n/, '')
 files['vite.config.ts'] = files['vite.config.ts']
   .replace('defineConfig(({ command }) => ({', 'defineConfig({')
   .replace(/^      '~\/fixture_pages'.*\n/m, '')

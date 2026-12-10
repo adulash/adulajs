@@ -59,6 +59,48 @@ Then:
 
 Add further resources with `node ace adula:resource <resource> --module=<name>`.
 
+## Pages and the menu
+
+Each application is one entry in the sidebar, under «التطبيقات». The entry opens the
+application's first tab; its other pages are a row of tabs under the header, the pattern of
+the administration sections (ADR 049). The tabs are the application's designed pages, then
+the lists of its resources, in the order the module declares them. An application without a
+tab the user may open is not shown, so every entry opens a page that works: there are no
+disabled or "coming soon" entries. Pages that are planned but not built stay out of the code.
+
+A designed page is a route the system serves itself, declared in `pages`:
+
+```ts
+export default {
+  name: 'suppliers',
+  label: { ar: 'الموردون', en: 'Suppliers' },
+  dependsOn: [],
+  resources: [supplyCategories, suppliers, supplierEvaluations],
+  pages: [
+    {
+      key: 'reviews',
+      label: { ar: 'مواعيد المراجعة', en: 'Review schedule' },
+      route: '/suppliers/reviews',
+      resource: 'supplier_evaluations', // with `action` (default 'view'): who sees the tab
+      icon: 'calendar-clock', // a key of inertia/components/page_icons.ts
+    },
+  ],
+} satisfies Module
+```
+
+- `route` is `/<module>` or a plain address beneath it, without parameters. Addresses beneath
+  it (`/suppliers/reviews/7`) belong to the same tab. Register the route in `start/routes.ts`
+  behind `middleware.auth()`, and read the records through `ResourceService` so the page shows
+  only what the viewer may see; the tab is presentation, the route's authorization decides.
+- `resource` belongs to the application or to one it depends on, and offers `action`.
+- A resource that a designed page shows declares `nav: false`: its list leaves the menu and
+  the tabs, while its routes, API and permissions stay as they were.
+- `icon` names a key of the project-owned `inertia/components/page_icons.ts`; add keys there.
+
+`ResourceService.applications(actor)` returns this structure, and the shell receives it as the
+`applications` page prop. `navigation(actor)` keeps its earlier shape (one link per listed
+resource) for existing code.
+
 ## Integrate with the company's other software
 
 A system talks to the outside through shared, audited channels, never through direct database

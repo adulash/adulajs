@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+* Applications declare their pages and show as one sidebar entry with tabs (#217). `Module.pages`
+  lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
+  that show the tab, an icon key); the registry refuses a duplicate key or route, a route
+  outside the application, a resource outside it or its dependencies, and an action the
+  resource does not offer. A resource may declare `nav: false` to leave the menu when a page
+  shows it. `ResourceService.applications(actor)` returns each application the actor may
+  open with its tabs, its pages first and then its resource lists, and the shell receives it
+  as the `applications` prop; `navigation()` keeps its shape. The sidebar, the icon rail and
+  the phone row show one entry per application, opening its first tab, and the tabs are the
+  administration's row under the header (shared `components/page-tabs.tsx`). Every entry
+  opens a page that works: an application without a tab for the user is not shown. Systems
+  created earlier copy `layouts/workspace.tsx`, `components/admin-nav.tsx`,
+  `components/rail-link.tsx`, `components/shell_navigation.ts` and the new
+  `components/app-tabs.tsx`, `components/page-tabs.tsx` and `components/page_icons.ts`
+  from a new system.
+
 ## 2.6.0 — 2026-12-02
 
 * Notifications lead to where the reader acts on them, and back. A notification may name a

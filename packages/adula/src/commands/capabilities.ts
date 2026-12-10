@@ -57,6 +57,7 @@ export const RESOURCE_OPTIONS = [
   'unique (composite combinations of fields, partial over active rows)',
   'list / form / show / serialize / hidden',
   'actions',
+  'nav: false (the list leaves the navigation when a designed page of its application shows it)',
   'hooks.beforeSave / hooks.afterSave',
   'validator / model (optional: without validator a VineJS validator is derived from the fields)',
 ]
@@ -138,6 +139,7 @@ export const EXTENSION_POINTS = [
   'ResourceService.systemSave for module-decided writes (validator, hooks and audit, no role rules); ResourceService.rehome after a parent moves',
   'Assignment closing notes (Assignments closeNote: optional or required); managed assignments (managed: true) closed by module code with Assignments.close',
   'Page override: inertia/pages/<resource>/{index,form,show}.tsx replaces the generated page',
+  'Application pages: Module.pages [{ key, label, route under /<module>, resource, action, icon }] are the first tabs of the application, before its resource lists; the sidebar shows one entry per application (ResourceService.applications, beside navigation)',
   'Create links with defaults: /resources/<resource>/create?defaults[field]=value',
   'Domain events <module>.<resource>.{created,updated,deleted,submitted,cancelled,amended} with idempotent listeners',
   'Module workflows (Module.workflows) with versioned definitions',

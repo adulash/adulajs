@@ -47,6 +47,7 @@ export class ResourceRegistry {
           throw new Error(`Module ${module.name}: role ${role.key} needs a name`)
         roleKeys.add(role.key)
       }
+      assertModulePages(next, module)
     }
     // Fields sharing a sequence key share its counter, so they must issue the same pattern.
     const formats = new Map<string, { format: string | undefined; where: string }>()
@@ -139,5 +140,57 @@ export class ResourceRegistry {
           )
       return [...(module.workflows ?? [])]
     })
+  }
+}
+
+/** A page key: a lower-case letter, then lower-case letters, digits and `_`. */
+const PAGE_KEY = /^[a-z][a-z0-9_]{0,62}$/
+/** A page address: `/<module>` or beneath it, plain segments without parameters or a query. */
+const PAGE_SEGMENT = /^[a-z0-9][a-z0-9_-]*$/
+
+/** The base address of an application's pages (#217). */
+export function moduleBasePath(module: string) {
+  return `/${module}`
+}
+
+/**
+ * Validates `Module.pages` (#217): unique keys, an Arabic label, a plain route under the
+ * module's base path, and a resource of the module (or a module it depends on) that offers
+ * the action deciding who sees the tab.
+ */
+function assertModulePages(registry: ResourceRegistry, module: Module) {
+  const keys = new Set<string>()
+  const routes = new Set<string>()
+  const base = moduleBasePath(module.name)
+  for (const page of module.pages ?? []) {
+    const where = `Module ${module.name}: page ${String(page?.key)}`
+    if (typeof page?.key !== 'string' || !PAGE_KEY.test(page.key))
+      throw new Error(`${where}: invalid page key`)
+    if (keys.has(page.key)) throw new Error(`Module ${module.name}: duplicate page ${page.key}`)
+    keys.add(page.key)
+    assertLabel(page.label, `${where}: label`)
+    const route = page.route
+    if (
+      typeof route !== 'string' ||
+      !(route === base || route.startsWith(`${base}/`)) ||
+      !route
+        .slice(base.length)
+        .split('/')
+        .slice(1)
+        .every((segment) => PAGE_SEGMENT.test(segment))
+    )
+      throw new Error(`${where}: route must be ${base} or a plain address beneath it`)
+    if (routes.has(route)) throw new Error(`Module ${module.name}: duplicate page route ${route}`)
+    routes.add(route)
+    if (typeof page.resource !== 'string' || !registry.has(page.resource))
+      throw new Error(`${where}: unknown resource ${String(page.resource)}`)
+    const owner = registry.owner(page.resource)
+    if (owner !== module.name && !module.dependsOn.includes(owner))
+      throw new Error(`Undeclared dependency: ${module.name} -> ${owner}`)
+    const action = page.action ?? 'view'
+    if (!registry.get(page.resource).actions.includes(action))
+      throw new Error(`${where}: ${page.resource} does not offer ${action}`)
+    if (page.icon !== undefined && (typeof page.icon !== 'string' || !page.icon.trim()))
+      throw new Error(`${where}: icon must be a non-empty key`)
   }
 }
