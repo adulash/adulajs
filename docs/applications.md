@@ -20,6 +20,38 @@ Every application in a system uses the same:
   the administration screens `/admin/lookups` and `/admin/sequences`.
 - **Audit.** Every change lands in the same activity log.
 
+## Decide before adding: the domain model
+
+Applications in one system integrate; they never duplicate each other. Before a new
+application, resource or page, the agent follows the managed `domain-architect` skill
+(`.agents/skills/adula-domain-architect/SKILL.md`) and climbs the decision ladder, stopping at
+the first rung that suffices:
+
+1. Show data that already exists in a new place, without storing it.
+2. A field in an existing resource, in the same application or in an older application that
+   owns the concept.
+3. A tab or page in an existing application, even another one.
+4. A new resource in an existing application.
+5. A new application.
+
+The agent writes why each earlier rung is not enough. The architect may extend an existing
+application instead of building a requested new one. The result goes to the project-owned
+`docs/domain-model.md` (created empty by create-adulajs; the template ships in
+`adula/build/agent/domain-model.template.md`): each shared concept with its one owner
+application and resource, its readers, every resource with its record features and rung, what
+each application offers the others, and the planned pages and applications, which never appear
+as disabled «قريبًا» titles. The owner approves the model before the first application and at
+every change of a concept's owner, and the model records an owner decision only with the
+owner's quoted words and date. The `domain-review` skill reviews a change against the model.
+
+`node ace adula:doctor` reports the `domain.model` check: it fails when a registered resource
+is missing from the Resources table, or when a concept of the Concepts table does not name
+exactly one owner resource in backticks (none, or several in one row or in several rows), or
+when the file has no Concepts or Resources table. A system without `docs/domain-model.md`,
+such as one upgraded from an earlier release, gets a warning instead, until its architect
+writes the model from the template. This warning for an absent file is a proposal, awaiting
+the owner's approval, that keeps a minor upgrade from failing `adula:doctor`.
+
 ## Add an application
 
 ```bash
