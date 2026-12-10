@@ -9,6 +9,7 @@ import {
   diagnoseScopeParentRoles,
 } from '../src/commands/doctor.js'
 import { runtimeHealth } from '../src/core/health.js'
+import { diagnoseDomainModel } from '../src/commands/domain_model.js'
 import { diagnoseAttachments } from '../src/attachments/doctor.js'
 import { diagnoseCloudBackups } from '../src/backups/doctor.js'
 import { Settings } from '../src/services/settings.js'
@@ -92,6 +93,9 @@ export default class Doctor extends BaseCommand {
         )
       )
     }
+    // Every registered resource passes the domain architect (#215).
+    if (registry)
+      findings.push(await diagnoseDomainModel(fileURLToPath(this.app.appRoot), registry.all()))
     if (registry)
       findings.push(
         diagnoseResourceSnapshots(sources, (name) => {

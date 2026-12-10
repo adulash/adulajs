@@ -48,6 +48,7 @@ export default class App extends BaseCommand {
         `  2. node ace adula:resource:migration ${plan.name}, then node ace migration:run again (adds the new columns)`,
         `  3. node ace adula:install  (creates the roles ${plan.name}_manager and ${plan.name}_user)`,
         `  4. Assign the roles to people on /admin/users, then run node ace test functional --files=${plan.name} --files=${plan.name}/smoke`,
+        `  5. List the application's concepts and the resource \`${plan.name}\` in docs/domain-model.md (domain-architect skill); adula:doctor reports it until it is listed.`,
       ].join('\n')
     )
   }
