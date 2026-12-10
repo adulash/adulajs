@@ -10,8 +10,41 @@
   implementation. Exported with the `RoleHolding` and `RoleHoldersOptions` types; documented in
   `capabilities.md`.
 
+* Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
+  and a retype operation, one profile per unit for each application, an optional unit code
+  with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two
+  levels above the parent) and ADR 058 (sign-in as a property of the person, separate from
+  `disabled_at`, activated through the invitation flow, with per-application person
+  profiles).
+
 * Dependency security fix: the queue dashboard's `monaco-editor` now resolves `dompurify` 3.5.1
   (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES bypass, high), so `pnpm audit --prod --audit-level high` passes again.
+
+* Applications integrate instead of duplicating each other (#214). A managed `domain-architect`
+  skill owns the project file `docs/domain-model.md` (concepts with one owner application and
+  resource, readers, application interfaces, every resource with its record features and
+  decision rung, planned pages and applications, and owner decisions with their quoted source),
+  and a `domain-review` skill reviews changes against it; `adula:install` ships both. Every new
+  application, resource and page climbs a five-rung decision ladder (managed rules 4 and 19,
+  `idea-review`), new rule 21 records an "owner decision" only with the owner's words and date,
+  and `module-review` and `schema-review` block duplicated values without a registered gap,
+  raw reads of another application's tables once declared application interfaces exist, and
+  workarounds without a GAPS.md number. New systems get an empty `docs/domain-model.md` from
+  create-adulajs; run `node ace adula:install` to update the managed rules and skills.
+* `adula:doctor` checks the domain model (#215): the `domain.model` finding fails when a
+  registered resource is missing from the Resources table of `docs/domain-model.md`, or when a
+  concept does not name exactly one owner resource, or when the file lacks those tables. A
+  system without the file is warned, not failed, so an upgrade keeps its doctor run green until
+  the architect writes the model (a proposal awaiting the owner's approval).
+  `assessDomainModel`, `diagnoseDomainModel` and `DOMAIN_MODEL_PATH` are exported.
+* `capabilities.md` describes role assignment per organization unit (#216): a role assigned in
+  a unit (`user_roles.org_unit_id`) applies only to scoped records of that unit and its
+  descendants, grants nothing on central resources and no privileged field level, and how
+  workflow recipients and `{ manager: roleKey }` escalation find role holders. The catalog
+  lists the services it omitted (`OrgUnitsAdmin`, `TwoFactor`, `BulkActions`, `Dashboards`,
+  `NotificationChannels`, `SyncJobs`, `PrintTemplates`, `LookupsAdmin`, `SequencesAdmin`,
+  `CloudBackups`, `Assistant` and others), and a test fails when `adula` exports a value that is
+  neither a catalog service nor in an explicit exception list with its reason.
 
 ## 2.6.0 — 2026-12-02
 

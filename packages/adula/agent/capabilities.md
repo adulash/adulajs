@@ -34,17 +34,22 @@ Resource options: scoped (required), scope.from (the unit follows a required bel
 
 Role rule conditions: $eq, $ne, $in, $lt, $gt, $like on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. `$actor.id` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request. A role may be assigned at an organizational unit (`user_roles.org_unit_id`) and applies there and below; `new RoleHolders(db).at(unitPath, roleKey)` gives its active holders at the unit or the nearest ancestor with any (the workflow `{ manager }` rule), and `.of(userId, unitPath)` the roles a user holds effective there. Use it instead of computing «the role in this unit» from global roles.
 
+Role assignment: a role is assigned system-wide or in one organization unit (`UsersAdmin.assignRole(actorId, userId, roleId, orgUnitId)`, stored in `user_roles.org_unit_id`). A system-wide role applies its rules in every unit the user is a member of. A role assigned in a unit applies its rules only to scoped records of that unit and its descendants, still within the user's unit memberships, and grants nothing on central (`scoped: false`) resources; privileged field access (`permissionLevel`) comes only from system-wide roles. Workflow SLA escalation `{ manager: roleKey }` goes to the holders of the role assigned in the approver's unit or the nearest ancestor unit (system-wide holders and the approver are not counted); approval and notify recipients `{ role }` are every active holder of the role, whatever the unit, and an approval keeps only those who can view the record.
+
 Workflow steps: condition, update, notify, approval, decision, delay, http, end. Workflow and step names: use lower-case letters, digits and underscores, starting with a letter (for example release_approval, notify_approved).
 
 ## Services
 
-- **Resources and authorization:** `defineResource`, `ResourceRegistry`, `ResourceService`, `createResourceController`, `buildAbility`, `accessibleBy`, `ActorStore`, `packedResourceRules`
-- **Records and collaboration:** `RecordCollaboration`, `followerListeners`, `Assignments`, `SavedViews`, `logActivity`
+- **Resources and authorization:** `defineResource`, `ResourceRegistry`, `ResourceService`, `createResourceController`, `buildAbility`, `accessibleBy`, `ActorStore`, `packedResourceRules`, `serialize`
+- **Records and collaboration:** `RecordCollaboration`, `followerListeners`, `Assignments`, `SavedViews`, `logActivity`, `ActivityAdmin`
+- **Lists and dashboards:** `BulkActions`, `defineBulkActions`, `Dashboards`, `defineDashboard`
 - **Documents and workflows:** `defineWorkflow`, `WorkflowEngine`, `workflowListeners`, `WorkflowDelegations`
-- **Notifications and messages:** `notify`, `notifyWithTemplate`, `MessageTemplates`, `deliverNotificationMail`, `listenForNotifications`, `NotificationsAdmin`
-- **Integration:** `Webhooks`, `signWebhook`, `InboundWebhooks`, `openApiDocument`, `apiClientSource`, `ImportBatches`, `xlsxImportAdapter`, `renderPrintHtml`, `htmlToPdf`
-- **Security:** `UserInvitations`, `UsersAdmin`, `RolesAdmin`
-- **Data and operations:** `sequence`, `Settings`, `SettingsAdmin`, `publishOutbox`, `consumeEvent`, `recordMutation`, `moveOrgUnit`, `migrateStorage`, `verifyBackup`, `runtimeHealth`
+- **Notifications and messages:** `notify`, `notifyWithTemplate`, `MessageTemplates`, `deliverNotificationMail`, `listenForNotifications`, `NotificationsAdmin`, `NotificationChannels`, `inAppChannel`, `mailChannel`, `httpNotificationChannel`, `HttpChannelSettings`, `MailSettings`, `MailDeliveryTest`
+- **Integration:** `Webhooks`, `signWebhook`, `InboundWebhooks`, `openApiDocument`, `apiClientSource`, `ImportBatches`, `xlsxImportAdapter`, `csvImportAdapter`, `importFile`, `renderPrintHtml`, `htmlToPdf`, `PrintTemplates`, `SyncJobs`, `defineSyncJob`
+- **Security:** `UserInvitations`, `UsersAdmin`, `RolesAdmin`, `TwoFactor`
+- **Organization and people:** `OrgUnitsAdmin`, `moveOrgUnit`, `UserAvatars`, `UserPreferences`, `definePreference`
+- **Data and operations:** `sequence`, `Settings`, `SettingsAdmin`, `publishOutbox`, `consumeEvent`, `recordMutation`, `LookupsAdmin`, `SequencesAdmin`, `migrateStorage`, `verifyBackup`, `CloudBackups`, `runtimeHealth`, `InitialSetup`, `Appearance`
+- **Assistant:** `Assistant`, `AssistantSettings`
 
 ## Extension points
 

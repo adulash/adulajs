@@ -1,0 +1,72 @@
+# Domain model
+
+This file belongs to the project. The domain architect
+(`.agents/skills/adula-domain-architect/SKILL.md`) writes it, and the owner approves it before
+the first application and at every change of a concept's owner. `node ace adula:doctor` fails
+when a registered resource is missing from Resources, or when a concept does not have exactly
+one owner resource.
+
+Status: the reference system's normal runtime registers no application. Its applications are
+acceptance consumers that tests register (ADR 017), and this model describes them. Each one
+exists to prove an AdulaJS capability, which the Rung and reason column names.
+
+## Concepts
+
+| Concept | Owner application | Owner resource | Read by | Notes |
+|---|---|---|---|---|
+| Person (الشخص) | core | `users` | orders, leave_requests | Inspectors and leave applicants are `user` fields, never copies. |
+| Organization unit (الوحدة) | core | `org_units` | every scoped resource | Scope only; no application stores a unit's name or type. |
+| Customer (العميل) | customers | `customers` | orders | Central: one customer list for every unit. |
+| Order (الطلب) | orders | `orders` | tasks | Submittable document with the order_approval workflow. |
+| Order line (بند الطلب) | orders | `order_lines` | orders | Inline rows of an order. |
+| Order receipt (إيصال الطلب) | orders | `order_receipts` | — | Logged once, never edited. |
+| Order delivery (تسليم الطلب) | orders | `order_deliveries` | — | Takes its unit from the order. |
+| Order inspection (تفتيش الطلب) | orders | `order_inspections` | — | Assigned to a user of the unit. |
+| Order document (مستند الطلب) | orders | `order_documents` | — | Up to three ordered files. |
+| Task (المهمة) | tasks | `tasks` | — | Follow-up work on an order. |
+| Leave request (طلب الإجازة) | leave_requests | `leave_requests` | — | The tutorial application (docs/tutorial-leave-requests.md). |
+| Supplier (المورد) | suppliers | `suppliers` | supplier_evaluations | — |
+| Supply category (فئة التوريد) | suppliers | `supply_categories` | suppliers | Many-to-many with suppliers. |
+| Supplier evaluation (تقييم المورد) | suppliers | `supplier_evaluations` | — | Takes its unit from the supplier. |
+
+## Resources
+
+Record features: resource definitions cannot limit record features yet, so every resource
+shows the defaults.
+
+| Resource | Application | Concept | Record features | Rung and reason |
+|---|---|---|---|---|
+| `customers` | customers | Customer | Defaults | 5: the first application of the acceptance system, a central (`scoped: false`) list. |
+| `orders` | orders | Order | Defaults | 5: a submittable document with its own workflow and roles; the customer is referenced with `belongsTo`. |
+| `order_lines` | orders | Order line | Defaults | 4: inline `hasMany` rows of an order; a field cannot hold several lines. |
+| `order_receipts` | orders | Order receipt | Defaults | 4: proves a narrow, Arabic-only, never-edited resource with an image or PDF scan. |
+| `order_deliveries` | orders | Order delivery | Defaults | 4: proves `scope.from`; a field of the order cannot hold several deliveries. |
+| `order_inspections` | orders | Order inspection | Defaults | 4: proves `user` fields and `$actor.id` role conditions. |
+| `order_documents` | orders | Order document | Defaults | 4: proves multiple attachments and preview (ADR 047). |
+| `tasks` | tasks | Task | Defaults | 5: proves a dependent application (`dependsOn: orders`) that references the order. |
+| `leave_requests` | leave_requests | Leave request | Defaults | 5: the end-to-end example scaffolded by `adula:app`; the applicant is a `user` field. |
+| `supply_categories` | suppliers | Supply category | Defaults | 4: the target of a `manyToMany` field; a lookup cannot carry its own records and rules. |
+| `suppliers` | suppliers | Supplier | Defaults | 5: proves the 2.2 field types (ADR 045). |
+| `supplier_evaluations` | suppliers | Supplier evaluation | Defaults | 4: dated evaluations of a supplier with `scope.from`; a field of the supplier would keep only the latest. |
+
+## Application interfaces
+
+| Application | Offers | Used by |
+|---|---|---|
+| customers | `customers` as a `belongsTo` target | orders |
+| orders | `orders` as a `belongsTo` target; events `orders.orders.*` | tasks, workflow listeners |
+| core | `users` for `user` fields; `org_units` for scope | every application |
+
+## Planned pages and applications
+
+None. The reference system adds applications only as acceptance consumers of new AdulaJS
+capabilities.
+
+| Planned | Application | Concept | Status |
+|---|---|---|---|
+
+## Decisions
+
+| Date | Decision or proposal | Source |
+|---|---|---|
+| 2026-12-08 | Proposal: this model records the acceptance applications as they are; it adds no concept and changes no owner. | Domain architect, issue #214 |

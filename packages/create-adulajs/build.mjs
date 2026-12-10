@@ -12,6 +12,10 @@ await mkdir(output, { recursive: true })
 await cp(join(here, 'src'), output, { recursive: true })
 const files = {}
 files['docs/initial-setup.md'] = await readFile(join(root, 'docs/initial-setup.md'), 'utf8')
+// The domain architect's model starts empty in every new system (#214).
+files['docs/domain-model.md'] = (
+  await readFile(join(root, 'packages/adula/agent/domain-model.template.md'), 'utf8')
+).replaceAll('\r\n', '\n')
 async function collect(relative) {
   for (const entry of await readdir(join(reference, relative), { withFileTypes: true })) {
     const path = `${relative}/${entry.name}`
