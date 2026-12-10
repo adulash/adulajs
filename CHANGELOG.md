@@ -12,6 +12,18 @@
 * Dependency security fix: the queue dashboard's `monaco-editor` now resolves `dompurify` 3.5.1
   (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES bypass, high), so `pnpm audit --prod --audit-level high` passes again.
 
+* Applications integrate instead of duplicating each other (#214). A managed `domain-architect`
+  skill owns the project file `docs/domain-model.md` (concepts with one owner application and
+  resource, readers, application interfaces, every resource with its record features and
+  decision rung, planned pages and applications, and owner decisions with their quoted source),
+  and a `domain-review` skill reviews changes against it; `adula:install` ships both. Every new
+  application, resource and page climbs a five-rung decision ladder (managed rules 4 and 19,
+  `idea-review`), new rule 21 records an "owner decision" only with the owner's words and date,
+  and `module-review` and `schema-review` block duplicated values without a registered gap,
+  raw reads of another application's tables once declared application interfaces exist, and
+  workarounds without a GAPS.md number. New systems get an empty `docs/domain-model.md` from
+  create-adulajs; run `node ace adula:install` to update the managed rules and skills.
+
 ## 2.6.0 — 2026-12-02
 
 * Notifications lead to where the reader acts on them, and back. A notification may name a

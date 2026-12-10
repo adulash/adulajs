@@ -21,6 +21,8 @@ export function managedRules(text: string) {
 export async function agentAssets() {
   const skills: Record<string, string> = {}
   for (const [source, target] of [
+    ['domain-architect', 'adula-domain-architect'],
+    ['domain-review', 'adula-domain-review'],
     ['idea-review', 'adula-idea-review'],
     ['adula-frontend-design', 'adula-frontend-design'],
     ['module-review', 'adula-module-review'],
