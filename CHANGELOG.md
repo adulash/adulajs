@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Dependency security fix: the queue dashboard's `monaco-editor` now resolves `dompurify` 3.5.1
+  (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES bypass, high), so `pnpm audit --prod --audit-level high` passes again.
+
 ## 2.6.0 — 2026-12-02
 
 * Notifications lead to where the reader acts on them, and back. A notification may name a
