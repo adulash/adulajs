@@ -4,8 +4,10 @@ description: Translate a new application (a module under app/modules) or workflo
 ---
 
 Use for a new application or workflow. A new resource or page goes through the
-domain-architect skill's decision ladder; a field added to the resource that owns its concept
-needs neither.
+domain-architect skill's decision ladder. Only a field that stores a new fact in the resource
+that owns its concept needs neither; a value the system can compute from existing data
+(rung 1, such as «في إجازة» from leave records) or a copy of another resource's value still
+goes to the domain architect.
 
 0. Climb the decision ladder of the domain-architect skill first and stop at the first rung
    that suffices: (1) show existing data in a new place without storing it; (2) a field in an

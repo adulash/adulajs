@@ -1,10 +1,10 @@
 {
   "version": "2.6.0",
-  "managedRules": "fab05d0d18d4ec9741b61c9c2868fd9098211b97ab64d5ac33010d58f6b7e757",
+  "managedRules": "53cadfb0a210fef1683d817728466ae622cf402f1290cb92206e42b6a6259f5b",
   "skills": {
     ".agents/skills/adula-domain-architect/SKILL.md": "798bbe8a1927984e4094e31f8df928695b19ed7a71b3fd382d5ea145c676a789",
     ".agents/skills/adula-domain-review/SKILL.md": "7e6910df941387048174fea5253939a64983953ae633f2bf897faf933d5a2632",
-    ".agents/skills/adula-idea-review/SKILL.md": "faa47a6762614c23c1be21b9b946c8bdf078bb70f0c01016bfa32a594c5e44bf",
+    ".agents/skills/adula-idea-review/SKILL.md": "a9676255069d257723f6f25187c6440912ad1622e26c8c8d98387219f4e7bca4",
     ".agents/skills/adula-frontend-design/SKILL.md": "dd0f329fcd10350bfa2169c1355ec8426f0673db91e7c11e35e48b684d010a10",
     ".agents/skills/adula-module-review/SKILL.md": "f0bb9ebd697bec28a6f52708fec52955c8efb2f0df3c7910d1bfda7d39a346b1",
     ".agents/skills/adula-security-review/SKILL.md": "3b391571f23c1fb9672dec6370a7b658c6c682fdac5181beae5d24e366e8e925",
