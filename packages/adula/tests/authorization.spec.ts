@@ -174,7 +174,7 @@ test.group('Authorization semantics against PostgreSQL 17', (group) => {
       /Unsupported/
     )
     // Nested paths: deeper than one belongsTo level, or compiled without the definitions
-    // that resolve the relation, or through a field that is not a belongsTo (ADR 056).
+    // that resolve the relation, or through a field that is not a belongsTo (ADR 059).
     assert.throws(() => predicates({ 'customer.name.x': 'anything' }), /one belongsTo level/)
     assert.throws(() => predicates({ 'customer.Name;': 'anything' }), /Unsafe/)
     assert.throws(() => conditionSql({ 'customer.name': 'anything' }, order), /not supported/)

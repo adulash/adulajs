@@ -110,7 +110,7 @@ test.group('Current-actor conditions ($actor.id)', (group) => {
     })
     const matrix = roles.matrix().subjects.find((entry) => entry.name === 'orders')!
     const actorFields = matrix.conditionFields.filter((field) => field.actor).map((f) => f.key)
-    // Relation paths (ADR 056) offer the linked customer's creator and updater too.
+    // Relation paths (ADR 059) offer the linked customer's creator and updater too.
     assert.deepEqual(actorFields, [
       'createdBy',
       'updatedBy',

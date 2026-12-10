@@ -270,7 +270,7 @@ reads decimal and percent cells with thousands grouping (`1,234.5`) and the Arab
 point (`٫`); a comma as the decimal point (`12,5`) is refused. CSV import does not map multiSelect or
 manyToMany yet.
 
-A role rule condition may cross one `belongsTo` level to a field of the linked record (ADR 056):
+A role rule condition may cross one `belongsTo` level to a field of the linked record (ADR 059):
 `{ 'plan.clinician': '$actor.id' }` grants the sessions of the plans assigned to the user, and
 `{ 'employee.facility': 'KHN' }` the leave records of one facility's employees, without copying the
 plan's clinician or the employee's facility into the record. The path is `<belongsTo key>.<target

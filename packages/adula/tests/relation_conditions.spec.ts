@@ -4,6 +4,7 @@ import {
   ACTOR_ID,
   ActorStore,
   ResourceRegistry,
+  BulkActions,
   ResourceService,
   RolesAdmin,
   accessibleBy,
@@ -11,6 +12,7 @@ import {
   canRecord,
   conditionSql,
   createResourceTable,
+  defineBulkActions,
   defineResource,
   loadRelated,
 } from '../index.js'
@@ -38,6 +40,8 @@ const plan = defineResource({
   actions: ['view', 'create', 'update', 'delete'],
   validator: { validate: async (data) => data as RecordData },
 })
+/** The plan a session's beforeSave hook relinks it to when its notes say 'relink'. */
+let relinkTo: number | null = null
 /** A session of a plan; the link column is named apart from the field key. */
 const session = defineResource({
   name: 'plan_sessions',
@@ -58,6 +62,11 @@ const session = defineResource({
   show: ['notes', 'plan'],
   actions: ['view', 'create', 'update', 'delete'],
   validator: { validate: async (data) => data as RecordData },
+  hooks: {
+    beforeSave: async (record) => {
+      if (record.notes === 'relink' && relinkTo !== null) record.plan = relinkTo
+    },
+  },
 })
 const care = (defaultRoles: unknown[] = []) => [
   {
@@ -369,6 +378,135 @@ test.group('Role conditions across one belongsTo level', (group) => {
     await assert.rejects(
       () => loadRelated(db, session, [{ ...raw }], buildAbility(actor.rules)),
       /cannot be resolved/
+    )
+  })
+
+  test('bulk actions, export and hooks follow the linked record', async ({ assert }) => {
+    const roles = new RolesAdmin(db, registry)
+    const role = await roles.create(1, { name: 'طبيب الجلسات' })
+    for (const action of ['view', 'create', 'update'])
+      await roles.setRule(1, role.id, {
+        subject: 'plan_sessions',
+        action,
+        conditions: { 'plan.clinician': ACTOR_ID },
+      })
+    await roles.setRule(1, role.id, { subject: 'care_plans', action: 'view' })
+    await seedActor({ id: 4 }, { email: 'bulk@example.test', fullName: 'طبيب الجلسات' })
+    await db('user_roles').insert({ user_id: 4, role_id: role.id })
+    await db('user_org_units').insert({ user_id: 4, org_unit_id: 2 })
+    await db('care_plans').where('id', ids.mine).update({ clinician: 4 })
+    const service = new ResourceService(db, registry)
+    try {
+      const clinician = await new ActorStore(db, registry).load(4)
+      const own = await service.save('plan_sessions', clinician, {
+        notes: 'جلسة الطبيب',
+        plan: ids.mine,
+        orgUnitId: 2,
+      })
+      // Bulk: a value that relinks to another clinician's plan is refused on the new state.
+      const bulk = new BulkActions(registry, service, [
+        defineBulkActions('plan_sessions', [
+          { key: 'move', label: { ar: 'نقل' }, values: { plan: ids.theirs } },
+          { key: 'note', label: { ar: 'ملاحظة' }, values: { notes: 'جماعي' } },
+        ]),
+      ])
+      const moved = await bulk.run('plan_sessions', clinician, {
+        action: 'move',
+        ids: [Number(own.id), ids.s_theirs],
+      })
+      assert.deepEqual(moved.succeeded, [])
+      assert.sameMembers(
+        moved.failed.map((failed) => failed.id),
+        [Number(own.id), ids.s_theirs]
+      )
+      const noted = await bulk.run('plan_sessions', clinician, {
+        action: 'note',
+        ids: [Number(own.id), ids.s_theirs],
+      })
+      assert.deepEqual(noted.succeeded, [Number(own.id)])
+      assert.deepEqual(
+        noted.failed.map((failed) => failed.id),
+        [ids.s_theirs]
+      )
+      // Export: the filtered set is the SQL set, the sessions of the plan now assigned to 4.
+      const exported = await service.export('plan_sessions', clinician)
+      assert.include(exported.content, 'جماعي')
+      assert.include(exported.content, 's_mine')
+      for (const other of ['s_theirs', 's_unassigned', 's_deleted', 's_none'])
+        assert.notInclude(exported.content, other)
+      // A hook that relinks the record is checked against the plan it chose.
+      relinkTo = ids.theirs
+      const relinked = await failure(() =>
+        service.save('plan_sessions', clinician, { notes: 'relink' }, Number(own.id))
+      )
+      assert.equal(relinked.status, 403)
+      const stored = await db('plan_sessions').where('id', Number(own.id)).first()
+      assert.equal(Number(stored.care_plan_ref), ids.mine)
+      await db('plan_sessions').where('id', Number(own.id)).del()
+    } finally {
+      relinkTo = null
+      await db('care_plans').where('id', ids.mine).update({ clinician: 2 })
+    }
+  })
+
+  test('a stored path whose target field was removed fails closed in CASL too', async ({
+    assert,
+  }) => {
+    // The same module after an upgrade that dropped care_plans.facility.
+    const trimmed = defineResource({
+      name: 'care_plans',
+      label: { ar: 'الخطط', en: 'Plans' },
+      model: BaseModel,
+      scoped: true,
+      fields: {
+        title: { type: 'string', required: true, label: { ar: 'العنوان', en: 'Title' } },
+        clinician: { type: 'user', label: { ar: 'الطبيب', en: 'Clinician' } },
+        visits: { type: 'integer', label: { ar: 'الزيارات', en: 'Visits' } },
+      },
+      list: ['title', 'clinician', 'visits'],
+      form: ['title', 'clinician', 'visits'],
+      show: ['title', 'clinician', 'visits'],
+      actions: ['view', 'create', 'update', 'delete'],
+      validator: { validate: async (data) => data as RecordData },
+    })
+    const upgraded = new ResourceRegistry().register([
+      {
+        name: 'care',
+        label: { ar: 'الرعاية', en: 'Care' },
+        dependsOn: [],
+        resources: [trimmed, session],
+      },
+    ] as never)
+    // Saved through RolesAdmin before the upgrade: { 'plan.facility': null }.
+    const role = await new RolesAdmin(db, registry).create(1, { name: 'قبل الترقية' })
+    await new RolesAdmin(db, registry).setRule(1, role.id, {
+      subject: 'plan_sessions',
+      action: 'view',
+      conditions: { 'plan.facility': null },
+    })
+    await seedActor({ id: 5 }, { email: 'stale@example.test', fullName: 'دور قديم' })
+    await db('user_roles').insert({ user_id: 5, role_id: role.id })
+    await db('user_org_units').insert({ user_id: 5, org_unit_id: 2 })
+    const actor = await new ActorStore(db, upgraded).load(5)
+    // With the definitions, the path is refused before any record is answered: otherwise
+    // CASL would read the missing field as null and grant every per-record permission.
+    assert.throws(() => buildAbility(actor.rules, upgraded.all()), /Unknown condition field/)
+    await assert.rejects(
+      () => new ResourceService(db, upgraded).list('plan_sessions', actor),
+      /Unknown condition field/
+    )
+    await assert.rejects(
+      () => new ResourceService(db, upgraded).show('plan_sessions', ids.s_unassigned, actor),
+      /Unknown condition field/
+    )
+    // Before the upgrade the same rule works.
+    const before = await new ResourceService(db, registry).list(
+      'plan_sessions',
+      await new ActorStore(db, registry).load(5)
+    )
+    assert.deepEqual(
+      before.data.map((row) => Number(row.id)),
+      [ids.s_unassigned]
     )
   })
 })

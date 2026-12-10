@@ -1,7 +1,10 @@
-# ADR 056 — Role conditions across one belongsTo level
+# ADR 059 — Role conditions across one belongsTo level
 
-Date: 2026-12-08. Status: accepted by the owner as item 2.1 of the integrated-applications
-plan («شروط الصلاحيات عبر علاقة belongsTo بمستوى واحد»), approved on 2026-12-08.
+Date: 2026-12-09. Status: accepted. It implements item 2.1 of the integrated-applications plan,
+which the owner approved: «شروط الصلاحيات عبر علاقة `belongsTo` بمستوى واحد … ويبقى الفشل
+مغلقًا». The details below (EXISTS semantics, refusing deny rules on a relation, the loading
+contract) are the security architect's decisions under that plan, reviewed by the coordinator;
+they are not owner decisions.
 
 The trial project سند copied a doctor's account, speciality and facility into three resources
 because role conditions accepted only the resource's own fields (`copies.ts`: «role conditions
@@ -45,7 +48,22 @@ supported them. This ADR is that compiler, limited to one level.
 
 - Applications grant by the linked record instead of copying its values; reassigning the
   plan's clinician changes access at once.
-- Packed client rules (UI hints) do not evaluate relation paths; the server decides.
+- `buildAbility(rules, schemas)` checks every relation path against the definitions, so a
+  role saved before an upgrade removed or retyped its target field is refused (fail closed)
+  instead of reading the missing value as null in CASL while SQL refuses it.
+
+## Accepted risks
+
+- **No row lock between check and write.** A write reads the linked record without locking
+  it; a concurrent change to that record's field can land between the check and the commit.
+  Low: the same holds for other read-then-check paths.
+- **A condition can reveal a target value.** Whether a record is granted tells the actor
+  something about a field of the linked record that the actor may not read.
+- **Editors of the target field grant access indirectly.** Whoever may change
+  `plan.clinician` decides who may act on the plan's sessions; role design must treat that
+  field as an authorization input.
+- **Packed client rules are UI hints only.** They do not evaluate relation paths; the server
+  decides.
 - One query per relation per batch of records; no cost when no rule crosses a relation.
 - Evidence: `packages/adula/tests/relation_conditions.spec.ts` on PostgreSQL compares SQL and
   CASL for every operator, null, soft delete and inverted rules, and covers lists, reads,
