@@ -25,5 +25,8 @@ export default class Resource extends BaseCommand {
     this.logger.info(
       'Set the Arabic labels (label: the plural list heading; recordLabel: the singular record noun; label.en and other languages are optional) and fill the resource definition: its fields decide validation, columns and forms. The generated migration embeds the definition as scaffolded: run migration:run, then after adding fields run `node ace adula:resource:migration <name>` for an additive migration of what the table lacks. adula:doctor reports tables that differ from their definitions. Then run the generated security contract.'
     )
+    this.logger.info(
+      `List \`${this.name}\` in the Resources table of docs/domain-model.md with its concept, record features and decision ladder rung (domain-architect skill); adula:doctor reports it until it is listed.`
+    )
   }
 }

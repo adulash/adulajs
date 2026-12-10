@@ -140,6 +140,10 @@
       "kind": "FunctionDeclaration",
       "type": "(objects: BackupObject[], now?: number | undefined, prefix?: string | undefined) => BackupStatus"
     },
+    "assessDomainModel": {
+      "kind": "FunctionDeclaration",
+      "type": "(markdown: string | undefined, resources: readonly { name: string; }[]) => Finding"
+    },
     "Assignment": {
       "kind": "TypeAliasDeclaration",
       "type": "{ id: number; resource: string; resourceLabel: string; recordId: number; recordTitle: string | null; assigneeId: number; assigneeName: string | null; assigneeAvatarUrl?: string | null | undefined; assignedBy: number | null; assignedByName: string | null; assignedByAvatarUrl?: string | null | undefined; kind: string; title: string; note: string | null; dueOn: string | null; status: AssignmentStatus; outcome: string | null; createdAt: string; completedAt: string | null; workflowRunId: string | null; managed: boolean; closeNote: CloseNotePolicy; closeReason: string | null; canComplete: boolean; canCancel: boolean; canDecide?: boolean | undefined; onBehalfOf?: { id: number; name: string | null; } | null | undefined; dueAt?: string | null | undefined; sla?: SlaState | null | undefined; }"
@@ -812,9 +816,17 @@
       "kind": "FunctionDeclaration",
       "type": "(db: Knex<any, any[]>, now?: number | undefined) => Promise<Finding>"
     },
+    "diagnoseDomainModel": {
+      "kind": "FunctionDeclaration",
+      "type": "(root: string, resources: readonly { name: string; }[]) => Promise<Finding>"
+    },
     "DigitsPreference": {
       "kind": "TypeAliasDeclaration",
       "type": "\"latn\" | \"arab\""
+    },
+    "DOMAIN_MODEL_PATH": {
+      "kind": "VariableDeclaration",
+      "type": "\"docs/domain-model.md\""
     },
     "DomainEvent": {
       "kind": "TypeAliasDeclaration",

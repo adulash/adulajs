@@ -38,6 +38,12 @@ test.group('Independent installation contracts', () => {
       assert.match(lock.skills[path], /^[a-f0-9]{64}$/)
       assert.match(await readFile(join(root, path), 'utf8'), new RegExp(`name: ${reviewer}-review`))
     }
+    // The domain architect and its independent reviewer own docs/domain-model.md (#214).
+    for (const skill of ['domain-architect', 'domain-review']) {
+      const path = `.agents/skills/adula-${skill}/SKILL.md`
+      assert.match(lock.skills[path], /^[a-f0-9]{64}$/)
+      assert.match(await readFile(join(root, path), 'utf8'), new RegExp(`name: ${skill}`))
+    }
     const malformed = '<!-- adula:start -->\nUser content without an end marker'
     await writeFile(join(root, 'AGENTS.md'), malformed)
     await assert.rejects(() => syncAgentAssets(root), /Malformed/)

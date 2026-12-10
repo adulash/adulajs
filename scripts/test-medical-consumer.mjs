@@ -78,6 +78,20 @@ await stage('create', async () => {
 await stage('module', async () => {
   for (const resource of resources) await ace(`generate-${resource.name}`, ['adula:resource', resource.name, '--module=medical', '--validator', '--model'])
   await installMedicalModule(target)
+  // The domain architect lists the new resources in the shipped model, so adula:doctor's
+  // domain.model check passes for this system (#215).
+  const modelPath = join(target, 'docs/domain-model.md')
+  const addRows = (text, header, rows) => {
+    const separator = text.indexOf('\n', text.indexOf('\n', text.indexOf(header)) + 1)
+    assert(text.includes(header) && separator > 0, `docs/domain-model.md has no table ${header}`)
+    return `${text.slice(0, separator + 1)}${rows.join('\n')}\n${text.slice(separator + 1)}`
+  }
+  let model = await readFile(modelPath, 'utf8')
+  model = addRows(model, '| Concept | Owner application |', resources.map((resource) =>
+    `| ${resource.label.en} (${resource.label.ar}) | medical | \`${resource.name}\` | medical | Acceptance consumer. |`))
+  model = addRows(model, '| Resource | Application |', resources.map((resource) =>
+    `| \`${resource.name}\` | medical | ${resource.label.en} | Defaults | 4: a resource of the medical acceptance application. |`))
+  await writeFile(modelPath, model)
   // Application-owned Drive configuration makes isolated recovery use a separate disk root.
   const drivePath = join(target, 'config/drive.ts')
   await writeFile(drivePath, (await readFile(drivePath, 'utf8')).replace("location: app.makePath('storage/uploads')", "location: process.env.MEDICAL_UPLOADS_ROOT ?? app.makePath('storage/uploads')"))

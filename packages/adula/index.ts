@@ -353,6 +353,11 @@ export type {
   StorageMigrationResult,
 } from './src/attachments/storage_migrate.js'
 export { diagnoseAttachments } from './src/attachments/doctor.js'
+export {
+  assessDomainModel,
+  diagnoseDomainModel,
+  DOMAIN_MODEL_PATH,
+} from './src/commands/domain_model.js'
 export { Settings, sequence, formatSequence, notify } from './src/services/settings.js'
 export type { SequenceOptions } from './src/services/settings.js'
 export type {
