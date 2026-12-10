@@ -12,6 +12,16 @@
   takes an optional resource lookup, and `buildAbility(rules, schemas)` refuses a stored path whose
   target field no longer exists.
 
+* Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
+  and a retype operation, one profile per unit for each application, an optional unit code
+  with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two
+  levels above the parent) and ADR 058 (sign-in as a property of the person, separate from
+  `disabled_at`, activated through the invitation flow, with per-application person
+  profiles).
+
+* Dependency security fix: the queue dashboard's `monaco-editor` now resolves `dompurify` 3.5.1
+  (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES bypass, high), so `pnpm audit --prod --audit-level high` passes again.
+
 ## 2.6.0 — 2026-12-02
 
 * Notifications lead to where the reader acts on them, and back. A notification may name a
