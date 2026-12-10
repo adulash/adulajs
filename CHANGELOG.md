@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Dependency security fix: the queue dashboard's `monaco-editor` now resolves `dompurify` 3.5.1
+  (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES bypass, high), so `pnpm audit --prod --audit-level high` passes again.
+
 * Applications integrate instead of duplicating each other (#214). A managed `domain-architect`
   skill owns the project file `docs/domain-model.md` (concepts with one owner application and
   resource, readers, application interfaces, every resource with its record features and
