@@ -18,9 +18,9 @@
   create-adulajs; run `node ace adula:install` to update the managed rules and skills.
 * `adula:doctor` checks the domain model (#215): the `domain.model` finding fails when a
   registered resource is missing from the Resources table of `docs/domain-model.md`, or when a
-  concept does not name exactly one owner resource. A system without the file, or with a file
-  in another format, is warned, not failed, so an upgrade keeps its doctor run green until the
-  architect writes the model.
+  concept does not name exactly one owner resource, or when the file lacks those tables. A
+  system without the file is warned, not failed, so an upgrade keeps its doctor run green until
+  the architect writes the model (a proposal awaiting the owner's approval).
   `assessDomainModel`, `diagnoseDomainModel` and `DOMAIN_MODEL_PATH` are exported.
 * `capabilities.md` describes role assignment per organization unit (#216): a role assigned in
   a unit (`user_roles.org_unit_id`) applies only to scoped records of that unit and its

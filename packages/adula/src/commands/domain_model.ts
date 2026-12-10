@@ -54,7 +54,7 @@ const named = (cell: string | undefined) =>
  * Compares the registry with docs/domain-model.md: every registered resource must be listed
  * in the Resources table, and every concept of the Concepts table must have exactly one owner
  * resource. A system without the file (one upgrading from an earlier minor release) is warned,
- * not failed, until its domain architect writes the model.
+ * not failed, until its domain architect writes the model; a file without the tables fails.
  */
 export function assessDomainModel(
   markdown: string | undefined,
@@ -69,13 +69,6 @@ export function assessDomainModel(
     }
   const listed = domainModelTable(markdown, 'Resources')
   const concepts = domainModelTable(markdown, 'Concepts')
-  // A file the project wrote earlier in another format is not failed by an upgrade.
-  if (!listed && !concepts)
-    return {
-      check,
-      status: 'warn',
-      message: `${DOMAIN_MODEL_PATH} has neither a "## Concepts" nor a "## Resources" table; rewrite it in the format of node_modules/adula/build/agent/domain-model.template.md with the domain-architect skill. Once the tables exist, an unlisted resource or a concept without exactly one owner resource fails this check`,
-    }
   const problems: string[] = []
   if (!listed) problems.push('it has no table under "## Resources"')
   if (!concepts) problems.push('it has no table under "## Concepts"')

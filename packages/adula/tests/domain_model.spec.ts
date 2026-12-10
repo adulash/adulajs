@@ -111,12 +111,13 @@ test.group('Domain model check', () => {
     const finding = assessDomainModel(noTable, resources)
     assert.equal(finding.status, 'fail')
     assert.include(finding.message, 'no table under "## Resources"')
-    // A file the project wrote in another format is warned on upgrade, not failed.
+    // A file that exists without the tables fails: only an absent file is warned.
     const other = assessDomainModel('# Domain\n\nCustomers belong to sales.\n', resources)
-    assert.equal(other.status, 'warn')
+    assert.equal(other.status, 'fail')
+    assert.include(other.message, 'no table under "## Concepts"')
     // Tables inside fenced examples are not the model; GFM variants of the real ones are.
     const fenced = '```md\n' + model(complete) + '\n```\n'
-    assert.equal(assessDomainModel(fenced, resources).status, 'warn')
+    assert.equal(assessDomainModel(fenced, resources).status, 'fail')
     const variants = model(complete)
       .replace('## Resources', '##  Resources ##')
       .replace('|---|---|---|---|---|\n| `employees`', '|:--|--|--|--|--|\n| `employees`')
