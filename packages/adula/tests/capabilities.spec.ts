@@ -258,12 +258,11 @@ test.group('Capability catalog', () => {
   })
 
   test('every public export is a catalog service or a listed exception', ({ assert }) => {
-    const catalog = capabilityCatalog()
+    // Only the services list or an explicit exception counts; a name merely quoted in the
+    // catalog prose is not a listed service.
     const services = new Set(Object.values(CAPABILITY_SERVICES).flat())
     const excepted = new Set(Object.values(NOT_CATALOG_SERVICES).flat())
-    const missing = Object.keys(adula).filter(
-      (name) => !services.has(name) && !excepted.has(name) && !catalog.includes(`\`${name}\``)
-    )
+    const missing = Object.keys(adula).filter((name) => !services.has(name) && !excepted.has(name))
     assert.deepEqual(
       missing,
       [],
