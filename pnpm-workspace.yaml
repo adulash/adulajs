@@ -14,7 +14,7 @@ minimumReleaseAgeExclude:
   - lucide-react@1.47.0
 overrides:
   eslint-plugin-react>eslint: 10.16.0
-  monaco-editor>dompurify: 3.4.17
+  monaco-editor>dompurify: 3.5.1
   node-cron>uuid: 11.1.1
   "@queuedash/api>zod": ^4.6.7
   "@queuedash/ui>zod": ^4.6.7
