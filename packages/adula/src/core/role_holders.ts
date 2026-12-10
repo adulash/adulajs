@@ -79,8 +79,9 @@ export class RoleHolders {
    * the unit at `unitPath`: those it is assigned
    * to at that unit, or, when none, at the nearest ancestor unit that has holders. The
    * same rule as the workflow `{ manager: roleKey }` target. Deployment-wide assignments
-   * are not per-unit and do not count; an unknown role or unit has no holders, and a
-   * malformed path throws. Sorted ids.
+   * are not per-unit and do not count. An unknown role has no holders. The path is matched
+   * by its ancestors whether or not a unit has that exact path, so '1.2.999' answers
+   * with the holders of 1.2. A malformed path throws. Sorted ids.
    */
   at(unitPath: string, role: string, options: RoleHoldersOptions = {}): Promise<number[]> {
     return nearestRoleHolders(options.db ?? this.db, role, [unitPath])

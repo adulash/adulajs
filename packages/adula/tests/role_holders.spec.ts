@@ -45,6 +45,8 @@ test.group('RoleHolders', (group) => {
     assert.deepEqual(await holders.at('1.2.4', 'رئيس الوحدة'), [3])
     assert.deepEqual(await holders.at('1.2.4', 'missing_role'), [])
     assert.deepEqual(await holders.at('9.99', 'unit_head'), [])
+    // A path is matched by its ancestors, whether or not a unit has that exact path.
+    assert.deepEqual(await holders.at('1.2.999', 'unit_head'), [3])
     // Any ltree label is a path, as unit paths created outside the kit may be.
     assert.deepEqual(await holders.at('outside_root.b-1', 'unit_head'), [])
     await assert.rejects(() => holders.at("1'; DROP TABLE roles; --", 'unit_head'), /unit path/)

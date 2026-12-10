@@ -330,7 +330,8 @@ await holders.of(17, '1.2.4')
 
 `at` uses the rule of the workflow `{ manager: roleKey }` target (ADR 044), and the engine calls
 the same code: disabled users never hold a role, deployment-wide assignments (no unit) are not
-holders «at» a unit, and an unknown role or unit has no holders. `of` returns nothing for a
+holders «at» a unit, and an unknown role has no holders. A path is matched by its ancestors
+whether or not a unit has that exact path: `at('1.2.999', key)` answers with the holders of 1.2. `of` returns nothing for a
 disabled user. Note the asymmetry: a deployment-wide assignment is listed by `of` (with
 `unitPath: null`) but never makes its holder a unit's holder in `at`. Neither checks the user's unit membership; record access additionally intersects
 role scope with the user's units (ADR 002). Both accept `{ db }` to read inside a transaction,
