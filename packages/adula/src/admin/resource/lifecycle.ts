@@ -24,6 +24,7 @@ import {
   requireRecord,
   type ResourceContext,
   withLinks,
+  loadRelated,
 } from './shared.js'
 
 /** The parent record an inline write belongs to, with the action taken on that parent. */
@@ -302,7 +303,12 @@ export async function transition(
     if (reasonField) values[resource.fields[reasonField].column ?? columnName(reasonField)] = reason
     const [row] = await trx(name).where({ id }).update(values).returning('*')
     // manyToMany links are not columns; the response carries them like show().
-    const [saved] = await withLinks(trx, resource, [fromRow(row, resource)])
+    const [saved] = await loadRelated(
+      trx,
+      resource,
+      await withLinks(trx, resource, [fromRow(row, resource)]),
+      ability
+    )
     await audit(
       ctx,
       trx,

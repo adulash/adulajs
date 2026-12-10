@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Role rule conditions cross one `belongsTo` level (ADR 056): `{ 'plan.clinician': '$actor.id' }`
+  or `{ 'employee.facility': 'KHN' }` grant records by a field of the linked record, so an
+  application no longer copies that value into its own resource. SQL tests it with `EXISTS` over
+  the live (not soft-deleted) target and the record check reads the same record (`loadRelated`,
+  now exported), with parity tests on PostgreSQL. Deeper or non-belongsTo paths and unknown
+  fields, and deny (inverted) rules on a relation, are refused when the role is saved or its
+  module registered; the role screen offers each path as «الخطة › الطبيب». `conditionSql`
+  takes an optional resource lookup.
+
 ## 2.6.0 — 2026-12-02
 
 * Notifications lead to where the reader acts on them, and back. A notification may name a

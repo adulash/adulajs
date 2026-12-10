@@ -1,7 +1,13 @@
 import type { Module, Resource } from './types.js'
 import { assertLabel, identifier, joinTable } from './define_resource.js'
 import { assertPrintTemplateColumns } from '../integrations/print_templates.js'
-import { choiceSql } from '../auth/sql.js'
+import { choiceSql, conditionSql } from '../auth/sql.js'
+import {
+  actorConditionField,
+  resolveActorConditions,
+  usesActor,
+  type Conditions,
+} from '../auth/conditions.js'
 import { yearlySequence } from '../services/settings.js'
 
 export class ResourceRegistry {
@@ -106,6 +112,29 @@ export class ResourceRegistry {
           }
       assertPrintTemplateColumns(resource, next)
     }
+    // A relation condition in a shipped role (`'plan.user'`) must cross one belongsTo of its
+    // subject to a field that accepts conditions; refused here, before any role is installed.
+    const lookup = (name: string) => (next.has(name) ? next.get(name) : undefined)
+    for (const module of next.#modules.values())
+      for (const role of module.defaultRoles ?? [])
+        for (const rule of role.rules)
+          for (const [field, value] of Object.entries(rule.conditions ?? {})) {
+            if (!field.includes('.')) continue
+            try {
+              const subject = lookup(rule.subject)
+              if (!subject) throw new Error('relation conditions need a resource subject')
+              if (rule.inverted) throw new Error('inverted rules cannot use relation conditions')
+              const condition = { [field]: value } as Conditions
+              if (usesActor(condition) && !actorConditionField(subject, field, lookup))
+                throw new Error('$actor.id needs a user, createdBy or updatedBy target field')
+              // The current user is an id at request time; validate the placeholder as one.
+              conditionSql(resolveActorConditions(condition, 1), subject, lookup)
+            } catch (error) {
+              throw new Error(
+                `Module ${module.name}: role ${role.key} condition ${field}: ${(error as Error).message}`
+              )
+            }
+          }
     this.#resources = next.#resources
     this.#owners = next.#owners
     this.#modules = next.#modules

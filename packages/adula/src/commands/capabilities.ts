@@ -174,7 +174,7 @@ export function capabilityCatalog(
     '',
     `Resource options: ${RESOURCE_OPTIONS.join(', ')}.`,
     '',
-    `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request.`,
+    `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request. A condition may cross one belongsTo level to a field of the linked record (\`{ 'plan.clinician': '${ACTOR_ID}' }\`, \`{ 'employee.facility': 'KHN' }\`): SQL tests it with EXISTS over the live (not soft-deleted) record, CASL reads that record (\`loadRelated\`), and a missing or deleted link matches nothing, so deny rules cannot use it. Deeper paths, non-belongsTo paths and unknown fields are refused when the role or module is registered. Use it instead of copying a related value into the resource.`,
     '',
     `Workflow steps: ${WORKFLOW_STEPS.join(', ')}. Workflow and step names: ${WORKFLOW_NAME_RULE} (for example release_approval, notify_approved).`,
     '',
