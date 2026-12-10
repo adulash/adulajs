@@ -3,8 +3,8 @@
 This file belongs to the project. The domain architect
 (`.agents/skills/adula-domain-architect/SKILL.md`) writes it, and the owner approves it before
 the first application and at every change of a concept's owner. `node ace adula:doctor` fails
-when a registered resource is missing from Resources, or when a concept has more than one owner
-resource.
+when a registered resource is missing from Resources, or when a concept does not have exactly
+one owner resource.
 
 Status: the reference system's normal runtime registers no application. Its applications are
 acceptance consumers that tests register (ADR 017), and this model describes them. Each one
