@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* `RoleHolders` answers who holds a role in the organization tree: `at(unitPath, roleKey)` gives
+  the active holders assigned at the unit or, failing that, the nearest ancestor unit, and
+  `of(userId, unitPath)` the roles a user holds effective there (unit assignments nearest first,
+  then deployment-wide ones; none for a disabled user). The workflow engine's
+  `{ manager: roleKey }` escalation target now uses the same code, so there is one
+  implementation. Exported with the `RoleHolding` and `RoleHoldersOptions` types; documented in
+  `capabilities.md`.
+
 * Dependency security fix: the queue dashboard's `monaco-editor` now resolves `dompurify` 3.5.1
   (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES bypass, high), so `pnpm audit --prod --audit-level high` passes again.
 

@@ -302,10 +302,36 @@ manager: {
 
 `to` is any recipient (`{ role }`, `{ users }`, `'submitter'`, a function) or
 `{ manager: roleKey }`: holders of that role scoped to the approver's organizational
-unit, or to the nearest ancestor unit. Schedule the `sla:` job family
+unit, or to the nearest ancestor unit (the same rule as `RoleHolders.at`, below). Schedule the `sla:` job family
 (`node ace sla:evaluate`, every minute; the reference `start/scheduler.ts` does).
 Each pass sends one reminder per approval and escalates each overdue step once
 (`workflow_escalations`), through the message templates `workflow.sla_due_soon`,
 `workflow.sla_overdue` and `workflow.sla_escalated`. My tasks and the record's
 workflow panel show the state: «في الموعد»، «يقترب الموعد»، «متأخر». SLA hours are
 wall-clock hours (no business calendar).
+
+## Role holders in the organization tree
+
+A role may be assigned at an organizational unit (`user_roles.org_unit_id`): it then applies
+to that unit and the units below it. `RoleHolders` answers the two questions applications
+otherwise compute by hand from global roles:
+
+```ts
+import { RoleHolders } from 'adula'
+
+const holders = new RoleHolders(db)
+// Active users holding the role at unit 1.2.4, or at the nearest ancestor unit that has any.
+await holders.at('1.2.4', 'clinic_head') // [17]
+// The roles user 17 holds effective at unit 1.2.4: nearest unit first, then deployment-wide.
+await holders.of(17, '1.2.4')
+// [{ roleId: 3, key: 'clinic_head', name: 'رئيس العيادة', unitPath: '1.2' },
+//  { roleId: 5, key: 'reviewer', name: 'مراجع', unitPath: null }]
+```
+
+`at` uses the rule of the workflow `{ manager: roleKey }` target (ADR 044), and the engine calls
+the same code: disabled users never hold a role, deployment-wide assignments (no unit) are not
+holders «at» a unit, and an unknown role or unit has no holders. `of` returns nothing for a
+disabled user. Note the asymmetry: a deployment-wide assignment is listed by `of` (with
+`unitPath: null`) but never makes its holder a unit's holder in `at`. Neither checks the user's unit membership; record access additionally intersects
+role scope with the user's units (ADR 002). Both accept `{ db }` to read inside a transaction,
+and a malformed unit path throws.

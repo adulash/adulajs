@@ -174,7 +174,7 @@ export function capabilityCatalog(
     '',
     `Resource options: ${RESOURCE_OPTIONS.join(', ')}.`,
     '',
-    `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request.`,
+    `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request. A role may be assigned at an organizational unit (\`user_roles.org_unit_id\`) and applies there and below; \`new RoleHolders(db).at(unitPath, roleKey)\` gives its active holders at the unit or the nearest ancestor with any (the workflow \`{ manager }\` rule), and \`.of(userId, unitPath)\` the roles a user holds effective there. Use it instead of computing «the role in this unit» from global roles.`,
     '',
     `Workflow steps: ${WORKFLOW_STEPS.join(', ')}. Workflow and step names: ${WORKFLOW_NAME_RULE} (for example release_approval, notify_approved).`,
     '',

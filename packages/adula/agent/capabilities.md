@@ -32,7 +32,7 @@ Field options: required, unique (partial, active rows), sortable, searchable (ge
 
 Resource options: scoped (required), scope.from (the unit follows a required belongsTo parent), title (fields that name the record in relations, pickers, tasks and approvals), submittable (docStatus, submit/cancel/amend-by-copy), version (optimistic locking, default with submittable), unique (composite combinations of fields, partial over active rows), list / form / show / serialize / hidden, actions, hooks.beforeSave / hooks.afterSave, validator / model (optional: without validator a VineJS validator is derived from the fields).
 
-Role rule conditions: $eq, $ne, $in, $lt, $gt, $like on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. `$actor.id` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request.
+Role rule conditions: $eq, $ne, $in, $lt, $gt, $like on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. `$actor.id` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request. A role may be assigned at an organizational unit (`user_roles.org_unit_id`) and applies there and below; `new RoleHolders(db).at(unitPath, roleKey)` gives its active holders at the unit or the nearest ancestor with any (the workflow `{ manager }` rule), and `.of(userId, unitPath)` the roles a user holds effective there. Use it instead of computing «the role in this unit» from global roles.
 
 Workflow steps: condition, update, notify, approval, decision, delay, http, end. Workflow and step names: use lower-case letters, digits and underscores, starting with a letter (for example release_approval, notify_approved).
 
