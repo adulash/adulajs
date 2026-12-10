@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* The medical acceptance consumer expects the uniform 422 that AdulaJS has answered since #130
+  for a link to an out-of-scope record, and checks that it is identical to the answer for a
+  record that does not exist, so it never reveals that the record exists (#232). The core test
+  of reference checks asserts the same message for a foreign and an unknown parent. The
+  Performance workflow also runs when the consumer's tests change, so such a failure no longer
+  waits for an unrelated change to the harness.
+
 * Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
   and a retype operation, one profile per unit for each application, an optional unit code
   with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two

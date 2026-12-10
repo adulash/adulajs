@@ -224,12 +224,17 @@ test.group('Resource writes: reference checks and the organization unit', (group
       Number(saved.id)
     )
     assert.equal(edited.title, 'محدث')
-    // Linking another record of unit 1.3 is refused like an unknown one, naming the field.
+    // Linking another record of unit 1.3 is refused like an unknown one, naming the field,
+    // with the same message: the answer never reveals that the record exists (#232).
     const foreign = await createParent('خارجي', 3)
     const refused = await fieldFailure(() =>
       service.save('rd_items', unitA, { parentId: foreign, version: 2 }, Number(saved.id))
     )
     namesField(assert, refused, 'parentId')
+    const unknown = await fieldFailure(() =>
+      service.save('rd_items', unitA, { parentId: 999999, version: 2 }, Number(saved.id))
+    )
+    assert.deepEqual(unknown.messages, refused.messages)
   })
 
   test('a link changed by a hook is checked like a submitted one', async ({ assert }) => {
