@@ -12,7 +12,8 @@ export default {
   dependsOn: [],
   resources: [supplyCategories, suppliers, supplierEvaluations],
   // The consumer of application pages (#217): «مواعيد المراجعة» is the first tab, then the
-  // lists of categories and suppliers; the evaluations list is `nav: false`, the page shows it.
+  // suppliers list (`tabs` orders them), then the categories; the evaluations list is
+  // `nav: false`, the page shows it.
   pages: [
     {
       key: 'reviews',
@@ -22,6 +23,7 @@ export default {
       icon: 'calendar-clock',
     },
   ],
+  tabs: ['reviews', 'suppliers'],
   defaultRoles: [
     {
       key: 'suppliers_manager',

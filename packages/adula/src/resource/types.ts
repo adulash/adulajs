@@ -520,6 +520,12 @@ export type Module = {
    * its resources (#217). Each route lies under `/<name>`.
    */
   pages?: readonly ModulePage[]
+  /**
+   * The order of the application's tabs, by page key and resource name, so pages and resource
+   * lists may interleave (#217). Tabs it does not name follow in the default order: pages,
+   * then resource lists.
+   */
+  tabs?: readonly string[]
   /** Versioned workflows of this module's submittable resources (phase 4). */
   workflows?: readonly WorkflowDefinition[]
   /**

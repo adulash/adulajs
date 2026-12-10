@@ -262,8 +262,10 @@ per application, the administration's pattern: the entry opens the application's
 and the application's pages are the same row of tabs under the header (`PageTabs`, shared with
 the administration). The tabs come from the server (`ResourceService.applications`): the
 designed pages a module declares in `pages`, then its resource lists, minus those with
-`nav: false`. Owner's decision (2026-12-08): every title shown is active, so an application
-without a tab for the user is not shown and no entry is disabled or marked "coming soon".
+`nav: false`, unless the module orders them in `tabs`. Owner's decision on "coming soon"
+titles, 2026-12-08: «لم أطلبها، والمطلوب أن تظهر العناوين نشطة». So every title shown is
+active: an application without a tab for the user is not shown, and no entry is disabled or
+marked "coming soon".
 In the icon rail each application is one icon link with its name as a tooltip, replacing the
 menu of its pages; the top layout keeps its drop-down menus, now listing the tabs. Page icons
 come from the project-owned `components/page_icons.ts` by key, as module icons come from

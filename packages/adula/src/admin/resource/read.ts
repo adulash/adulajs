@@ -72,7 +72,8 @@ export function navigation(ctx: ResourceContext, actor: Actor): ResourceNavigati
 
 /**
  * The applications the actor may open, each with its tabs (#217): its designed pages
- * (`Module.pages`), then the lists of its resources, in declared order. A page shows when the
+ * (`Module.pages`), then the lists of its resources, in declared order, or in the module's
+ * `tabs` order. A page shows when the
  * actor holds its action on its resource; an application without a tab is left out, so every
  * entry opens a page that works. Labels are Arabic; `localizeApplications` translates them.
  */
@@ -107,7 +108,12 @@ export function applications(ctx: ResourceContext, actor: Actor): ApplicationNav
       label: resource.label.ar,
       href: `/resources/${resource.name}`,
     }))
+    // The module's `tabs` order first, then the tabs it does not name in the default order.
+    const order = new Map((module.tabs ?? []).map((key, index) => [key, index]))
     const tabs = [...pages, ...lists]
+      .map((tab, index) => ({ tab, rank: order.get(tab.key) ?? order.size + index }))
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ tab }) => tab)
     if (!tabs.length) return []
     return [{ name: module.name, label: module.label.ar, href: tabs[0].href, tabs }]
   })

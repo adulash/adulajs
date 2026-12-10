@@ -6,7 +6,8 @@
   lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
   that show the tab, an icon key); the registry refuses a duplicate key or route, a route
   outside the application, a resource outside it or its dependencies, and an action the
-  resource does not offer. A resource may declare `nav: false` to leave the menu when a page
+  resource does not offer. `Module.tabs` may order pages and resource lists together by key
+  (the others follow in the default order). A resource may declare `nav: false` to leave the menu when a page
   shows it. `ResourceService.applications(actor)` returns each application the actor may
   open with its tabs, its pages first and then its resource lists, and the shell receives it
   as the `applications` prop; `navigation()` keeps its shape. The sidebar, the icon rail and

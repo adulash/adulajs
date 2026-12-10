@@ -99,6 +99,20 @@ test.group('Application pages and navigation (#217)', () => {
         suppliersModule([{ ...reviews, resource: 'employees' }], { dependsOn: ['people'] }),
       ])
     )
+    // A module named like a framework address cannot have pages under it.
+    assert.throws(
+      () =>
+        new ResourceRegistry().register([
+          {
+            name: 'resources',
+            label: { ar: 'موارد' },
+            dependsOn: [],
+            resources: [resource('things')],
+            pages: [{ ...reviews, route: '/resources/board', resource: 'things' }],
+          },
+        ]),
+      /an address of the framework/
+    )
     assert.throws(
       () => resource('broken', { nav: 'no' as unknown as boolean }),
       /nav must be true or false/
@@ -179,5 +193,52 @@ test.group('Application pages and navigation (#217)', () => {
     // A role that reads a resource only for record titles gets no page on it (#141).
     const titleOnly = actor([{ subject: 'evaluations', action: 'view', fields: ['name'] }])
     assert.deepEqual(service.applications(titleOnly), [])
+  })
+
+  test('a module may interleave its pages and resource lists in `tabs`', ({ assert }) => {
+    const pages = [
+      { ...reviews, resource: 'evaluations' },
+      {
+        key: 'intake',
+        label: { ar: 'تسجيل مورد' },
+        route: '/suppliers/intake',
+        resource: 'suppliers',
+      },
+    ]
+    const keys = (tabs?: string[]) => {
+      const registry = new ResourceRegistry().register([suppliersModule(pages, { tabs })])
+      const [app] = new ResourceService(db, registry).applications(
+        actor([{ subject: 'all', action: 'manage' }])
+      )
+      return { keys: app.tabs.map((tab) => tab.key), href: app.href }
+    }
+    // Without `tabs`, pages then lists, as declared.
+    assert.deepEqual(keys().keys, ['reviews', 'intake', 'categories', 'suppliers'])
+    // Named tabs first, in their order; the others follow in the default order.
+    assert.deepEqual(keys(['suppliers', 'reviews']), {
+      keys: ['suppliers', 'reviews', 'intake', 'categories'],
+      href: '/resources/suppliers',
+    })
+    // A hidden list (`nav: false`) or a tab the actor cannot see is simply absent.
+    assert.deepEqual(keys(['evaluations', 'intake']).keys, [
+      'intake',
+      'reviews',
+      'categories',
+      'suppliers',
+    ])
+    const register =
+      (tabs: string[], extra: ModulePage[] = []) =>
+      () =>
+        new ResourceRegistry().register([suppliersModule([...pages, ...extra], { tabs })])
+    assert.throws(register(['missing']), /tabs names no page or resource: missing/)
+    assert.throws(register(['reviews', 'reviews']), /tabs repeats reviews/)
+    // A page key may not also name a resource of the module: `tabs` could not tell them apart.
+    assert.throws(
+      register(
+        [],
+        [{ ...reviews, key: 'suppliers', route: '/suppliers/list', resource: 'suppliers' }]
+      ),
+      /the key names a resource of the module/
+    )
   })
 })

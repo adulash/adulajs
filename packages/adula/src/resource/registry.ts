@@ -148,6 +148,41 @@ const PAGE_KEY = /^[a-z][a-z0-9_]{0,62}$/
 /** A page address: `/<module>` or beneath it, plain segments without parameters or a query. */
 const PAGE_SEGMENT = /^[a-z0-9][a-z0-9_-]*$/
 
+/**
+ * First address segments the framework and the starter serve themselves. A module with one
+ * of these names cannot have pages: its `/<module>` routes would collide with theirs.
+ */
+export const FRAMEWORK_PATHS: readonly string[] = [
+  'account',
+  'admin',
+  'api',
+  'approvals',
+  'assets',
+  'assistant',
+  'attachments',
+  'auth',
+  'dashboards',
+  'delegations',
+  'health',
+  'impersonation',
+  'imports',
+  'invitations',
+  'login',
+  'logout',
+  'my_tasks',
+  'notifications',
+  'oauth',
+  'password',
+  'resources',
+  'setup',
+  'signup',
+  'tokens',
+  'uploads',
+  'users',
+  'webhooks',
+  'workflows',
+]
+
 /** The base address of an application's pages (#217). */
 export function moduleBasePath(module: string) {
   return `/${module}`
@@ -162,6 +197,10 @@ function assertModulePages(registry: ResourceRegistry, module: Module) {
   const keys = new Set<string>()
   const routes = new Set<string>()
   const base = moduleBasePath(module.name)
+  if (module.pages?.length && FRAMEWORK_PATHS.includes(module.name))
+    throw new Error(
+      `Module ${module.name}: its pages would be served at ${base}, an address of the framework`
+    )
   for (const page of module.pages ?? []) {
     const where = `Module ${module.name}: page ${String(page?.key)}`
     if (typeof page?.key !== 'string' || !PAGE_KEY.test(page.key))
@@ -192,5 +231,17 @@ function assertModulePages(registry: ResourceRegistry, module: Module) {
       throw new Error(`${where}: ${page.resource} does not offer ${action}`)
     if (page.icon !== undefined && (typeof page.icon !== 'string' || !page.icon.trim()))
       throw new Error(`${where}: icon must be a non-empty key`)
+    // `tabs` names pages and resource lists alike, so a key may not be both.
+    if (module.resources.some((resource) => resource.name === page.key))
+      throw new Error(`${where}: the key names a resource of the module`)
+  }
+  if (module.tabs === undefined) return
+  const tabs = new Set([...keys, ...module.resources.map((resource) => resource.name)])
+  const seen = new Set<string>()
+  for (const tab of module.tabs) {
+    if (typeof tab !== 'string' || !tabs.has(tab))
+      throw new Error(`Module ${module.name}: tabs names no page or resource: ${String(tab)}`)
+    if (seen.has(tab)) throw new Error(`Module ${module.name}: tabs repeats ${tab}`)
+    seen.add(tab)
   }
 }

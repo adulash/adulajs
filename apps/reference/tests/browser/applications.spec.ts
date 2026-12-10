@@ -9,7 +9,8 @@ const theme = process.env.ADULA_TEST_THEME ?? 'light'
 
 /**
  * Applications as one sidebar entry with their tabs in the page (#217): the suppliers example
- * declares «مواعيد المراجعة» (`pages`), lists categories and suppliers, and leaves the
+ * declares «مواعيد المراجعة» (`pages`), orders it before the suppliers list and the
+ * categories (`tabs`), and leaves the
  * evaluations list out (`nav: false`) because the page shows it.
  */
 test.group('Application pages and tabs in the browser (#217)', (group) => {
@@ -73,8 +74,8 @@ test.group('Application pages and tabs in the browser (#217)', (group) => {
     const tabs = page.getByRole('tablist', { name: 'صفحات التطبيق: الموردون' })
     assert.deepEqual(await tabs.getByRole('tab').allTextContents(), [
       'مواعيد المراجعة',
-      'فئات التوريد',
       'الموردون',
+      'فئات التوريد',
     ])
     assert.equal(
       await tabs.getByRole('tab', { name: 'مواعيد المراجعة' }).getAttribute('aria-selected'),

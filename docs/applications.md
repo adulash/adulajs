@@ -93,9 +93,15 @@ export default {
   behind `middleware.auth()`, and read the records through `ResourceService` so the page shows
   only what the viewer may see; the tab is presentation, the route's authorization decides.
 - `resource` belongs to the application or to one it depends on, and offers `action`.
+- A module named like a framework address (`resources`, `admin`, `dashboards`, `account` …)
+  cannot have pages: the registry refuses them, since its routes would collide.
 - A resource that a designed page shows declares `nav: false`: its list leaves the menu and
   the tabs, while its routes, API and permissions stay as they were.
 - `icon` names a key of the project-owned `inertia/components/page_icons.ts`; add keys there.
+- `tabs` (optional) orders the tabs by page key and resource name, so pages and lists may
+  interleave: `tabs: ['reviews', 'suppliers']` puts the suppliers list right after the page.
+  Tabs it does not name follow in the default order. A page key may not also name one of the
+  module's resources.
 
 `ResourceService.applications(actor)` returns this structure, and the shell receives it as the
 `applications` page prop. `navigation(actor)` keeps its earlier shape (one link per listed
