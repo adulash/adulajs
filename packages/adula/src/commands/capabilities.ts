@@ -60,6 +60,9 @@ export const RESOURCE_OPTIONS = [
   'hooks.beforeSave / hooks.afterSave',
   'validator / model (optional: without validator a VineJS validator is derived from the fields)',
 ]
+/** Role assignment per organization unit (user_roles.org_unit_id), as ActorStore applies it. */
+export const ROLE_ASSIGNMENT =
+  "a role is assigned system-wide or in one organization unit (`UsersAdmin.assignRole(actorId, userId, roleId, orgUnitId)`, stored in `user_roles.org_unit_id`). A system-wide role applies its rules in every unit the user is a member of. A role assigned in a unit applies its rules only to scoped records of that unit and its descendants, still within the user's unit memberships, and grants nothing on central (`scoped: false`) resources; privileged field access (`permissionLevel`) comes only from system-wide roles. Workflow SLA escalation `{ manager: roleKey }` goes to the holders of the role assigned in the approver's unit or the nearest ancestor unit (system-wide holders and the approver are not counted); approval and notify recipients `{ role }` are every active holder of the role, whatever the unit, and an approval keeps only those who can view the record."
 export const CONDITION_OPERATORS = ['$eq', '$ne', '$in', '$lt', '$gt', '$like']
 export const WORKFLOW_STEPS = [
   'condition',
@@ -86,6 +89,7 @@ export const SERVICES: Record<string, string[]> = {
     'accessibleBy',
     'ActorStore',
     'packedResourceRules',
+    'serialize',
   ],
   'Records and collaboration': [
     'RecordCollaboration',
@@ -93,7 +97,9 @@ export const SERVICES: Record<string, string[]> = {
     'Assignments',
     'SavedViews',
     'logActivity',
+    'ActivityAdmin',
   ],
+  'Lists and dashboards': ['BulkActions', 'defineBulkActions', 'Dashboards', 'defineDashboard'],
   'Documents and workflows': [
     'defineWorkflow',
     'WorkflowEngine',
@@ -107,6 +113,13 @@ export const SERVICES: Record<string, string[]> = {
     'deliverNotificationMail',
     'listenForNotifications',
     'NotificationsAdmin',
+    'NotificationChannels',
+    'inAppChannel',
+    'mailChannel',
+    'httpNotificationChannel',
+    'HttpChannelSettings',
+    'MailSettings',
+    'MailDeliveryTest',
   ],
   'Integration': [
     'Webhooks',
@@ -116,10 +129,22 @@ export const SERVICES: Record<string, string[]> = {
     'apiClientSource',
     'ImportBatches',
     'xlsxImportAdapter',
+    'csvImportAdapter',
+    'importFile',
     'renderPrintHtml',
     'htmlToPdf',
+    'PrintTemplates',
+    'SyncJobs',
+    'defineSyncJob',
   ],
-  'Security': ['UserInvitations', 'UsersAdmin', 'RolesAdmin'],
+  'Security': ['UserInvitations', 'UsersAdmin', 'RolesAdmin', 'TwoFactor'],
+  'Organization and people': [
+    'OrgUnitsAdmin',
+    'moveOrgUnit',
+    'UserAvatars',
+    'UserPreferences',
+    'definePreference',
+  ],
   'Data and operations': [
     'sequence',
     'Settings',
@@ -127,11 +152,16 @@ export const SERVICES: Record<string, string[]> = {
     'publishOutbox',
     'consumeEvent',
     'recordMutation',
-    'moveOrgUnit',
+    'LookupsAdmin',
+    'SequencesAdmin',
     'migrateStorage',
     'verifyBackup',
+    'CloudBackups',
     'runtimeHealth',
+    'InitialSetup',
+    'Appearance',
   ],
+  'Assistant': ['Assistant', 'AssistantSettings'],
 }
 export const EXTENSION_POINTS = [
   'Resource hooks (beforeSave, afterSave) inside the save transaction',
@@ -175,6 +205,8 @@ export function capabilityCatalog(
     `Resource options: ${RESOURCE_OPTIONS.join(', ')}.`,
     '',
     `Role rule conditions: ${CONDITION_OPERATORS.join(', ')} on scalar fields; unsupported conditions are refused. Organization scope is always added with AND. \`${ACTOR_ID}\` names the signed-in user on user fields, createdBy and updatedBy ($eq, $ne, $in), bound per request.`,
+    '',
+    `Role assignment: ${ROLE_ASSIGNMENT}`,
     '',
     `Workflow steps: ${WORKFLOW_STEPS.join(', ')}. Workflow and step names: ${WORKFLOW_NAME_RULE} (for example release_approval, notify_approved).`,
     '',
