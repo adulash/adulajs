@@ -13,6 +13,12 @@
   raw reads of another application's tables once declared application interfaces exist, and
   workarounds without a GAPS.md number. New systems get an empty `docs/domain-model.md` from
   create-adulajs; run `node ace adula:install` to update the managed rules and skills.
+* `adula:doctor` checks the domain model (#215): the `domain.model` finding fails when a
+  registered resource is missing from the Resources table of `docs/domain-model.md`, or when a
+  concept does not name exactly one owner resource. A system without the file, or with a file
+  in another format, is warned, not failed, so an upgrade keeps its doctor run green until the
+  architect writes the model.
+  `assessDomainModel`, `diagnoseDomainModel` and `DOMAIN_MODEL_PATH` are exported.
 
 ## 2.6.0 — 2026-12-02
 

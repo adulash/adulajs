@@ -44,6 +44,12 @@ as disabled «قريبًا» titles. The owner approves the model before the fir
 every change of a concept's owner, and the model records an owner decision only with the
 owner's quoted words and date. The `domain-review` skill reviews a change against the model.
 
+`node ace adula:doctor` reports the `domain.model` check: it fails when a registered resource
+is missing from the Resources table, or when a concept of the Concepts table does not name
+exactly one owner resource in backticks (none, or several in one row or in several rows). A
+system without `docs/domain-model.md`, or with one in another format (neither table), such as
+one upgraded from an earlier release, gets a warning instead, until its architect writes the
+model from the template.
 
 ## Add an application
 
