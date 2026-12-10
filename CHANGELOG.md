@@ -19,6 +19,14 @@
   in another format, is warned, not failed, so an upgrade keeps its doctor run green until the
   architect writes the model.
   `assessDomainModel`, `diagnoseDomainModel` and `DOMAIN_MODEL_PATH` are exported.
+* `capabilities.md` describes role assignment per organization unit (#216): a role assigned in
+  a unit (`user_roles.org_unit_id`) applies only to scoped records of that unit and its
+  descendants, grants nothing on central resources and no privileged field level, and how
+  workflow recipients and `{ manager: roleKey }` escalation find role holders. The catalog
+  lists the services it omitted (`OrgUnitsAdmin`, `TwoFactor`, `BulkActions`, `Dashboards`,
+  `NotificationChannels`, `SyncJobs`, `PrintTemplates`, `LookupsAdmin`, `SequencesAdmin`,
+  `CloudBackups`, `Assistant` and others), and a test fails when `adula` exports a value that is
+  neither a catalog service nor in an explicit exception list with its reason.
 
 ## 2.6.0 — 2026-12-02
 
