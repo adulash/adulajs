@@ -32,6 +32,11 @@ test('a supplied identity colour reaches the brand files and survives formatting
     assert.match(design, /- Primary color: #14532d/)
     assert.match(design, /- Guidelines: Supplied by the test\./)
     assert.match(design, /- Logo: Pending/)
+    // The domain architect's model ships empty with its tables (#214).
+    const model = await readFile(join(target, 'docs/domain-model.md'), 'utf8')
+    for (const section of ['## Concepts', '## Resources', '## Planned pages and applications'])
+      assert.match(model, new RegExp(section))
+    assert.match(model, /\| Resource \| Application \| Concept \| Record features \|/)
     const config = await prettier.resolveConfig(join(reference, 'inertia/brand.ts'))
     assert(config, 'the starter prettier configuration resolves')
     // The creator runs prettier on these files after rendering; the result must keep the

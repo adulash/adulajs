@@ -3,13 +3,25 @@ name: idea-review
 description: Translate a new application (a module under app/modules) or workflow into existing AdulaJS resources and declared extension points before writing code.
 ---
 
-Use for a new application or workflow only; field changes do not need it.
+Use for a new application or workflow. A new resource or page goes through the
+domain-architect skill's decision ladder; a field added to the resource that owns its concept
+needs neither.
 
+0. Climb the decision ladder of the domain-architect skill first and stop at the first rung
+   that suffices: (1) show existing data in a new place without storing it; (2) a field in an
+   existing resource, in this application or in an older application that owns the concept;
+   (3) a tab or page in an existing application, even another one; (4) a new resource in an
+   existing application; (5) a new application. Write why each earlier rung is not enough.
+   A requested "application" may become an extension of an existing one (rungs 3 and 4).
+   Continue below only for what remains a new application or workflow, and record the result
+   in docs/domain-model.md.
 1. Run `node ace adula:capabilities` and read the output: AdulaJS field types, services,
    workflow steps, extension points, what is outside AdulaJS, and this project's
    registered modules, resources and workflows. Read docs/decisions and GAPS.md.
-2. Find existing entities with the same meaning; reference them with belongsTo.
-   Never duplicate a table owned by another module.
+2. Read docs/domain-model.md. Find existing concepts with the same meaning and their owner
+   resources; reference them with belongsTo or user fields and read them through the owner's
+   interface. Never duplicate a table owned by another module or copy its values; a copy
+   that AdulaJS forces cites a registered GAPS.md entry.
 3. Produce a compact blueprint:
    - module name, `dependsOn`, owned resources with `scoped` stated explicitly;
    - fields with AdulaJS types, required/unique/searchable/filterable, permission levels,
@@ -18,6 +30,8 @@ Use for a new application or workflow only; field changes do not need it.
      approval, delay, http, end) with approvers by role;
    - events consumed and emitted, listeners (idempotent) and any webhooks;
    - role rules per action, including conditions from the six operators;
+   - the concepts it owns and reads, what it offers other applications, and the record
+     features of each resource with the reason for each;
    - acceptance tests: 403/404/uniqueness/scope from the generator plus the
      business rules.
 4. Classify each requirement: **now** (AdulaJS capability), **extension** (hooks, page
@@ -27,5 +41,8 @@ Use for a new application or workflow only; field changes do not need it.
    or a second tenant model. An already-approved plan authorizes its modules; do not
    ask to approve them again.
 
-After implementation, run the reviewers: module-review, security-review,
+Write "owner decision" only with the owner's quoted words and the date; record what you
+suggest as a proposal until the owner approves it.
+
+After implementation, run the reviewers: domain-review, module-review, security-review,
 schema-review, ui-review and perf-review.
