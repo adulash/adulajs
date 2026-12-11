@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { router, usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { ShieldCheck, UserCog } from 'lucide-react'
@@ -7,7 +7,8 @@ import { useUiPreferences } from '~/components/ui/ui-preferences'
 import { useMessages } from '~/components/ui/messages'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
+import { TabsTrigger } from '~/components/ui/tabs'
+import { PageTabPanel, PageTabs } from '~/components/page-tabs'
 import { SidebarEntry } from '~/components/rail-link'
 import {
   SidebarGroup,
@@ -100,15 +101,8 @@ function useSectionTabs() {
 }
 
 /**
- * The pages of the current administration section as the registry Tabs in their default
- * look (owner decision 22): one horizontal row right below the main header, across the page
- * area. Each tab is a link to its page, so the address selects the tab (direct links,
- * reloads, Back and Forward), and the page is the tab panel. Arrow keys move between tabs;
- * Enter opens one (manual activation, since opening a tab loads a page). The row stays in
- * view while the page scrolls; it wraps onto further rows on a large screen and,
- * on a phone, scrolls sideways to its active tab.
- *
- * It wraps the page column, so the row and the panel inside the page share one Tabs root.
+ * The pages of the current administration section as one row of tabs under the header
+ * (owner decision 22, `PageTabs`). Any other page passes through.
  */
 export function AdminSectionTabs({
   children,
@@ -117,62 +111,39 @@ export function AdminSectionTabs({
   children: ReactNode
   className?: string
 }) {
-  const { t, dir } = useMessages()
+  const { t } = useMessages()
   const current = useSectionTabs()
-  const list = useRef<HTMLDivElement>(null)
-  const active = current?.page.id
-  useEffect(() => {
-    const trigger = list.current?.querySelector<HTMLElement>('[data-state="active"]')
-    trigger?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [active])
   if (!current) return <div className={className}>{children}</div>
   const { section, props } = current
   return (
-    <Tabs
-      dir={dir}
-      activationMode="manual"
+    <PageTabs
+      kind="admin"
       value={current.page.id}
-      className={`gap-0 ${className ?? ''}`}
-      data-admin-tabs
+      label={t('صفحات القسم: {section}', { section: t(section.title) })}
+      className={className}
+      triggers={section.pages.map((entry) => {
+        const count = entry.alerts?.(props) ?? 0
+        return (
+          <TabsTrigger key={entry.id} value={entry.id} asChild>
+            <Link href={entry.href}>
+              <entry.icon strokeWidth={1.6} />
+              {t(entry.label)}
+              {count > 0 && (
+                <Badge
+                  variant="destructive"
+                  className="px-1.5"
+                  aria-label={t('{count} تنبيه إداري', { count })}
+                >
+                  {count}
+                </Badge>
+              )}
+            </Link>
+          </TabsTrigger>
+        )
+      })}
     >
-      <div
-        // Under the main header: sticky on a phone, where the document scrolls; outside the
-        // page's own scroll region from the large breakpoint, so it never scrolls away.
-        className="sticky top-(--shell-header) z-20 shrink-0 border-b border-border bg-background lg:static print:hidden"
-        data-admin-tabs-row
-      >
-        {/* The same centred column as the page below it. */}
-        <div className="mx-auto max-w-[1440px] px-5 py-2 lg:px-10" data-admin-tabs-column>
-          <TabsList
-            ref={list}
-            aria-label={t('صفحات القسم: {section}', { section: t(section.title) })}
-            wrap
-          >
-            {section.pages.map((entry) => {
-              const count = entry.alerts?.(props) ?? 0
-              return (
-                <TabsTrigger key={entry.id} value={entry.id} asChild>
-                  <Link href={entry.href}>
-                    <entry.icon strokeWidth={1.6} />
-                    {t(entry.label)}
-                    {count > 0 && (
-                      <Badge
-                        variant="destructive"
-                        className="px-1.5"
-                        aria-label={t('{count} تنبيه إداري', { count })}
-                      >
-                        {count}
-                      </Badge>
-                    )}
-                  </Link>
-                </TabsTrigger>
-              )
-            })}
-          </TabsList>
-        </div>
-      </div>
       {children}
-    </Tabs>
+    </PageTabs>
   )
 }
 
@@ -180,11 +151,7 @@ export function AdminSectionTabs({
 export function AdminTabPanel({ children }: { children: ReactNode }) {
   const current = useSectionTabs()
   if (!current) return <>{children}</>
-  return (
-    <TabsContent value={current.page.id} className="w-full min-w-0">
-      {children}
-    </TabsContent>
-  )
+  return <PageTabPanel value={current.page.id}>{children}</PageTabPanel>
 }
 
 export function ImpersonationBar() {

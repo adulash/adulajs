@@ -389,6 +389,7 @@ export const englishInterfaceMessages: Partial<
   'ui.shell.expandSidebar': 'Expand the sidebar',
   'ui.shell.hideSidebar': 'Hide the sidebar',
   'ui.shell.sectionPages': 'Section pages: {section}',
+  'ui.shell.appPages': 'Application pages: {application}',
   'ui.shell.myTasksCount': 'My tasks, {count} open',
   'ui.account.menu': 'Account menu',
   'ui.account.profile': 'Profile',
