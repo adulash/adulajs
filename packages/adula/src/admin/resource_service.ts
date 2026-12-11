@@ -2,7 +2,11 @@ import type { Knex } from 'knex'
 import type { ResourceRegistry } from '../resource/registry.js'
 import type { Action, RecordData, SerializedRecord } from '../resource/types.js'
 import type { Actor } from '../auth/ability.js'
-import type { ResourceDescription, ResourceNavigation } from './presentation.js'
+import type {
+  ApplicationNavigation,
+  ResourceDescription,
+  ResourceNavigation,
+} from './presentation.js'
 import type { ResourceContext } from './resource/shared.js'
 import type { AttachmentPreviewOptions } from '../attachments/attachment_service.js'
 import * as read from './resource/read.js'
@@ -76,6 +80,13 @@ export class ResourceService {
   /** Project navigation is derived from registered resources and the current actor. */
   navigation(actor: Actor): ResourceNavigation {
     return read.navigation(this.context, actor)
+  }
+  /**
+   * The applications the actor may open with their tabs: designed pages, then resource
+   * lists (#217). `navigation()` keeps the earlier one-link-per-resource shape.
+   */
+  applications(actor: Actor): ApplicationNavigation {
+    return read.applications(this.context, actor)
   }
 
   describe(name: string, actor: Actor): ResourceDescription {

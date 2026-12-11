@@ -14,6 +14,9 @@ export type NavigationLink = {
   href: string
   module: string
   moduleLabel?: string
+  /** An application tab's kind and page icon key (#217); absent on per-resource links. */
+  kind?: 'page' | 'resource'
+  icon?: string
 }
 
 export type ModuleGroup = {
@@ -100,4 +103,72 @@ export function isActivePath(url: string, href: string) {
   const path = url.split(/[?#]/, 1)[0]
   if (href === '/') return path === '/'
   return path === href || path.startsWith(`${href}/`)
+}
+
+/** One tab of an application, as the server sends it (ApplicationTab, #217). */
+export type AppTab = {
+  key: string
+  kind: 'page' | 'resource'
+  label: string
+  href: string
+  icon?: string
+}
+
+/** An application the user may open: one sidebar entry, its tabs inside the page (#217). */
+export type AppEntry = { name: string; label: string; href: string; tabs: AppTab[] }
+
+/**
+ * The applications as module groups (stable id `module.<name>`), so the menu order, the top
+ * layout's drop-down menus and the arrangement dialog keep working with the new shape.
+ */
+export function appGroups(apps: AppEntry[]): ModuleGroup[] {
+  return apps.map((app) => ({
+    id: `module.${app.name}`,
+    module: app.name,
+    label: app.label,
+    links: app.tabs.map((tab) => ({
+      name: tab.key,
+      label: tab.label,
+      href: tab.href,
+      module: app.name,
+      moduleLabel: app.label,
+      kind: tab.kind,
+      ...(tab.icon ? { icon: tab.icon } : {}),
+    })),
+  }))
+}
+
+/**
+ * The address the navigation marks: the list behind an open record dialog (its overlay keeps
+ * the list's address), otherwise the page's own, so a dialog opened over a designed page keeps
+ * that page's application and tab current (#217).
+ */
+export function navigationAddress(props: { overlay?: { list?: string } }, url: string) {
+  return props.overlay?.list ?? url
+}
+
+/** The module group and link holding the address, by the longest matching link address. */
+export function groupFor(
+  groups: ModuleGroup[],
+  url: string
+): { group: ModuleGroup; link: NavigationLink } | null {
+  let best: { group: ModuleGroup; link: NavigationLink } | null = null
+  for (const group of groups)
+    for (const link of group.links)
+      if (isActivePath(url, link.href) && (!best || link.href.length > best.link.href.length))
+        best = { group, link }
+  return best
+}
+
+/**
+ * The application and tab holding the address: the longest matching tab address wins, so a
+ * record page (`/resources/suppliers/7`) keeps its list's tab and nested pages keep theirs.
+ */
+export function appFor(apps: AppEntry[], url: string): { app: AppEntry; tab: AppTab } | null {
+  let best: { app: AppEntry; tab: AppTab } | null = null
+  for (const app of apps)
+    for (const tab of app.tabs)
+      if (isActivePath(url, tab.href) && (!best || tab.href.length > best.tab.href.length))
+        best = { app, tab }
+  return best
 }
