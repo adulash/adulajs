@@ -87,6 +87,7 @@ export const SERVICES: Record<string, string[]> = {
     'createResourceController',
     'buildAbility',
     'accessibleBy',
+    'loadRelated',
     'ActorStore',
     'packedResourceRules',
     'serialize',

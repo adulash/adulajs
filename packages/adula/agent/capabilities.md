@@ -40,7 +40,7 @@ Workflow steps: condition, update, notify, approval, decision, delay, http, end.
 
 ## Services
 
-- **Resources and authorization:** `defineResource`, `ResourceRegistry`, `ResourceService`, `createResourceController`, `buildAbility`, `accessibleBy`, `ActorStore`, `packedResourceRules`, `serialize`
+- **Resources and authorization:** `defineResource`, `ResourceRegistry`, `ResourceService`, `createResourceController`, `buildAbility`, `accessibleBy`, `loadRelated`, `ActorStore`, `packedResourceRules`, `serialize`
 - **Records and collaboration:** `RecordCollaboration`, `followerListeners`, `Assignments`, `SavedViews`, `logActivity`, `ActivityAdmin`
 - **Lists and dashboards:** `BulkActions`, `defineBulkActions`, `Dashboards`, `defineDashboard`
 - **Documents and workflows:** `defineWorkflow`, `WorkflowEngine`, `workflowListeners`, `WorkflowDelegations`
