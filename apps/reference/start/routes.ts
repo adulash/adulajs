@@ -13,6 +13,7 @@ import router from '@adonisjs/core/services/router'
 import transmit from '@adonisjs/transmit/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { Settings } from 'adula'
+import { testFixturesEnabled } from '#start/test_fixtures'
 import redis from '@adonisjs/redis/services/main'
 import {
   apiThrottle,
@@ -502,3 +503,6 @@ router
   })
   .prefix('admin')
   .use([middleware.auth(), middleware.admin()])
+
+// The example applications' designed pages (#217) exist only in the test runtime (ADR 017).
+if (testFixturesEnabled) await import('#tests/fixtures/routes')

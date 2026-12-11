@@ -4,8 +4,6 @@ import { Link } from '@adonisjs/inertia/react'
 import {
   ArrowRight,
   ChartColumn,
-  ChevronDown,
-  ClipboardList,
   LayoutDashboard,
   FileUp,
   UserPlus,
@@ -14,13 +12,6 @@ import {
 import type { DashboardSummary, ResourceNavigation } from 'adula'
 import { Toaster } from '~/components/ui/sonner'
 import { Badge } from '~/components/ui/badge'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '~/components/ui/dropdown-menu'
 import { Separator } from '~/components/ui/separator'
 import { ScrollArea } from '~/components/ui/scroll-area'
 import {
@@ -68,46 +59,25 @@ import AssistantLauncher from '~/components/assistant/assistant-launcher'
 import { TasksButton } from '~/components/tasks-button'
 import { TopNavigation } from '~/components/top-navigation'
 import { NavOrderDialog, type OrderGroup } from '~/components/nav-order-dialog'
-import { SIDEBAR_ACTIVE, SidebarEntry, useRailSide } from '~/components/rail-link'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '~/components/ui/collapsible'
+import { SidebarEntry } from '~/components/rail-link'
+import { AppTabPanel, AppTabs } from '~/components/app-tabs'
 import { moduleIcons } from '~/components/module_icons'
 import { usePreference } from '~/components/preferences'
 import { resolvedTheme, type Theme } from '~/components/theme'
 import { openInvite } from '~/components/invite-user-dialog'
 import {
+  appGroups,
   applyOrder,
   effectiveLayout,
-  groupModules,
+  groupFor,
+  navigationAddress,
   isActivePath,
   isSidebarMode,
+  type AppEntry,
   type ModuleGroup,
   type ShellLayout,
   type SidebarMode,
 } from '~/components/shell_navigation'
-
-/** Collapsed module groups are a per-browser convenience; storage may be unavailable. */
-function useCollapsedModules() {
-  const [collapsed, setCollapsed] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('adula:nav-collapsed') ?? '[]') as string[]
-    } catch {
-      return []
-    }
-  })
-  const toggle = (module: string) =>
-    setCollapsed((current) => {
-      const next = current.includes(module)
-        ? current.filter((name) => name !== module)
-        : [...current, module]
-      try {
-        localStorage.setItem('adula:nav-collapsed', JSON.stringify(next))
-      } catch {
-        // The groups still toggle for this page view.
-      }
-      return next
-    })
-  return { collapsed, toggle }
-}
 
 /** A daily-work entry of the navigation; `id` is its stable menu-order id. */
 export type WorkEntry = {
@@ -147,16 +117,17 @@ export default function Workspace({ children }: { children: ReactNode }) {
   const page = usePage<{
     account?: { fullName: string | null; email: string }
     navigation: ResourceNavigation
+    /** The applications with their tabs (#217). */
+    applications?: AppEntry[]
     canInviteUsers?: boolean
     canImport?: boolean
     isAdmin?: boolean
     dashboards?: DashboardSummary[]
     uiPreferences?: { layout?: ShellLayout; layoutUserChoice?: boolean }
     /** Set while a record dialog is open over a list (ADR 035). */
-    overlay?: { list: string }
+    overlay?: { list?: string }
   }>()
   const appearance = useAppearance()
-  const { collapsed, toggle } = useCollapsedModules()
   const [storedMode, setMode] = usePreference<SidebarMode>('shell.sidebar')
   const [storedCollapse] = usePreference<'icons' | 'hidden'>('shell.sidebarCollapse')
   const collapseTo: SidebarMode = storedCollapse === 'hidden' ? 'hidden' : 'icons'
@@ -193,7 +164,11 @@ export default function Workspace({ children }: { children: ReactNode }) {
     ],
     navOrder
   )
-  const modules = applyOrder(groupModules(page.props.navigation ?? []), navOrder)
+  // One entry per application with its tabs (#217); the shell and the server ship together.
+  const modules = applyOrder(appGroups(page.props.applications ?? []), navOrder)
+  // The list behind an open record dialog keeps its application current.
+  const currentApp = groupFor(modules, navigationAddress(page.props, page.url))?.group.module
+  const appActive = (group: ModuleGroup) => currentApp === group.module
   const orderSections = (sections: AdminSection[]) =>
     applyOrder(
       sections.map((section) => ({ id: `admin.${section.id}`, section })),
@@ -214,7 +189,7 @@ export default function Workspace({ children }: { children: ReactNode }) {
     [
       ...work,
       { href: '/my-tasks', label: t('مهامي') },
-      ...(page.props.navigation ?? []),
+      ...modules.flatMap((group) => group.links),
       ...adminLinks.map((entry) => ({ ...entry, label: t(entry.label) })),
       // The account pages, named as in the account menu.
       { href: '/account/profile', label: t('الملف الشخصي') },
@@ -427,12 +402,10 @@ export default function Workspace({ children }: { children: ReactNode }) {
                           ))}
                         </SidebarMenu>
                       </SidebarGroup>
-                      <ModuleGroups
+                      <ApplicationEntries
                         modules={modules}
+                        isActive={appActive}
                         rail={mode === 'icons'}
-                        isActive={isActive}
-                        collapsed={collapsed}
-                        onToggle={toggle}
                       />
                     </nav>
                     <AdminNav order={orderSections} />
@@ -496,18 +469,17 @@ export default function Workspace({ children }: { children: ReactNode }) {
                 )}
               </Link>
             ))}
-            {modules.flatMap((group) =>
-              group.links.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive(item.href) ? 'page' : undefined}
-                  className={phoneLinkClass(isActive(item.href))}
-                >
-                  {item.label}
-                </Link>
-              ))
-            )}
+            {/* One entry per application, opening its first tab, as in the sidebar (#217). */}
+            {modules.map((group) => (
+              <Link
+                key={group.id}
+                href={group.links[0].href}
+                aria-current={appActive(group) ? 'page' : undefined}
+                className={phoneLinkClass(appActive(group))}
+              >
+                {group.label}
+              </Link>
+            ))}
             {/* The same two administration entries as the sidebar, each opening its first
               page directly. */}
             {admin.isAdmin &&
@@ -537,6 +509,8 @@ export default function Workspace({ children }: { children: ReactNode }) {
           {/* Administration pages put their section's tabs at the head of this column, right
             under the header (owner decision 22). */}
           <AdminSectionTabs className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col print:block">
+            {/* An application's tabs take the same place (#217); never both on one page. */}
+            <AppTabs className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col print:block">
             {/* The warnings head the page column, beside the sidebar. */}
             <div className="shrink-0 print:hidden">
               <BackupBanner />
@@ -552,6 +526,7 @@ export default function Workspace({ children }: { children: ReactNode }) {
             >
               <main className="mx-auto max-w-[1440px] p-5 lg:px-10 lg:py-9">
                 <AdminTabPanel>
+                  <AppTabPanel>
                   <div
                     // A record dialog over a list keeps the list's key, so the list stays mounted.
                     key={(page.props.overlay?.list ?? page.url).split('?')[0]}
@@ -570,9 +545,11 @@ export default function Workspace({ children }: { children: ReactNode }) {
                     )}
                     {children}
                   </div>
+                  </AppTabPanel>
                 </AdminTabPanel>
               </main>
             </div>
+            </AppTabs>
           </AdminSectionTabs>
         </div>
         {arrange && (
@@ -592,95 +569,37 @@ export default function Workspace({ children }: { children: ReactNode }) {
 }
 
 /**
- * The module groups of the sidebar (shadcn SidebarGroup on Collapsible, ADR 055). Expanded,
- * each group folds open or shut (a per-browser convenience); in the icon rail each module is
- * one icon that opens a menu of its pages, named by its tooltip and accessible name (#153).
+ * The applications of the sidebar (#217): one entry each, opening the application's first
+ * tab, its other pages are tabs inside the page (the administration's pattern, ADR 049). In
+ * the icon rail each entry is its icon, named by its tooltip and accessible name (#153).
  */
-function ModuleGroups({
+function ApplicationEntries({
   modules,
-  rail,
   isActive,
-  collapsed,
-  onToggle,
+  rail,
 }: {
   modules: ModuleGroup[]
+  isActive: (group: ModuleGroup) => boolean
+  /** The icon rail: no group label, which shadcn only fades and would cover an entry. */
   rail: boolean
-  isActive: (href: string) => boolean
-  collapsed: string[]
-  onToggle: (module: string) => void
 }) {
-  const side = useRailSide()
+  const { t } = useMessages()
   const icons = moduleIcons(modules.map((group) => group.module))
-  if (!rail)
-    return modules.map((group) => {
-      const expanded = !collapsed.includes(group.module)
-      return (
-        <Collapsible key={group.module} open={expanded} onOpenChange={() => onToggle(group.module)}>
-          <SidebarGroup role="group" aria-label={group.label}>
-            <SidebarGroupLabel asChild>
-              <CollapsibleTrigger>
-                {group.label}
-                <ChevronDown
-                  className={`ms-auto transition-transform ${expanded ? '' : 'rotate-90 ltr:-rotate-90'}`}
-                />
-              </CollapsibleTrigger>
-            </SidebarGroupLabel>
-            <CollapsibleContent>
-              <SidebarMenu>
-                {group.links.map((entry) => (
-                  <SidebarEntry
-                    key={entry.href}
-                    href={entry.href}
-                    label={entry.label}
-                    icon={ClipboardList}
-                    active={isActive(entry.href)}
-                  />
-                ))}
-              </SidebarMenu>
-            </CollapsibleContent>
-          </SidebarGroup>
-        </Collapsible>
-      )
-    })
+  if (!modules.length) return null
   return (
     <SidebarGroup>
+      {!rail && <SidebarGroupLabel>{t('التطبيقات')}</SidebarGroupLabel>}
       <SidebarMenu>
-        {modules.map((group) => {
-          const Icon = icons.get(group.module)!
-          return (
-            <SidebarMenuItem key={group.module}>
-              <DropdownMenu>
-                <SidebarMenuButton
-                  asChild
-                  isActive={group.links.some((entry) => isActive(entry.href))}
-                  tooltip={{ children: group.label, side }}
-                  className={SIDEBAR_ACTIVE}
-                >
-                  <DropdownMenuTrigger aria-label={group.label} data-module={group.module}>
-                    <Icon aria-hidden />
-                  </DropdownMenuTrigger>
-                </SidebarMenuButton>
-                <DropdownMenuContent side={side} align="start" className="w-56">
-                  <DropdownMenuLabel className="text-xs text-muted-foreground">
-                    {group.label}
-                  </DropdownMenuLabel>
-                  {group.links.map((entry) => (
-                    <DropdownMenuItem key={entry.href} asChild>
-                      <Link
-                        href={entry.href}
-                        aria-current={isActive(entry.href) ? 'page' : undefined}
-                        className="aria-[current=page]:font-semibold aria-[current=page]:text-primary"
-                      >
-                        <ClipboardList />
-                        {entry.label}
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </SidebarMenuItem>
-          )
-        })}
+        {modules.map((group) => (
+          <SidebarEntry
+            key={group.id}
+            href={group.links[0].href}
+            label={group.label}
+            icon={icons.get(group.module)!}
+            active={isActive(group)}
+            module={group.module}
+          />
+        ))}
       </SidebarMenu>
     </SidebarGroup>
   )

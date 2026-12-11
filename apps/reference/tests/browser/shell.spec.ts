@@ -5,6 +5,7 @@ import { adula } from '#services/adula'
 import { seedActor, screenshotDir, type UiActor } from '#tests/helpers/ui_fixtures'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
+import type { ApplicationNavigation } from 'adula'
 
 const knex = () => db.connection().getWriteClient()
 
@@ -269,17 +270,15 @@ test.group('Workspace shell in the browser', (group) => {
     await shell('icons').waitFor()
   })
 
-  test('every module group in the collapsed rail shows an icon and its name as a tooltip (#153)', async ({
+  test('every application in the collapsed rail shows an icon and its name as a tooltip (#153, #217)', async ({
     browserContext,
     visit,
     assert,
   }) => {
-    // The groups the server permits this user, in its order.
+    // The applications the server permits this user, in its order.
     const actor = await adula().actors.load(admin.user.id)
-    const navigation = adula().resources.navigation(actor)
-    const expected = [
-      ...new Map(navigation.map((entry) => [entry.module, entry.moduleLabel ?? entry.module])),
-    ]
+    const applications = adula().resources.applications(actor)
+    const expected = applications.map((entry) => [entry.name, entry.label] as const)
     assert.isAbove(expected.length, 1)
     await knex()('settings').insert({
       key: 'preference.shell.sidebar',
@@ -292,7 +291,7 @@ test.group('Workspace shell in the browser', (group) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.locator('[data-workspace-shell][data-sidebar="icons"]').waitFor()
     const rail = page.locator('#workspace-sidebar')
-    const groups = rail.locator('button[data-module]')
+    const groups = rail.locator('a[data-module]')
     await groups.first().waitFor()
     // The name appears under the mouse.
     await groups.first().hover()
@@ -306,24 +305,23 @@ test.group('Workspace shell in the browser', (group) => {
     )
     const shapes: (string | null)[] = []
     for (const [module, label] of expected) {
-      const button = rail.locator(`button[data-module="${module}"]`)
+      const button = rail.locator(`a[data-module="${module}"]`)
       // lucide names its shape in the class (lucide-boxes, lucide-layers, ...).
       shapes.push(await button.locator('svg').getAttribute('class'))
       // An icon, not a letter: an svg and no visible text; the name stays accessible.
       assert.equal(await button.locator('svg').count(), 1)
-      const text = await button.innerText()
-      assert.equal(text.trim(), '')
-      assert.equal(await button.getAttribute('aria-label'), label)
+      assert.isFalse(await button.locator('span').isVisible())
+      assert.equal(await rail.getByRole('link', { name: label, exact: true }).count(), 1)
       // Keyboard focus shows the name as a tooltip (Radix opens one on focus).
       await button.focus()
       await page.getByRole('tooltip', { name: label }).waitFor()
       // The icon is drawn in a visible color in this theme (light or dark suite).
       const [color, background] = await page.evaluate<[string, string]>(
-        `[getComputedStyle(document.querySelector('#workspace-sidebar button[data-module="${module}"] svg')).color, getComputedStyle(document.querySelector('#workspace-sidebar')).backgroundColor]`
+        `[getComputedStyle(document.querySelector('#workspace-sidebar a[data-module="${module}"] svg')).color, getComputedStyle(document.querySelector('#workspace-sidebar')).backgroundColor]`
       )
       assert.notEqual(color, background)
     }
-    // Different modules, different shapes: two groups never share an icon (12 shapes).
+    // Different applications, different shapes: two never share an icon (12 shapes).
     assert.isAtMost(expected.length, 12)
     assert.equal(new Set(shapes).size, expected.length, shapes.join(' | '))
     await page.screenshot({
@@ -332,14 +330,13 @@ test.group('Workspace shell in the browser', (group) => {
         `shell-rail-icons-${process.env.ADULA_TEST_THEME ?? 'light'}.png`
       ),
     })
-    // The group still opens its pages.
-    const [firstModule] = expected[0]
-    await rail.locator(`button[data-module="${firstModule}"]`).click()
-    const menu = page.getByRole('menu')
-    await menu.getByRole('menuitem').first().waitFor()
-    assert.deepEqual(
-      await menu.getByRole('menuitem').allTextContents(),
-      navigation.filter((entry) => entry.module === firstModule).map((entry) => entry.label)
+    // The entry opens its application's first tab, and the other tabs are in the page.
+    const [first] = applications
+    await rail.locator(`a[data-module="${first.name}"]`).click()
+    await page.waitForURL((url) => url.pathname === first.href)
+    assert.equal(
+      await rail.locator(`a[data-module="${first.name}"]`).getAttribute('aria-current'),
+      'page'
     )
   })
 
@@ -437,10 +434,19 @@ test.group('Workspace shell in the browser', (group) => {
     const main = page.locator('[data-top-navigation]').getByRole('navigation', {
       name: 'التنقل الرئيسي',
     })
-    // Exactly the modules the member may open, by the server's navigation data.
-    const navigation = (await adula().resources.navigation(
-      await adula().actors.load(member.user.id)
-    )) as { href: string; label: string; module: string; moduleLabel?: string }[]
+    // Exactly the applications the member may open with their tabs, by the server's data (#217).
+    const tabsOf = (applications: ApplicationNavigation) =>
+      applications.flatMap((entry) =>
+        entry.tabs.map((tab) => ({
+          href: tab.href,
+          label: tab.label,
+          module: entry.name,
+          moduleLabel: entry.label,
+        }))
+      )
+    const navigation = tabsOf(
+      adula().resources.applications(await adula().actors.load(member.user.id))
+    )
     const modules = [...new Map(navigation.map((entry) => [entry.module, entry])).values()]
     assert.isAbove(modules.length, 1)
     // The member's groups include a single page (several pages: the administrator below).
@@ -520,7 +526,7 @@ test.group('Workspace shell in the browser', (group) => {
     await page.screenshot({ path: join(await screenshotDir(), 'shell-top-layout.png') })
 
     // A group of several pages keeps its heading over them.
-    const all = adula().resources.navigation(await adula().actors.load(admin.user.id))
+    const all = tabsOf(adula().resources.applications(await adula().actors.load(admin.user.id)))
     const counts = new Map<string, number>()
     for (const entry of all) counts.set(entry.module, (counts.get(entry.module) ?? 0) + 1)
     const several = all.find((entry) => counts.get(entry.module)! > 1)

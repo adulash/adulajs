@@ -12,6 +12,7 @@ declare module '@adonisjs/inertia/types' {
       showTotal: boolean
     }
     'orders/form': { editor: ResourceEditor }
+    'suppliers/reviews': { result: ResourceList; canCreate: boolean }
   }
 }
 

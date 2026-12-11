@@ -27,6 +27,7 @@ export function SidebarEntry({
   icon: Icon,
   active,
   badge,
+  module,
 }: {
   href: string
   label: string
@@ -37,6 +38,8 @@ export function SidebarEntry({
    * `default` (the primary colour, as the header's «مهامي» count) for work.
    */
   badge?: { count: number; label: string; tone?: 'default' | 'destructive' }
+  /** The application an entry opens (#217), as `data-module`. */
+  module?: string
 }) {
   const side = useRailSide()
   const shown = badge && badge.count > 0
@@ -53,6 +56,7 @@ export function SidebarEntry({
           href={href}
           aria-current={active ? 'page' : undefined}
           aria-label={shown ? `${label} ${badge.label}` : undefined}
+          data-module={module}
         >
           <Icon aria-hidden />
           <span>{label}</span>

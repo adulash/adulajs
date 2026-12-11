@@ -31,6 +31,7 @@ A Default of `required` means the option must be given; `—` means it is option
 | `hidden` | `readonly string[]` | — | Field keys that need permission level 1 or more to see or write. |
 | `title` | `readonly string[]` | the first sequence field and the first text field in `list` | Fields that name a record wherever it is referenced: relation cells and pickers, "My tasks" and the approvals inbox. Joined with « · ». |
 | `actions` | `readonly Action[]` | required | Operations the resource offers: view, create, update, delete, and submit, cancel and amend on a submittable resource. Role rules still decide who may use each one. |
+| `nav` | `boolean` | `true` | `false` leaves the resource's generic list out of the navigation, for a resource that a designed page of its application (`Module.pages`) already shows. Its routes, API and permissions are unchanged; only the menu entry and the application tab are hidden. |
 | `unique` | `readonly (readonly string[])[]` | — | Field combinations that must be unique among live records (a partial unique index `WHERE deleted_at IS NULL`, and `AND doc_status <> 2` on a submittable resource so cancelled documents do not count), for example `[['customerId', 'code']]`. Every key is a stored field, or `orgUnitId` on a scoped resource (a code unique per unit). |
 | `validator` | `{ validate(data: unknown): Promise<RecordData> }` | — | Optional: without it, writes are validated by the VineJS validator derived from the fields (see definitionValidator). A given validator replaces the derived one; field constraints are enforced again when values are stored, whatever the validator returns. |
 | `printTemplates` | `readonly PrintTemplate[]` | — | Printable layouts offered on the record page next to the generic print (ADR 048). Administrators add more in «قوالب الطباعة»; see PrintTemplates. |
@@ -234,6 +235,8 @@ One application of a system, exported by `app/modules/<name>/module.ts`.
 | `label` | `Label` | required | The application's menu group label. |
 | `dependsOn` | `readonly string[]` | required | Names of the modules whose resources this module's relations may reference. |
 | `resources` | `readonly Resource[]` | required | The module's resource definitions. |
+| `pages` | `readonly ModulePage[]` | — | Designed pages, shown as the application's first tabs in this order, before the lists of its resources (#217). Each route lies under `/<name>`. |
+| `tabs` | `readonly string[]` | — | The order of the application's tabs, by page key and resource name, so pages and resource lists may interleave (#217). Tabs it does not name follow in the default order: pages, then resource lists. |
 | `workflows` | `readonly WorkflowDefinition[]` | — | Versioned workflows of this module's submittable resources (phase 4). |
 | `lookups` | `Readonly<Record<string, readonly ModuleLookup[]>>` | — | Lookup rows by group. adula:install inserts missing rows and never changes or removes existing ones, so administrator edits survive upgrades. |
 | `defaultRoles` | `readonly ModuleRole[]` | — | Roles created by adula:install when no role has their key yet. An existing role is never modified, so administrators own every role after installation. |

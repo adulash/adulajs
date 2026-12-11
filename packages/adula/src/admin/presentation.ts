@@ -52,3 +52,27 @@ export type ResourceNavigation = {
   /** Arabic module label, for grouping the navigation by module (1.2; optional for compatibility). */
   moduleLabel?: string
 }[]
+
+/** One tab of an application (#217): a designed page or a resource list. */
+export type ApplicationTab = {
+  /** The page key, or the resource name for a list. */
+  key: string
+  kind: 'page' | 'resource'
+  label: string
+  /** The tab's address; addresses beneath it belong to the same tab. */
+  href: string
+  /** The page's icon key (`Module.pages[].icon`), for the project-owned icon map. */
+  icon?: string
+}
+
+/**
+ * The applications the actor may open, in registration order (#217). Each has at least one
+ * tab; `href` is its first tab. `ResourceNavigation` stays available beside it.
+ */
+export type ApplicationNavigation = {
+  /** The module name; the stable menu-order id is `module.<name>`. */
+  name: string
+  label: string
+  href: string
+  tabs: ApplicationTab[]
+}[]

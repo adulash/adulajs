@@ -21,5 +21,11 @@
     ". NotificationTarget": "optional link that opens a page before the record (notification source links)",
     ". notify": "the target parameter also accepts a page link alone (NotificationDestination)",
     ". notifyWithTemplate": "the target parameter also accepts a page link alone (NotificationDestination)"
+  },
+  "2.7.0": {
+    ". Module": "optional pages of designed application pages and optional tabs order (#217)",
+    "./types Module": "same as . Module",
+    ". Resource": "optional nav: false leaves the list out of the navigation (#217)",
+    "./types Resource": "same as . Resource"
   }
 }

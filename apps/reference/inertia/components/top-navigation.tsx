@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
-import { ChevronDown, ClipboardList, Settings, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Settings, type LucideIcon } from 'lucide-react'
 import { Badge } from '~/components/ui/badge'
 import {
   DropdownMenu,
@@ -12,7 +12,13 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { useMessages } from '~/components/ui/messages'
 import { useAdminEntries, sectionHref, type AdminSection } from '~/components/admin-nav'
-import { isActivePath, type ModuleGroup } from '~/components/shell_navigation'
+import {
+  groupFor,
+  isActivePath,
+  navigationAddress,
+  type ModuleGroup,
+} from '~/components/shell_navigation'
+import { tabIcon } from '~/components/page_icons'
 import { moduleIcons } from '~/components/module_icons'
 
 type Entry = { href: string; match?: string; label: string; icon?: LucideIcon; badge?: number }
@@ -40,11 +46,13 @@ export function TopNavigation({
   modules: ModuleGroup[]
   orderSections: (sections: AdminSection[]) => AdminSection[]
 }) {
-  const page = usePage()
+  const page = usePage<{ overlay?: { list?: string } }>()
   const { t } = useMessages()
   const admin = useAdminEntries(orderSections)
   const isActive = (href: string) => isActivePath(page.url, href)
   const insideAdmin = page.url.startsWith('/admin')
+  // One current application and tab, by the longest match, kept while a record dialog is open.
+  const current = groupFor(modules, navigationAddress(page.props, page.url))
   // The same shapes as the collapsed sidebar.
   const icons = moduleIcons(modules.map((group) => group.module))
   return (
@@ -66,7 +74,7 @@ export function TopNavigation({
           </Link>
         ))}
         {modules.map((group) => {
-          const active = group.links.some((entry) => isActive(entry.href))
+          const active = current?.group.module === group.module
           const Icon = icons.get(group.module)!
           return (
             <DropdownMenu key={group.module}>
@@ -87,18 +95,22 @@ export function TopNavigation({
                     {group.label}
                   </DropdownMenuLabel>
                 )}
-                {group.links.map((entry) => (
-                  <DropdownMenuItem key={entry.href} asChild>
-                    <Link
-                      href={entry.href}
-                      aria-current={isActive(entry.href) ? 'page' : undefined}
-                      className={currentItem}
-                    >
-                      <ClipboardList />
-                      {entry.label}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
+                {group.links.map((entry) => {
+                  // The tab's own icon, as in the application's tab row (#217).
+                  const Icon = tabIcon({ kind: entry.kind ?? 'resource', icon: entry.icon })
+                  return (
+                    <DropdownMenuItem key={entry.href} asChild>
+                      <Link
+                        href={entry.href}
+                        aria-current={current?.link.href === entry.href ? 'page' : undefined}
+                        className={currentItem}
+                      >
+                        <Icon />
+                        {entry.label}
+                      </Link>
+                    </DropdownMenuItem>
+                  )
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           )

@@ -10,6 +10,23 @@
   implementation. Exported with the `RoleHolding` and `RoleHoldersOptions` types; documented in
   `capabilities.md`.
 
+* Applications declare their pages and show as one sidebar entry with tabs (#217). `Module.pages`
+  lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
+  that show the tab, an icon key); the registry refuses a duplicate key or route, a route
+  outside the application, a resource outside it or its dependencies, and an action the
+  resource does not offer. `Module.tabs` may order pages and resource lists together by key
+  (the others follow in the default order). A resource may declare `nav: false` to leave the menu when a page
+  shows it. `ResourceService.applications(actor)` returns each application the actor may
+  open with its tabs, its pages first and then its resource lists, and the shell receives it
+  as the `applications` prop; `navigation()` keeps its shape. The sidebar, the icon rail and
+  the phone row show one entry per application, opening its first tab, and the tabs are the
+  administration's row under the header (shared `components/page-tabs.tsx`). Every entry
+  opens a page that works: an application without a tab for the user is not shown. Systems
+  created earlier copy `layouts/workspace.tsx`, `components/admin-nav.tsx`,
+  `components/rail-link.tsx`, `components/shell_navigation.ts` and the new
+  `components/app-tabs.tsx`, `components/page-tabs.tsx` and `components/page_icons.ts`
+  from a new system.
+
 * Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
   and a retype operation, one profile per unit for each application, an optional unit code
   with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two
