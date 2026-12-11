@@ -23,6 +23,57 @@ export default {
         }
       },
     },
+    // An application imports another application only through its declared public surface,
+    // modules/<app>/public.ts (#236). Static imports, re-exports and dynamic imports are
+    // checked, in alias (#modules/<app>/...) and relative form.
+    'no-cross-module-import': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          forbidden:
+            'Import the {{target}} application only through its public surface ({{target}}/public.ts), never {{path}}.',
+        },
+      },
+      create(context) {
+        const file = context.filename.replaceAll('\\', '/')
+        const owner = file.match(/(?:^|\/)modules\/([^/]+)\//)?.[1]
+        if (!owner) return {}
+        const directory = file.slice(0, file.lastIndexOf('/'))
+        // The module and the path inside it that a source names, or undefined outside modules.
+        const resolve = (source) => {
+          let path = source
+          if (source.startsWith('.')) {
+            const parts = []
+            for (const part of `${directory}/${source}`.split('/')) {
+              if (part === '..') parts.pop()
+              else if (part !== '.' && part !== '') parts.push(part)
+            }
+            path = parts.join('/')
+          }
+          const match = path.match(/(?:^|\/|#)modules\/([^/]+)(?:\/(.*))?$/)
+          return match ? { module: match[1], inner: match[2] ?? '' } : undefined
+        }
+        const check = (node, source) => {
+          if (typeof source !== 'string') return
+          const target = resolve(source)
+          if (!target || target.module === owner) return
+          if (/^public(?:\.[cm]?[jt]s)?$/.test(target.inner)) return
+          context.report({
+            node,
+            messageId: 'forbidden',
+            data: { target: target.module, path: source },
+          })
+        }
+        return {
+          ImportDeclaration: (node) => check(node, node.source.value),
+          ExportNamedDeclaration: (node) => node.source && check(node, node.source.value),
+          ExportAllDeclaration: (node) => check(node, node.source.value),
+          ImportExpression: (node) =>
+            node.source.type === 'Literal' && check(node, node.source.value),
+        }
+      },
+    },
     'no-direct-to-json': {
       meta: {
         type: 'problem',

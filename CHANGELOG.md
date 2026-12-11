@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* Applications declare a public surface (#236, ADR 059). `app/modules/<app>/public.ts` holds
+  what an application offers the others, and other applications import only that file: the new
+  ESLint rule `adula/no-cross-module-import` refuses any other import of another module (alias,
+  relative, re-export or dynamic), and new systems enable it. `adula:doctor` warns
+  (`modules.boundaries`) about raw queries on another application's tables, with file and line,
+  and about an import that `dependsOn` does not declare. `adula:capabilities` lists each
+  module's public exports, the catalog names the extension point, `adula:app` scaffolds an empty
+  `public.ts`, and managed rule 6 states the convention (run `node ace adula:install`).
+  `diagnoseModuleBoundaries` is exported. The reference tasks listener reads orders through
+  `orders/public.ts`.
+
 * Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
   and a retype operation, one profile per unit for each application, an optional unit code
   with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two

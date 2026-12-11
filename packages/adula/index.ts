@@ -357,6 +357,7 @@ export {
   diagnoseDomainModel,
   DOMAIN_MODEL_PATH,
 } from './src/commands/domain_model.js'
+export { diagnoseModuleBoundaries } from './src/commands/module_boundaries.js'
 export { Settings, sequence, formatSequence, notify } from './src/services/settings.js'
 export type { SequenceOptions } from './src/services/settings.js'
 export type {

@@ -10,6 +10,7 @@ import {
 } from '../src/commands/doctor.js'
 import { runtimeHealth } from '../src/core/health.js'
 import { diagnoseDomainModel } from '../src/commands/domain_model.js'
+import { diagnoseModuleBoundaries } from '../src/commands/module_boundaries.js'
 import { diagnoseAttachments } from '../src/attachments/doctor.js'
 import { diagnoseCloudBackups } from '../src/backups/doctor.js'
 import { Settings } from '../src/services/settings.js'
@@ -96,6 +97,11 @@ export default class Doctor extends BaseCommand {
     // Every registered resource passes the domain architect (#215).
     if (registry)
       findings.push(await diagnoseDomainModel(fileURLToPath(this.app.appRoot), registry.all()))
+    // Applications read each other only through their public surface (#236).
+    if (registry)
+      findings.push(
+        await diagnoseModuleBoundaries(fileURLToPath(this.app.appRoot), registry.modules())
+      )
     if (registry)
       findings.push(
         diagnoseResourceSnapshots(sources, (name) => {
