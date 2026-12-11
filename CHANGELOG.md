@@ -8,6 +8,22 @@
   of reference checks asserts the same message for a foreign and an unknown parent. The
   Performance workflow also runs when the consumer's tests change, so such a failure no longer
   waits for an unrelated change to the harness.
+* Applications declare their pages and show as one sidebar entry with tabs (#217). `Module.pages`
+  lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
+  that show the tab, an icon key); the registry refuses a duplicate key or route, a route
+  outside the application, a resource outside it or its dependencies, and an action the
+  resource does not offer. `Module.tabs` may order pages and resource lists together by key
+  (the others follow in the default order). A resource may declare `nav: false` to leave the menu when a page
+  shows it. `ResourceService.applications(actor)` returns each application the actor may
+  open with its tabs, its pages first and then its resource lists, and the shell receives it
+  as the `applications` prop; `navigation()` keeps its shape. The sidebar, the icon rail and
+  the phone row show one entry per application, opening its first tab, and the tabs are the
+  administration's row under the header (shared `components/page-tabs.tsx`). Every entry
+  opens a page that works: an application without a tab for the user is not shown. Systems
+  created earlier copy `layouts/workspace.tsx`, `components/admin-nav.tsx`,
+  `components/rail-link.tsx`, `components/shell_navigation.ts` and the new
+  `components/app-tabs.tsx`, `components/page-tabs.tsx` and `components/page_icons.ts`
+  from a new system.
 
 * Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
   and a retype operation, one profile per unit for each application, an optional unit code
@@ -30,6 +46,20 @@
   raw reads of another application's tables once declared application interfaces exist, and
   workarounds without a GAPS.md number. New systems get an empty `docs/domain-model.md` from
   create-adulajs; run `node ace adula:install` to update the managed rules and skills.
+* `adula:doctor` checks the domain model (#215): the `domain.model` finding fails when a
+  registered resource is missing from the Resources table of `docs/domain-model.md`, or when a
+  concept does not name exactly one owner resource, or when the file lacks those tables. A
+  system without the file is warned, not failed, so an upgrade keeps its doctor run green until
+  the architect writes the model (a proposal awaiting the owner's approval).
+  `assessDomainModel`, `diagnoseDomainModel` and `DOMAIN_MODEL_PATH` are exported.
+* `capabilities.md` describes role assignment per organization unit (#216): a role assigned in
+  a unit (`user_roles.org_unit_id`) applies only to scoped records of that unit and its
+  descendants, grants nothing on central resources and no privileged field level, and how
+  workflow recipients and `{ manager: roleKey }` escalation find role holders. The catalog
+  lists the services it omitted (`OrgUnitsAdmin`, `TwoFactor`, `BulkActions`, `Dashboards`,
+  `NotificationChannels`, `SyncJobs`, `PrintTemplates`, `LookupsAdmin`, `SequencesAdmin`,
+  `CloudBackups`, `Assistant` and others), and a test fails when `adula` exports a value that is
+  neither a catalog service nor in an explicit exception list with its reason.
 
 ## 2.6.0 — 2026-12-02
 

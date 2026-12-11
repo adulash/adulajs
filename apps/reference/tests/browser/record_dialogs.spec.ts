@@ -129,12 +129,17 @@ test.group('Record dialogs: fixed footer', (group) => {
       assert,
     }) => {
       const actor = await adula().actors.load(admin.user.id)
+      // The listed resources and those a designed page shows instead (`nav: false`, #217).
       const resources = [
-        ...new Set(
-          adula()
+        ...new Set([
+          ...adula()
             .resources.navigation(actor)
-            .map((entry) => entry.name)
-        ),
+            .map((entry) => entry.name),
+          ...adula()
+            .registry.all()
+            .filter((resource) => resource.nav === false)
+            .map((resource) => resource.name),
+        ]),
       ]
       assert.isAbove(resources.length, 3)
       await browserContext.loginAs(admin.user)

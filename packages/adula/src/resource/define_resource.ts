@@ -286,6 +286,8 @@ export function defineResource<const F extends Record<string, Field>>(
         'Delete it from the definition; an existing custom_fields column is left untouched.'
     )
   if (typeof input.scoped !== 'boolean') throw new Error(`${input.name}: scoped must be explicit`)
+  if (input.nav !== undefined && typeof input.nav !== 'boolean')
+    throw new Error(`${input.name}: nav must be true or false`)
   assertLabel(input.label, `${input.name}: label`)
   for (const optional of [input.recordLabel, input.createLabel])
     if (optional) assertLabel(optional, `${input.name}: recordLabel and createLabel`)

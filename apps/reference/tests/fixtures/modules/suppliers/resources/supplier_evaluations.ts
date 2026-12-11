@@ -43,4 +43,6 @@ export default defineResource({
   form: ['supplierId', 'evaluatedOn', 'nextReviewOn', 'notes'],
   show: ['supplierId', 'evaluatedOn', 'nextReviewOn', 'notes'],
   actions: ['view', 'create', 'update', 'delete'],
+  // «مواعيد المراجعة», the suppliers application's designed page, lists them (#217).
+  nav: false,
 })
