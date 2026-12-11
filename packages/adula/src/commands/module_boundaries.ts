@@ -41,12 +41,17 @@ export function rawTableAccesses(source: string, tables: readonly string[]) {
     `(?:\\b(?:db|trx|knex|tx|client|connection|database)|\\.(?:from|table|into|join|leftJoin|rightJoin|innerJoin|leftOuterJoin|rightOuterJoin|fullOuterJoin|crossJoin|with|withRecursive))\\s*\\(\\s*['"\`](${names})(?:\\s+as\\s+\\w+)?['"\`]`,
     'g'
   )
-  const sql = new RegExp(`\\b(?:from|join|into|update)\\s+"?(${names})"?(?=[\\s,;)"'\`]|$)`, 'gi')
+  const sql = new RegExp(`\\b(?:from|join|into)\\s+"?(${names})"?(?=[\\s,;)"'\`]|$)`, 'gi')
+  const update = new RegExp(`\\bupdate\\s+"?(${names})"?\\s+set\\b`, 'gi')
+  // Prose such as "read from orders" is not SQL: from/join/into count only on a line that
+  // also carries a raw call or an SQL verb.
+  const sqlLine =
+    /\b(?:raw|rawQuery|whereRaw|joinRaw|fromRaw|orderByRaw|havingRaw|select|insert|delete)\b/i
   source.split(/\r?\n/).forEach((text, index) => {
     const trimmed = text.trim()
     if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return
     const seen = new Set<string>()
-    for (const pattern of [call, sql])
+    for (const pattern of sqlLine.test(text) ? [call, sql, update] : [call, update])
       for (const match of text.matchAll(pattern)) seen.add(match[1])
     for (const table of seen) found.push({ line: index + 1, table })
   })
@@ -75,12 +80,13 @@ function publicImports(source: string, path: string) {
 
 async function sources(directory: string) {
   const files: string[] = []
+  // The module's migrations create its own tables and reference others through foreign keys.
+  const migrations = join(directory, 'migrations')
   const walk = async (path: string): Promise<void> => {
     const entry = await lstat(path)
     if (entry.isSymbolicLink()) return
     if (entry.isDirectory()) {
-      // Migrations create the module's own tables and reference others through foreign keys.
-      if (path.replaceAll('\\', '/').endsWith('/migrations')) return
+      if (path === migrations) return
       const children = await readdir(path)
       for (const child of children.sort()) await walk(join(path, child))
     } else if (/\.[cm]?[jt]sx?$/.test(path) && !/\.d\.ts$/.test(path)) files.push(path)
@@ -160,9 +166,11 @@ export async function publicSurfaces(
     }
     const names = new Set<string>()
     for (const match of source.matchAll(
-      /^export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm
+      /^export\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\*?|const\s+enum|const|let|var|class|enum)\s+([A-Za-z_$][\w$]*)/gm
     ))
       names.add(match[1])
+    if (/^export\s+default\b/m.test(source)) names.add('default')
+    // `export type { ... }` lists only types and does not match; `type` entries are skipped.
     for (const match of source.matchAll(/^export\s*\{([^}]*)\}/gm))
       for (const part of match[1].split(','))
         if (part.trim() && !/^type\s/.test(part.trim()))

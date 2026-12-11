@@ -56,8 +56,18 @@ test.group('Agent boundaries', () => {
       "import Task from '#modules/tasks/models/tasks'",
       "import Task from '../models/tasks.js'",
       "import { defineResource } from 'adula'",
+      // A file beside the module directories and a package path are not applications.
+      "import { registry } from '../../registry.js'",
+      "import x from 'some-package/modules/orders/models/orders'",
     ])
       assert.isFalse(refused(code), code)
+    // The rightmost modules/ segment names both sides.
+    assert.isTrue(
+      refused(
+        "import Order from '../../orders/models/orders.js'",
+        'packages/modules/app/modules/tasks/listeners/order_submitted.js'
+      )
+    )
     // Code outside an application (start/modules.ts, controllers) may import modules.
     assert.isFalse(refused("import orders from '#modules/orders/module'", 'start/modules.js'))
     assert.include(

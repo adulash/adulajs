@@ -61,6 +61,9 @@ test.group('Application boundaries (#236)', () => {
     assert.deepEqual(found("await resources.save('orders', actor, values)"), [])
     assert.deepEqual(found("// trx('orders') would read another application"), [])
     assert.deepEqual(found("trx('orders_archive'); trx('my_orders')"), [])
+    // Prose is not SQL; from/join/into count only beside a raw call or an SQL verb.
+    assert.deepEqual(found("const hint = 'Read the total from orders and update it'"), [])
+    assert.deepEqual(found("throw new Error('cannot join orders here')"), [])
   })
 
   test('warns on raw reads of another application and on undeclared imports', async ({
@@ -77,9 +80,15 @@ test.group('Application boundaries (#236)', () => {
         "import { submittedOrder } from '../../orders/public.js'\nexport const n = (db) => db.from('tasks_tags')\n",
       'app/modules/orders/public.ts':
         "export const submittedOrder = (trx, id) => trx('orders').where('id', id).first()\n",
+      // Only a module's own migrations folder is skipped, not a nested one.
+      'app/modules/reports/services/migrations/copy.ts': "await db.from('orders')\n",
     })
     try {
       const finding = await diagnoseModuleBoundaries(root, modules)
+      assert.include(
+        finding.message,
+        'app/modules/reports/services/migrations/copy.ts:1 queries orders of orders'
+      )
       assert.equal(finding.check, 'modules.boundaries')
       assert.equal(finding.status, 'warn')
       assert.include(
@@ -96,7 +105,7 @@ test.group('Application boundaries (#236)', () => {
       )
       // Own tables, the owner's public.ts and migrations are not reported.
       assert.notInclude(finding.message, 'own.ts')
-      assert.notInclude(finding.message, 'migrations')
+      assert.notInclude(finding.message, 'tasks/migrations')
       assert.notInclude(finding.message, 'orders/public.ts:')
       assert.notInclude(finding.message, 'submitted.ts imports')
     } finally {
@@ -109,7 +118,7 @@ test.group('Application boundaries (#236)', () => {
       'app/modules/tasks/listeners/submitted.ts':
         "import { submittedOrder } from '#modules/orders/public'\nexport const x = (trx, id) => submittedOrder(trx, id)\n",
       'app/modules/orders/public.ts':
-        "export const submittedOrder = (trx, id) => trx('orders').where('id', id).first()\nexport async function openOrders() {}\nconst hidden = 1\nexport { hidden as visible, type Shape }\n",
+        "export const submittedOrder = (trx, id) => trx('orders').where('id', id).first()\nexport async function openOrders() {}\nconst hidden = 1\nexport { hidden as visible, type Shape }\nexport type { Other }\nexport enum Status { Open }\nexport abstract class Base {}\nexport declare const version: string\nexport default openOrders\n",
     })
     try {
       const finding = await diagnoseModuleBoundaries(root, modules)
@@ -118,7 +127,9 @@ test.group('Application boundaries (#236)', () => {
       const empty = await diagnoseModuleBoundaries(join(root, 'none'), modules)
       assert.equal(empty.status, 'pass')
       const surfaces = await publicSurfaces(root, modules)
-      assert.deepEqual(surfaces, { orders: ['submittedOrder', 'openOrders', 'visible'] })
+      assert.deepEqual(surfaces, {
+        orders: ['submittedOrder', 'openOrders', 'Status', 'Base', 'version', 'default', 'visible'],
+      })
       const catalog = capabilityCatalog({ registry, surfaces: { orders: ['submittedOrder'] } })
       assert.include(catalog, 'Public surface (app/modules/orders/public.ts): `submittedOrder`')
       assert.include(capabilityCatalog(), 'app/modules/<app>/public.ts')

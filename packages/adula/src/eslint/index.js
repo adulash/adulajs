@@ -37,11 +37,15 @@ export default {
       },
       create(context) {
         const file = context.filename.replaceAll('\\', '/')
-        const owner = file.match(/(?:^|\/)modules\/([^/]+)\//)?.[1]
+        // The rightmost modules/<name>/ segment names the module the file belongs to.
+        const owner = file.match(/^(?:.*\/)?modules\/([^/]+)\//)?.[1]
         if (!owner) return {}
         const directory = file.slice(0, file.lastIndexOf('/'))
         // The module and the path inside it that a source names, or undefined outside modules.
+        // Only alias (#...) and relative specifiers can name a module of this system; the
+        // target must be a file inside a module directory, not one beside the modules.
         const resolve = (source) => {
+          if (!source.startsWith('.') && !source.startsWith('#')) return undefined
           let path = source
           if (source.startsWith('.')) {
             const parts = []
@@ -51,8 +55,8 @@ export default {
             }
             path = parts.join('/')
           }
-          const match = path.match(/(?:^|\/|#)modules\/([^/]+)(?:\/(.*))?$/)
-          return match ? { module: match[1], inner: match[2] ?? '' } : undefined
+          const match = path.match(/^(?:.*[/#])?modules\/([^/]+)\/(.+)$/)
+          return match ? { module: match[1], inner: match[2] } : undefined
         }
         const check = (node, source) => {
           if (typeof source !== 'string') return
