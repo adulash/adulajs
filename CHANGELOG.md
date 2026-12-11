@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* `adula:doctor` checks application pages against the served routes (#235): `navigation.pages`
+  fails on a declared page that no GET route serves and, in an application that declares
+  pages, on a GET route under `/<module>` that is neither a declared page nor beneath one; in
+  an application without pages such a route is a warning, so existing systems keep passing
+  after the upgrade. It also warns on a page served only by a route with parameters, and
+  `navigation.hidden` warns on a `nav: false` resource that no page shows.
+  `diagnoseModulePages` is exported.
 * The medical acceptance consumer expects the uniform 422 that AdulaJS has answered since #130
   for a link to an out-of-scope record, and checks that it is identical to the answer for a
   record that does not exist, so it never reveals that the record exists (#232). The core test

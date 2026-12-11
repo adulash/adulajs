@@ -352,6 +352,8 @@ export type {
   StorageMigrationResult,
 } from './src/attachments/storage_migrate.js'
 export { diagnoseAttachments } from './src/attachments/doctor.js'
+export { diagnoseModulePages } from './src/commands/doctor.js'
+export type { RegisteredRoute } from './src/commands/doctor.js'
 export {
   assessDomainModel,
   diagnoseDomainModel,
