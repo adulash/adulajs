@@ -542,7 +542,7 @@
     },
     "conditionSql": {
       "kind": "FunctionDeclaration",
-      "type": "(conditions: Conditions | undefined, resource: Resource) => Sql"
+      "type": "(conditions: Conditions | undefined, resource: Resource | Pick<Resource, \"fields\" | \"name\" | \"scoped\" | \"submittable\" | \"version\">, lookup?: ResourceLookup | undefined) => Sql"
     },
     "configure": {
       "kind": "FunctionDeclaration",
@@ -1223,6 +1223,10 @@
     "loadAttachments": {
       "kind": "FunctionDeclaration",
       "type": "(db: Knex<any, any[]>, ids: readonly number[], options?: AttachmentPreviewOptions | undefined) => Promise<Map<number, AttachmentSummary>>"
+    },
+    "loadRelated": {
+      "kind": "FunctionDeclaration",
+      "type": "(db: Knex<any, any[]>, resource: Resource, records: RecordData[], ability: AdulaAbility) => Promise<RecordData[]>"
     },
     "localizeText": {
       "kind": "FunctionDeclaration",
@@ -2465,6 +2469,10 @@
     "inOrgScope": {
       "kind": "FunctionDeclaration",
       "type": "(path: unknown, paths: readonly string[]) => boolean"
+    },
+    "relationConditionFields": {
+      "kind": "FunctionDeclaration",
+      "type": "(ability: AdulaAbility, resource: Pick<Resource, \"name\">) => Map<string, string[]>"
     },
     "Rule": {
       "kind": "TypeAliasDeclaration",

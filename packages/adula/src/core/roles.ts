@@ -86,6 +86,27 @@ function matrixFields(resource: Resource): MatrixField[] {
     ...(field.type === 'user' ? { actor: true } : {}),
   }))
 }
+/**
+ * Conditions across one belongsTo level (`'plan.user'`): every conditionable field of each
+ * belongsTo target, labelled «relation › field».
+ */
+function relationConditionFields(resource: Resource, registry: ResourceRegistry): MatrixField[] {
+  return Object.entries(resource.fields).flatMap(([relation, field]) => {
+    if (field.type !== 'belongsTo' || !registry.has(field.resource)) return []
+    const target = registry.get(field.resource)
+    return [...standardConditionFields(target), ...matrixFields(target)]
+      .filter((entry) => entry.conditionable)
+      .map((entry) => {
+        const label = Object.fromEntries(
+          Object.entries(field.label).flatMap(([language, text]) => {
+            const inner = (entry.label as Record<string, string | undefined>)[language]
+            return inner ? [[language, `${text} › ${inner}`]] : []
+          })
+        ) as Label
+        return { ...entry, key: `${relation}.${entry.key}`, label }
+      })
+  })
+}
 
 function roleName(value: unknown) {
   const name = typeof value === 'string' ? value.trim() : ''
@@ -321,6 +342,7 @@ export class RolesAdmin {
             conditionFields: [
               ...standardConditionFields(resource),
               ...fields.filter((field) => field.conditionable),
+              ...relationConditionFields(resource, this.registry),
             ],
           }
         }),
@@ -504,21 +526,32 @@ export class RolesAdmin {
       if (!resource) throw new AdulaError(422, 'E_RULE_CONDITIONS', 'الشروط تتطلب اختيار كيان محدد')
       if (typeof input.conditions !== 'object' || Array.isArray(input.conditions))
         throw new AdulaError(422, 'E_RULE_CONDITIONS', 'الشروط يجب أن تكون كائناً')
+      if (inverted && Object.keys(input.conditions).some((field) => field.includes('.')))
+        throw new AdulaError(
+          422,
+          'E_RULE_CONDITIONS',
+          'قاعدة المنع لا تقبل شرطًا عبر علاقة: الرابط الفارغ أو المحذوف يرفع المنع'
+        )
       if ('orgPath' in input.conditions)
         throw new AdulaError(422, 'E_RULE_CONDITIONS', 'orgPath محجوز لنطاق الدور')
+      const offered = [
+        ...standardConditionFields(resource),
+        ...matrixFields(resource),
+        ...relationConditionFields(resource, this.registry),
+      ]
       const conditionable = new Set(
-        [...standardConditionFields(resource), ...matrixFields(resource)]
-          .filter((field) => field.conditionable)
-          .map((field) => field.key)
+        offered.filter((field) => field.conditionable).map((field) => field.key)
       )
       for (const field of Object.keys(input.conditions))
         if (!conditionable.has(field))
-          throw new AdulaError(422, 'E_RULE_CONDITIONS', `الحقل ${field} لا يقبل الشروط`)
-      const actorFields = new Set(
-        [...standardConditionFields(resource), ...matrixFields(resource)]
-          .filter((field) => field.actor)
-          .map((field) => field.key)
-      )
+          throw new AdulaError(
+            422,
+            'E_RULE_CONDITIONS',
+            field.includes('.')
+              ? `الشرط ${field} غير مقبول: الشرط يعبر علاقة belongsTo واحدة فقط إلى حقل يقبل الشروط`
+              : `الحقل ${field} لا يقبل الشروط`
+          )
+      const actorFields = new Set(offered.filter((field) => field.actor).map((field) => field.key))
       for (const [field, condition] of Object.entries(input.conditions))
         if (usesActor({ [field]: condition } as Conditions)) {
           if (!actorFields.has(field))
@@ -538,7 +571,9 @@ export class RolesAdmin {
         }
       try {
         // The placeholder is an integer id at request time; validate it as one.
-        conditionSql(resolveActorConditions(input.conditions, 1), resource)
+        conditionSql(resolveActorConditions(input.conditions, 1), resource, (target) =>
+          this.registry.has(target) ? this.registry.get(target) : undefined
+        )
       } catch (error) {
         throw new AdulaError(422, 'E_RULE_CONDITIONS', `شرط غير مدعوم: ${(error as Error).message}`)
       }

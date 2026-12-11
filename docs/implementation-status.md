@@ -38,6 +38,7 @@ All three share one version and are published together from a `v<version>` tag
   `createResourceTable` and the `resources.schema` doctor check.
 * Authorization: CASL rules with SQL/in-memory parity, organizational scope as a separate
   AND condition, field-level redaction and writable whitelists, `$actor.id` conditions,
+  conditions across one belongsTo level (ADR 059, EXISTS in SQL, `loadRelated` in CASL),
   inherited scope (`scope: { from }`), `systemSave()` for module code.
 * `ResourceService`: list (equality, `in`, range and empty filters, full-text search, tags, sort, deleted records), show, save,
   delete, restore, CSV export of the filtered set, `aggregate()` (group, count, sum), titles, editor options, inline child rows.

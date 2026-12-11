@@ -270,6 +270,23 @@ reads decimal and percent cells with thousands grouping (`1,234.5`) and the Arab
 point (`٫`); a comma as the decimal point (`12,5`) is refused. CSV import does not map multiSelect or
 manyToMany yet.
 
+A role rule condition may cross one `belongsTo` level to a field of the linked record (ADR 059):
+`{ 'plan.clinician': '$actor.id' }` grants the sessions of the plans assigned to the user, and
+`{ 'employee.facility': 'KHN' }` the leave records of one facility's employees, without copying the
+plan's clinician or the employee's facility into the record. The path is `<belongsTo key>.<target
+field>`; the target field may be any field that accepts conditions there, `id`, `createdBy` and
+`updatedBy`, and `orgUnitId`, `docStatus` or `version` where the target has them. `'$actor.id'`
+works when the target field is a user field, `createdBy` or `updatedBy`. Lists and counts test it in
+SQL as `EXISTS` over the target table (the belongsTo field's `column`, `deleted_at IS NULL`); record
+checks read the same live record (`loadRelated`), with the same result. A link that is empty, missing
+or soft-deleted matches no predicate, `$ne` and `null` included; for that reason an inverted (deny)
+rule cannot use a relation path. Paths deeper than one level, a first segment that is not a belongsTo field, an
+unknown target field or `orgPath` are refused when the role is saved (422 `E_RULE_CONDITIONS`) or when
+a module shipping the role is registered. The role screen offers each such path as «الخطة › الطبيب».
+Field choices (`choices.where`) and `aggregate()` conditions stay on the resource's own fields. Module
+code that calls `canRecord` on records it read itself passes them through `loadRelated(db, resource,
+records, ability)` first; an unloaded or stale link makes the check throw rather than answer.
+
 ### Resource options
 
 | Option | Meaning |
