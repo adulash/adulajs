@@ -258,6 +258,16 @@ export type Field = {
          * reads are not limited.
          */
         choices?: { where: Conditions }
+        /**
+         * Shows this resource's records in the target record's dialog as a section titled
+         * `label`, for example on a leave's `employee` field: «الإجازات» in the employee's
+         * dialog. The rows are those the viewer may list here (rules, relation conditions,
+         * organization scope), at most 10, with «عرض الكل» opening this resource's list
+         * filtered by the record (`?related[<field>]=<id>`) and «إضافة» opening a create form
+         * with the field preset. Declared on the dependent resource, so the target's module
+         * does not depend on it (ADR 060).
+         */
+        related?: { label: Label }
       }
     /**
      * A user of this deployment (foreign key to users). Choices are active members of

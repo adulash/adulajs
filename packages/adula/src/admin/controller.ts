@@ -47,6 +47,20 @@ export interface ResourceController {
 }
 
 /** The host supplies its authenticated actor; ResourceService authorizes every action. */
+/**
+ * `?related[field]=id` as a list option (ADR 060). Anything but one field and one value is
+ * passed on unusable, so list() refuses it with 422 rather than ignoring it.
+ */
+function relatedOption(value: unknown): ListOptions['related'] {
+  if (value === undefined || value === null || value === '') return undefined
+  const entries =
+    typeof value === 'object' && !Array.isArray(value) ? Object.entries(value as object) : []
+  if (entries.length !== 1) return { field: '', id: Number.NaN }
+  const [field, id] = entries[0]
+  const numeric = typeof id === 'number' || (typeof id === 'string' && /^\d+$/.test(id))
+  return { field, id: numeric ? Number(id) : Number.NaN }
+}
+
 export function createResourceController(
   resolveRuntime: (ctx: HttpContext) => Promise<ResourceRuntime>,
   renderList?: (ctx: HttpContext, resource: Resource, result: ResourceList) => unknown,
@@ -100,13 +114,14 @@ export function createResourceController(
     async export(ctx: HttpContext) {
       return this.#execute(ctx, async ({ resources, actor }, resource) => {
         const format = exportFormat(ctx)
-        const { search, sort, direction, filters, tag } = this.#listOptions(ctx)
+        const { search, sort, direction, filters, tag, related } = this.#listOptions(ctx)
         const options = {
           search,
           sort,
           direction,
           filters,
           tag,
+          related,
           trashed: ctx.request.input('trashed') === 'true' || ctx.request.input('trashed') === true,
         }
         const file =
@@ -159,6 +174,7 @@ export function createResourceController(
         direction: ctx.request.input('direction'),
         filters: ctx.request.input('filters'),
         tag: ctx.request.input('tag'),
+        related: relatedOption(ctx.request.input('related')),
         estimate:
           ctx.request.input('estimate') !== 'false' && ctx.request.input('estimate') !== false,
       }

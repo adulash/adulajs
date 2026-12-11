@@ -104,6 +104,20 @@ export class ResourceRegistry {
           throw new Error(`Missing child foreign key: ${field.foreignKey}`)
       }
       for (const [key, field] of Object.entries(resource.fields))
+        if (
+          field.type === 'belongsTo' &&
+          field.related &&
+          Object.values(next.get(field.resource).fields).some(
+            (parent) =>
+              parent.type === 'hasMany' &&
+              parent.resource === resource.name &&
+              parent.foreignKey === key
+          )
+        )
+          throw new Error(
+            `${resource.name}.${key}: related repeats the inline ${field.resource} list of these records`
+          )
+      for (const [key, field] of Object.entries(resource.fields))
         if (field.type === 'belongsTo' && field.choices)
           try {
             if ('orgPath' in field.choices.where) throw new Error('cannot name orgPath')
