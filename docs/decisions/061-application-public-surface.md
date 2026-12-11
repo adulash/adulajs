@@ -1,4 +1,4 @@
-# ADR 059 — Application public surface
+# ADR 061 — Application public surface
 
 Date: 2026-12-11. Status: proposed under the owner-approved plan «تطبيقات متكاملة وليست
 جزرًا» (item 2.3, #236). Two choices below are the implementing agent's proposals,

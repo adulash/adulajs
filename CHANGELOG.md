@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Applications declare a public surface (#236, ADR 059). `app/modules/<app>/public.ts` holds
+* Applications declare a public surface (#236, ADR 061). `app/modules/<app>/public.ts` holds
   what an application offers the others, and other applications import only that file: the new
   ESLint rule `adula/no-cross-module-import` refuses any other import of another module (alias,
   relative, re-export or dynamic), and new systems enable it. `adula:doctor` warns

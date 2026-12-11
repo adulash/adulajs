@@ -57,7 +57,7 @@ the owner's approval, that keeps a minor upgrade from failing `adula:doctor`.
 Each application may declare its public surface in `app/modules/<app>/public.ts`: the values
 and checks other applications may use, such as «رئيس هذا الشخص». Another application imports
 that file only, never the application's models, services, resources or tables, and lists the
-application in its `dependsOn` (ADR 059). Each export states whether it reads as a user (it
+application in its `dependsOn` (ADR 061). Each export states whether it reads as a user (it
 takes the actor and reads through `ResourceService`) or as the system (for a listener after its
 own checks). `adula:app` creates an empty `public.ts`, and `adula:capabilities` lists what each
 application exports.
