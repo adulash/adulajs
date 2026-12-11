@@ -828,6 +828,10 @@
       "kind": "FunctionDeclaration",
       "type": "(root: string, resources: readonly { name: string; }[]) => Promise<Finding>"
     },
+    "diagnoseModulePages": {
+      "kind": "FunctionDeclaration",
+      "type": "(modules: readonly Pick<Module, \"name\" | \"pages\" | \"resources\">[], routes: readonly RegisteredRoute[]) => Finding[]"
+    },
     "DigitsPreference": {
       "kind": "TypeAliasDeclaration",
       "type": "\"latn\" | \"arab\""
@@ -1748,6 +1752,10 @@
       "kind": "FunctionDeclaration",
       "type": "() => LanguageInfo[]"
     },
+    "RegisteredRoute": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ pattern: string; methods: readonly string[]; }"
+    },
     "registerLanguage": {
       "kind": "FunctionDeclaration",
       "type": "(code: string, catalog: Readonly<Record<string, string>>, options: LanguageOptions) => void"
@@ -1915,6 +1923,18 @@
     "RoleDetail": {
       "kind": "TypeAliasDeclaration",
       "type": "Omit<RoleSummary, \"rules\"> & { rules: RoleRule[]; }"
+    },
+    "RoleHolders": {
+      "kind": "ClassDeclaration",
+      "type": "typeof RoleHolders"
+    },
+    "RoleHoldersOptions": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ db?: Knex<any, any[]> | undefined; }"
+    },
+    "RoleHolding": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ roleId: number; key: string | null; name: string; unitPath: string | null; }"
     },
     "RoleMatrix": {
       "kind": "TypeAliasDeclaration",
