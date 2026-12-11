@@ -135,6 +135,13 @@ export default {
   Tabs it does not name follow in the default order. A page key may not also name one of the
   module's resources.
 
+`node ace adula:doctor` checks the declarations against the routes the system serves:
+`navigation.pages` fails on a declared page that no GET route serves (its tab would open
+nothing) and on a GET route under `/<module>` that is neither a declared page nor beneath one
+(no tab would reach it), and warns on a page that only a route with parameters
+(`/<module>/:id`) serves; `navigation.hidden` warns on a `nav: false` resource that no page
+shows, since the menu would lead to none of its records.
+
 `ResourceService.applications(actor)` returns this structure, and the shell receives it as the
 `applications` page prop. `navigation(actor)` keeps its earlier shape (one link per listed
 resource) for existing code.

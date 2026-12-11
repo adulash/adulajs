@@ -6,7 +6,8 @@ import { agentAssets, managedRules, digest } from './agent_assets.js'
 import { columnName, joinTable } from '../resource/define_resource.js'
 import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 import type { Knex } from 'knex'
-import type { Field, Resource } from '../resource/types.js'
+import type { Field, Module, Resource } from '../resource/types.js'
+import { FRAMEWORK_PATHS } from '../resource/registry.js'
 import type { Rule } from '../auth/ability.js'
 import { describeDrift, inSync, migratable, schemaDrift } from '../database/schema_diff.js'
 import type { WorkflowDefinition } from '../workflows/define_workflow.js'
@@ -530,4 +531,101 @@ export async function diagnoseResourceSchemas(
         }`
       : 'Every resource table matches its definition',
   }
+}
+
+/** One registered route as the router lists it: its pattern and methods. */
+export type RegisteredRoute = { pattern: string; methods: readonly string[] }
+
+/** Whether a route pattern (`/a/:id`, `/a/*`) serves a plain address. */
+function routeServes(pattern: string, address: string) {
+  const want = pattern.split('/').filter(Boolean)
+  const have = address.split('/').filter(Boolean)
+  for (const [index, segment] of want.entries()) {
+    // A wildcard needs at least one more segment, as the router matches it.
+    if (segment === '*') return index < have.length
+    if (index >= have.length) return segment.startsWith(':') && segment.endsWith('?')
+    if (!segment.startsWith(':') && segment !== have[index]) return false
+  }
+  return want.length === have.length
+}
+
+/**
+ * Application pages against the routes the system serves (#235): every title shown is active,
+ * so a declared page needs a GET route; a GET route under `/<module>` belongs to a declared
+ * page (its address or one beneath it) or the menu never reaches it; and a `nav: false`
+ * resource needs a page that shows it, or nothing in the menu leads to its records.
+ */
+export function diagnoseModulePages(
+  modules: readonly Pick<Module, 'name' | 'pages' | 'resources'>[],
+  routes: readonly RegisteredRoute[]
+): Finding[] {
+  const pages = routes.filter((route) =>
+    route.methods.some((method) => method.toUpperCase() === 'GET')
+  )
+  const missing: string[] = []
+  const parameterOnly: string[] = []
+  const undeclared: string[] = []
+  for (const module of modules) {
+    const declared = (module.pages ?? []).map((page) => page.route)
+    for (const page of module.pages ?? []) {
+      const serving = pages.filter((route) => routeServes(route.pattern, page.route))
+      if (!serving.length) missing.push(`${module.name}.${page.key} → ${page.route}`)
+      // A route with parameters (`/suppliers/:id`) may serve the address by accident: the
+      // page's own literal route is expected; its constraints cannot be read here.
+      else if (!serving.some((route) => !/[:*]/.test(route.pattern)))
+        parameterOnly.push(`${module.name}.${page.key} → ${page.route}`)
+    }
+    // A module named like a framework address shares its routes; it cannot have pages
+    // (the registry refuses them), so its routes are the framework's.
+    if (!declared.length && FRAMEWORK_PATHS.includes(module.name)) continue
+    const base = `/${module.name}`
+    for (const route of pages) {
+      const pattern = route.pattern.replace(/\/+$/, '') || '/'
+      if (pattern !== base && !pattern.startsWith(`${base}/`)) continue
+      if (declared.some((page) => pattern === page || pattern.startsWith(`${page}/`))) continue
+      undeclared.push(`${module.name}: ${route.pattern}`)
+    }
+  }
+  const shown = new Set(
+    modules.flatMap((module) => (module.pages ?? []).map((page) => page.resource))
+  )
+  const hidden = modules.flatMap((module) =>
+    module.resources
+      .filter((resource) => resource.nav === false && !shown.has(resource.name))
+      .map((resource) => `${module.name}.${resource.name}`)
+  )
+  const failures = [
+    ...(missing.length
+      ? [
+          `Declared pages have no GET route, so their tabs would open nothing: ${missing.join(', ')}`,
+        ]
+      : []),
+    ...(undeclared.length
+      ? [
+          `GET routes under an application are not declared in its pages, so no tab reaches them: ${undeclared.join(', ')}`,
+        ]
+      : []),
+  ]
+  const warnings = parameterOnly.length
+    ? [
+        `Declared pages are served only by a route with parameters; give each its own route: ${parameterOnly.join(', ')}`,
+      ]
+    : []
+  return [
+    {
+      check: 'navigation.pages',
+      status: failures.length ? 'fail' : warnings.length ? 'warn' : 'pass',
+      message:
+        failures.length || warnings.length
+          ? [...failures, ...warnings].join(' | ')
+          : 'Every declared page has a route and every application route is a declared page',
+    },
+    {
+      check: 'navigation.hidden',
+      status: hidden.length ? 'warn' : 'pass',
+      message: hidden.length
+        ? `Resources with nav: false that no page shows; the menu leads to none of their records: ${hidden.join(', ')}`
+        : 'Every resource left out of the menu is shown by a page',
+    },
+  ]
 }

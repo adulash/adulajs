@@ -828,6 +828,10 @@
       "kind": "FunctionDeclaration",
       "type": "(root: string, resources: readonly { name: string; }[]) => Promise<Finding>"
     },
+    "diagnoseModulePages": {
+      "kind": "FunctionDeclaration",
+      "type": "(modules: readonly Pick<Module, \"name\" | \"pages\" | \"resources\">[], routes: readonly RegisteredRoute[]) => Finding[]"
+    },
     "DigitsPreference": {
       "kind": "TypeAliasDeclaration",
       "type": "\"latn\" | \"arab\""
@@ -1743,6 +1747,10 @@
     "registeredLanguages": {
       "kind": "FunctionDeclaration",
       "type": "() => LanguageInfo[]"
+    },
+    "RegisteredRoute": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ pattern: string; methods: readonly string[]; }"
     },
     "registerLanguage": {
       "kind": "FunctionDeclaration",

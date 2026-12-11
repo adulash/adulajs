@@ -7,6 +7,8 @@ import {
   diagnoseOutbox,
   diagnoseWorkflowRoles,
   diagnoseScopeParentRoles,
+  diagnoseModulePages,
+  type RegisteredRoute,
 } from '../src/commands/doctor.js'
 import { runtimeHealth } from '../src/core/health.js'
 import { diagnoseDomainModel } from '../src/commands/domain_model.js'
@@ -106,6 +108,15 @@ export default class Doctor extends BaseCommand {
           }
         })
       )
+    if (registry) {
+      // Application pages against the served routes (#235); routes load in every environment.
+      const router = await this.app.container.make('router')
+      router.commit()
+      const routes: RegisteredRoute[] = Object.values(router.toJSON()).flatMap((list) =>
+        list.map((route) => ({ pattern: route.pattern, methods: route.methods }))
+      )
+      findings.push(...diagnoseModulePages(registry.modules(), routes))
+    }
     // Tables of resources whose create-migration is still pending are reported missing.
     if (registry)
       findings.push(await diagnoseResourceSchemas(db.connection().getWriteClient(), registry.all()))
