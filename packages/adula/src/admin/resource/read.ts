@@ -8,7 +8,11 @@ import { fromRow, serialize } from '../contracts.js'
 import { AdulaError, notFound } from '../errors.js'
 import { avatarUrlFor, avatarVersionColumn } from '../../core/user_avatars.js'
 import { formatTitle, titleFields } from '../record_title.js'
-import type { ResourceDescription, ResourceNavigation } from '../presentation.js'
+import type {
+  ApplicationNavigation,
+  ResourceDescription,
+  ResourceNavigation,
+} from '../presentation.js'
 import { wireField } from '../../resource/dynamic.js'
 import {
   authorizeAction,
@@ -24,10 +28,12 @@ import {
   loadRelated,
 } from './shared.js'
 
-/** Project navigation is derived from registered resources and the current actor. */
-export function navigation(ctx: ResourceContext, actor: Actor): ResourceNavigation {
+/**
+ * Whether the actor's navigation lists the resource: not an inline child, not left out with
+ * `nav: false`, offered and permitted for viewing, and not read only for record titles.
+ */
+function listedResources(ctx: ResourceContext, actor: Actor, ability: AdulaAbility) {
   const { registry } = ctx
-  const ability = buildAbility(actor.rules, registry.all())
   const children = new Set(
     registry
       .all()
@@ -37,17 +43,23 @@ export function navigation(ctx: ResourceContext, actor: Actor): ResourceNavigati
         )
       )
   )
+  return (resource: Resource) =>
+    !children.has(resource.name) &&
+    resource.nav !== false &&
+    resource.actions.includes('view') &&
+    (!resource.scoped || actor.orgPaths.length > 0) &&
+    ability.can('view', resource.name) &&
+    // A role that may add records keeps the entry: creating and importing start there.
+    (ability.can('create', resource.name) || !referenceOnly(resource, actor))
+}
+
+/** Project navigation is derived from registered resources and the current actor. */
+export function navigation(ctx: ResourceContext, actor: Actor): ResourceNavigation {
+  const { registry } = ctx
+  const listed = listedResources(ctx, actor, buildAbility(actor.rules, registry.all()))
   return registry
     .all()
-    .filter(
-      (resource) =>
-        !children.has(resource.name) &&
-        resource.actions.includes('view') &&
-        (!resource.scoped || actor.orgPaths.length > 0) &&
-        ability.can('view', resource.name) &&
-        // A role that may add records keeps the entry: creating and importing start there.
-        (ability.can('create', resource.name) || !referenceOnly(resource, actor))
-    )
+    .filter(listed)
     .map((resource) => ({
       name: resource.name,
       label: resource.label.ar,
@@ -57,6 +69,55 @@ export function navigation(ctx: ResourceContext, actor: Actor): ResourceNavigati
         registry.modules().find((module) => module.name === registry.owner(resource.name))?.label
           .ar ?? registry.owner(resource.name),
     }))
+}
+
+/**
+ * The applications the actor may open, each with its tabs (#217): its designed pages
+ * (`Module.pages`), then the lists of its resources, in declared order, or in the module's
+ * `tabs` order. A page shows when the
+ * actor holds its action on its resource; an application without a tab is left out, so every
+ * entry opens a page that works. Labels are Arabic; `localizeApplications` translates them.
+ */
+export function applications(ctx: ResourceContext, actor: Actor): ApplicationNavigation {
+  const { registry } = ctx
+  const ability = buildAbility(actor.rules, registry.all())
+  const listed = listedResources(ctx, actor, ability)
+  return registry.modules().flatMap((module) => {
+    const pages = (module.pages ?? [])
+      .filter((page) => {
+        const resource = registry.get(page.resource)
+        const action = page.action ?? 'view'
+        return (
+          resource.actions.includes(action) &&
+          (!resource.scoped || actor.orgPaths.length > 0) &&
+          ability.can(action, resource.name) &&
+          (action !== 'view' ||
+            ability.can('create', resource.name) ||
+            !referenceOnly(resource, actor))
+        )
+      })
+      .map((page) => ({
+        key: page.key,
+        kind: 'page' as const,
+        label: page.label.ar,
+        href: page.route,
+        ...(page.icon ? { icon: page.icon } : {}),
+      }))
+    const lists = module.resources.filter(listed).map((resource) => ({
+      key: resource.name,
+      kind: 'resource' as const,
+      label: resource.label.ar,
+      href: `/resources/${resource.name}`,
+    }))
+    // The module's `tabs` order first, then the tabs it does not name in the default order.
+    const order = new Map((module.tabs ?? []).map((key, index) => [key, index]))
+    const tabs = [...pages, ...lists]
+      .map((tab, index) => ({ tab, rank: order.get(tab.key) ?? order.size + index }))
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ tab }) => tab)
+    if (!tabs.length) return []
+    return [{ name: module.name, label: module.label.ar, href: tabs[0].href, tabs }]
+  })
 }
 
 /**

@@ -378,6 +378,7 @@ export const arabicInterfaceMessages = {
   'ui.shell.expandSidebar': 'توسيع القائمة الجانبية',
   'ui.shell.hideSidebar': 'إخفاء القائمة الجانبية',
   'ui.shell.sectionPages': 'صفحات القسم: {section}',
+  'ui.shell.appPages': 'صفحات التطبيق: {application}',
   'ui.shell.myTasksCount': 'مهامي، {count} مفتوحة',
   'ui.account.menu': 'قائمة الحساب',
   'ui.account.profile': 'الملف الشخصي',
