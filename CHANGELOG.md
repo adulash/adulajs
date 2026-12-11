@@ -12,6 +12,19 @@
   takes an optional resource lookup, and `buildAbility(rules, schemas)` refuses a stored path whose
   target field no longer exists.
 
+* `adula:doctor` checks application pages against the served routes (#235): `navigation.pages`
+  fails on a declared page that no GET route serves and, in an application that declares
+  pages, on a GET route under `/<module>` that is neither a declared page nor beneath one; in
+  an application without pages such a route is a warning, so existing systems keep passing
+  after the upgrade. It also warns on a page served only by a route with parameters, and
+  `navigation.hidden` warns on a `nav: false` resource that no page shows.
+  `diagnoseModulePages` is exported.
+* The medical acceptance consumer expects the uniform 422 that AdulaJS has answered since #130
+  for a link to an out-of-scope record, and checks that it is identical to the answer for a
+  record that does not exist, so it never reveals that the record exists (#232). The core test
+  of reference checks asserts the same message for a foreign and an unknown parent. The
+  Performance workflow also runs when the consumer's tests change, so such a failure no longer
+  waits for an unrelated change to the harness.
 * `RoleHolders` answers who holds a role in the organization tree: `at(unitPath, roleKey)` gives
   the active holders assigned at the unit or, failing that, the nearest ancestor unit, and
   `of(userId, unitPath)` the roles a user holds effective there (unit assignments nearest first,

@@ -46,8 +46,16 @@ test.group('Medical-assets transaction and relation boundaries', (group) => {
   })
   test('a readable resource cannot link to an out-of-scope location', async ({ client, assert }) => {
     const values = await fixture()
-    const result = await client.post('/resources/medical_assets').loginAs(user).withCsrfToken().header('Accept', 'application/json').json({ ...values.input, orgUnitId, locationId: foreignLocationId })
-    result.assertStatus(404)
+    const create = (locationId: number) => client.post('/resources/medical_assets').loginAs(user).withCsrfToken().header('Accept', 'application/json').json({ ...values.input, orgUnitId, locationId })
+    // AdulaJS answers a link it may not make with one 422 naming the field (#130), the same
+    // for an existing out-of-scope location and one that does not exist, so the response
+    // never reveals that a record exists outside the user's scope (#232).
+    const result = await create(foreignLocationId)
+    result.assertStatus(422)
+    assert.deepEqual(result.body().errors.map((entry: { field: string }) => entry.field), ['locationId'])
+    const unknown = await create(2147483647)
+    unknown.assertStatus(422)
+    assert.deepEqual(unknown.body(), result.body())
     const name = values.input.name
     if (typeof name !== 'string') throw new Error('Medical fixture requires an asset name')
     assert.isUndefined(await knex()('medical_assets').where('name', name).first())
