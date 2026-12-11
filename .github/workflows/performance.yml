@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/performance.yml
       - scripts/test-medical-consumer.mjs
+      - tests/medical-consumer/**
       - apps/reference/tests/perf/**
 permissions:
   contents: read

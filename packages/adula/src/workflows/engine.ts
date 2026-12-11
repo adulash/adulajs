@@ -12,6 +12,7 @@ import { fromRow } from '../admin/contracts.js'
 import { withLinks } from '../admin/resource/shared.js'
 import { recordMutation } from '../events/record_mutation.js'
 import { notifyWithTemplate } from '../core/message_templates.js'
+import { nearestRoleHolders, roleIdOf } from '../core/role_holders.js'
 import { WorkflowDelegations, actionableBy } from './delegations.js'
 import { addDays, assertTimeZone, calendarDate } from './calendar.js'
 import {
@@ -368,7 +369,7 @@ export class WorkflowEngine {
         if (!open) {
           const assignees = step.assignees
           if (typeof assignees === 'object' && 'role' in assignees)
-            if ((await this.roleId(trx, assignees.role)) === null)
+            if ((await roleIdOf(trx, assignees.role)) === null)
               throw new StepFailure(
                 `Approval step ${stepName} is addressed to role "${assignees.role}", which matches no role key or name. Give the role that key (or update the workflow), then retry the run.`,
                 true
@@ -1098,7 +1099,7 @@ export class WorkflowEngine {
     else if (typeof to === 'function') ids = await to(context)
     else if ('users' in to) ids = to.users
     else {
-      const roleId = await this.roleId(trx, to.role)
+      const roleId = await roleIdOf(trx, to.role)
       const members =
         roleId === null
           ? []
@@ -1110,14 +1111,6 @@ export class WorkflowEngine {
       ids = members.map((row) => Number(row.user_id))
     }
     return [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))]
-  }
-
-  /** A role reference is its stable key; for compatibility a display name also matches. */
-  private async roleId(db: Knex, reference: string): Promise<number | null> {
-    const byKey = await db('roles').where('key', reference).first('id')
-    if (byKey) return Number(byKey.id)
-    const byName = await db('roles').where('name', reference).first('id')
-    return byName ? Number(byName.id) : null
   }
 
   /** permits() on a given connection: denial (403/404) is false, other errors propagate. */
@@ -1242,24 +1235,15 @@ export class WorkflowEngine {
 
   /**
    * The approver's managers in the org tree: active holders of the role whose role is
-   * scoped to the approver's unit or, failing that, to the nearest ancestor unit.
+   * scoped to the approver's unit or, failing that, to the nearest ancestor unit
+   * (RoleHolders, the one implementation of «the role at this unit»).
    */
   private async managers(trx: Knex.Transaction, role: string, approver: number) {
-    const roleId = await this.roleId(trx, role)
-    if (roleId === null) return []
-    const rows = await trx('user_roles as ur')
-      .join('org_units as o', 'o.id', 'ur.org_unit_id')
-      .join('users as u', 'u.id', 'ur.user_id')
-      .where('ur.role_id', roleId)
-      .whereNot('ur.user_id', approver)
-      .whereNull('u.disabled_at')
-      .whereRaw(
-        'o.path @> ANY (SELECT ou.path FROM user_org_units m JOIN org_units ou ON ou.id = m.org_unit_id WHERE m.user_id = ?)',
-        [approver]
-      )
-      .select('ur.user_id', trx.raw('nlevel(o.path) AS depth'))
-    const nearest = Math.max(...rows.map((row) => Number(row.depth)))
-    return rows.filter((row) => Number(row.depth) === nearest).map((row) => Number(row.user_id))
+    const units: string[] = await trx('user_org_units as m')
+      .join('org_units as ou', 'ou.id', 'm.org_unit_id')
+      .where('m.user_id', approver)
+      .pluck('ou.path')
+    return nearestRoleHolders(trx, role, units.map(String), [approver])
   }
 
   /**

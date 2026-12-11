@@ -9,6 +9,19 @@
   after the upgrade. It also warns on a page served only by a route with parameters, and
   `navigation.hidden` warns on a `nav: false` resource that no page shows.
   `diagnoseModulePages` is exported.
+* The medical acceptance consumer expects the uniform 422 that AdulaJS has answered since #130
+  for a link to an out-of-scope record, and checks that it is identical to the answer for a
+  record that does not exist, so it never reveals that the record exists (#232). The core test
+  of reference checks asserts the same message for a foreign and an unknown parent. The
+  Performance workflow also runs when the consumer's tests change, so such a failure no longer
+  waits for an unrelated change to the harness.
+* `RoleHolders` answers who holds a role in the organization tree: `at(unitPath, roleKey)` gives
+  the active holders assigned at the unit or, failing that, the nearest ancestor unit, and
+  `of(userId, unitPath)` the roles a user holds effective there (unit assignments nearest first,
+  then deployment-wide ones; none for a disabled user). The workflow engine's
+  `{ manager: roleKey }` escalation target now uses the same code, so there is one
+  implementation. Exported with the `RoleHolding` and `RoleHoldersOptions` types; documented in
+  `capabilities.md`.
 
 * Applications declare their pages and show as one sidebar entry with tabs (#217). `Module.pages`
   lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
