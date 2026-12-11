@@ -12,6 +12,16 @@
   view permission (resource, field, linked resource, reason, actor id; no record values) and
   defaults to `console.warn`; new applications send it to the application logger. The domain
   architect checks that every role that writes a link can view the linked record (ADR 029).
+* Role rule conditions cross one `belongsTo` level (ADR 059): `{ 'plan.clinician': '$actor.id' }`
+  or `{ 'employee.facility': 'KHN' }` grant records by a field of the linked record, so an
+  application no longer copies that value into its own resource. SQL tests it with `EXISTS` over
+  the live (not soft-deleted) target and the record check reads the same record (`loadRelated`,
+  now exported), with parity tests on PostgreSQL. Deeper or non-belongsTo paths and unknown
+  fields, and deny (inverted) rules on a relation, are refused when the role is saved or its
+  module registered; the role screen offers each path as «الخطة › الطبيب». `conditionSql`
+  takes an optional resource lookup, and `buildAbility(rules, schemas)` refuses a stored path whose
+  target field no longer exists.
+
 * `adula:doctor` checks application pages against the served routes (#235): `navigation.pages`
   fails on a declared page that no GET route serves and, in an application that declares
   pages, on a GET route under `/<module>` that is neither a declared page nor beneath one; in

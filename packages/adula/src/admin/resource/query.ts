@@ -29,6 +29,7 @@ import {
   type ResourceContext,
   collectionFilter,
   withLinks,
+  loadRelated,
 } from './shared.js'
 import { preload, titler } from './read.js'
 
@@ -507,6 +508,7 @@ export async function list(
     .slice(0, limit)
     .map((row: RecordData) => fromRow(row, resource))
   await withLinks(ctx.db, resource, records)
+  await loadRelated(ctx.db, resource, records, ability)
   const last = records.at(-1)
   const lastRow = rows[Math.min(rows.length, limit) - 1] as Record<string, unknown> | undefined
   if (estimatedTotal !== undefined) {

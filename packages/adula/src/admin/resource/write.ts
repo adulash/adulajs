@@ -58,6 +58,7 @@ import {
   requireRecord,
   withLinks,
   type ResourceContext,
+  loadRelated,
 } from './shared.js'
 import {
   audit,
@@ -581,6 +582,8 @@ export async function persist(
       candidate.orgPath = unit?.path
     }
     await locate()
+    // Relation conditions (`'plan.user'`) read the record the candidate now links to.
+    await loadRelated(trx, resource, [candidate], ability)
     check(resource, action, candidate)
     // Validators may add fields (defaults, transforms); those are written too, so check them.
     const written = new Set(
@@ -637,6 +640,8 @@ export async function persist(
     })
     await resource.hooks?.beforeSave?.(candidate, hookContext(candidate))
     normalizeValues(resource, candidate)
+    // A hook may relink the record: relation conditions follow the record it chose.
+    await loadRelated(trx, resource, [candidate], ability)
     // Hidden fields store null whatever the input or a hook supplied (Field.visibleWhen).
     // A field the actor may not write keeps its stored value instead: changing the
     // controlling field must not wipe values (or links) the actor cannot write.
@@ -648,6 +653,8 @@ export async function persist(
           ability.can(action, subject(name, existing), key) &&
           actor.permissionLevel >= fieldLevel(resource, key)),
     })
+    // Visibility may restore a stored link: relation conditions follow the final one.
+    await loadRelated(trx, resource, [candidate], ability)
     // A hook may change the parent of an inherited scope; the unit follows it.
     if (resource.scope) await locate()
     // A hook may also move the record: later checks use the unit it chose.
@@ -833,6 +840,7 @@ export async function persist(
         : trx(name).where({ id }).update(values).returning('*')
     )
     const saved: RecordData = { ...fromRow(row, resource), orgPath: candidate.orgPath }
+    await loadRelated(trx, resource, [saved], ability)
     for (const [key, field] of Object.entries(resource.fields)) {
       if (field.type !== 'manyToMany') continue
       const before = Array.isArray(existing[key]) ? (existing[key] as number[]) : []
@@ -1041,6 +1049,7 @@ export async function amend(
       trx(name).insert(values).returning('*')
     )
     const saved: RecordData = { ...fromRow(row, resource), orgPath: source.orgPath }
+    await loadRelated(trx, resource, [saved], ability)
     // The copy links the same records as the cancelled original.
     for (const [key, field] of Object.entries(resource.fields)) {
       if (field.type !== 'manyToMany' || !Array.isArray(source[key])) continue

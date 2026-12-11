@@ -47,7 +47,11 @@ export class ActorStore {
         // On another field of a registered resource it stays, and buildAbility refuses the
         // rule (fail closed). A store built without that resource cannot judge its fields.
         conditions: resolveActorConditions(row.conditions ?? undefined, id, (field) =>
-          subject ? actorConditionField(subject, field) : true
+          subject
+            ? actorConditionField(subject, field, (name) =>
+                this.registry.has(name) ? this.registry.get(name) : undefined
+              )
+            : true
         ),
         fields: row.fields ?? undefined,
         inverted: row.inverted,
