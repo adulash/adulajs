@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* A linked record the writer may not view is refused like a missing one (#234). Saving a
+  `scope.from` child whose parent the writer may not view now answers the same 422 on the
+  parent field as a missing or out-of-scope parent, instead of the 403 that named both
+  resources (#140); every refused link shows «السجل المرتبط غير موجود أو لا تملك صلاحية عرضه».
+  An update that keeps a parent the writer may not view now succeeds and keeps the record's
+  unit, as it already did for a deleted or out-of-scope parent.
+  `ResourceService` takes a `report` option that receives each refusal caused by a missing
+  view permission (resource, field, linked resource, reason, actor id; no record values) and
+  defaults to `console.warn`; new applications send it to the application logger. The domain
+  architect checks that every role that writes a link can view the linked record (ADR 029).
 * Applications declare their pages and show as one sidebar entry with tabs (#217). `Module.pages`
   lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
   that show the tab, an icon key); the registry refuses a duplicate key or route, a route
