@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The medical acceptance consumer expects the uniform 422 that AdulaJS has answered since #130
+  for a link to an out-of-scope record, and checks that it is identical to the answer for a
+  record that does not exist, so it never reveals that the record exists (#232). The core test
+  of reference checks asserts the same message for a foreign and an unknown parent. The
+  Performance workflow also runs when the consumer's tests change, so such a failure no longer
+  waits for an unrelated change to the harness.
 * `RoleHolders` answers who holds a role in the organization tree: `at(unitPath, roleKey)` gives
   the active holders assigned at the unit or, failing that, the nearest ancestor unit, and
   `of(userId, unitPath)` the roles a user holds effective there (unit assignments nearest first,
