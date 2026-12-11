@@ -332,10 +332,30 @@ test.group('adula:doctor checks application pages against routes (#235)', () => 
       dependsOn: [],
       resources: [resource(`${name}_items`)],
     })
-    // A project route under an application with no pages reaches no tab.
+    // A project route under an application with no pages (a system from before pages): a
+    // warning with the hint, never a failure after a minor upgrade.
     const reports = status([get('/reports/export')], [plain('reports')])['navigation.pages']
-    assert.equal(reports.status, 'fail')
+    assert.equal(reports.status, 'warn')
+    assert.include(reports.message, 'declares no pages')
     assert.include(reports.message, 'reports: /reports/export')
+    // Once the module declares a page, an undeclared route under it fails.
+    const declaring: Module = {
+      ...plain('reports'),
+      pages: [
+        {
+          key: 'board',
+          label: { ar: 'اللوحة' },
+          route: '/reports/board',
+          resource: 'reports_items',
+        },
+      ],
+    }
+    const declared = status([get('/reports/board'), get('/reports/export')], [declaring])[
+      'navigation.pages'
+    ]
+    assert.equal(declared.status, 'fail')
+    assert.include(declared.message, 'not declared in its pages')
+    assert.include(declared.message, 'reports: /reports/export')
     // A module named like a framework address shares the framework's routes.
     assert.equal(
       status([get('/admin/users'), get('/account/profile')], [plain('admin'), plain('account')])[

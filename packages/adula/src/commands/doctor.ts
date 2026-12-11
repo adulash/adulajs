@@ -565,6 +565,7 @@ export function diagnoseModulePages(
   const missing: string[] = []
   const parameterOnly: string[] = []
   const undeclared: string[] = []
+  const unlisted: string[] = []
   for (const module of modules) {
     const declared = (module.pages ?? []).map((page) => page.route)
     for (const page of module.pages ?? []) {
@@ -583,7 +584,9 @@ export function diagnoseModulePages(
       const pattern = route.pattern.replace(/\/+$/, '') || '/'
       if (pattern !== base && !pattern.startsWith(`${base}/`)) continue
       if (declared.some((page) => pattern === page || pattern.startsWith(`${page}/`))) continue
-      undeclared.push(`${module.name}: ${route.pattern}`)
+      // A module that declares pages has opted in: an undeclared route is a hidden page. One
+      // that declares none (a system from before pages existed) is only advised.
+      ;(declared.length ? undeclared : unlisted).push(`${module.name}: ${route.pattern}`)
     }
   }
   const shown = new Set(
@@ -606,11 +609,18 @@ export function diagnoseModulePages(
         ]
       : []),
   ]
-  const warnings = parameterOnly.length
-    ? [
-        `Declared pages are served only by a route with parameters; give each its own route: ${parameterOnly.join(', ')}`,
-      ]
-    : []
+  const warnings = [
+    ...(parameterOnly.length
+      ? [
+          `Declared pages are served only by a route with parameters; give each its own route: ${parameterOnly.join(', ')}`,
+        ]
+      : []),
+    ...(unlisted.length
+      ? [
+          `GET routes under an application that declares no pages; declare each page in the module's pages so its tab shows: ${unlisted.join(', ')}`,
+        ]
+      : []),
+  ]
   return [
     {
       check: 'navigation.pages',

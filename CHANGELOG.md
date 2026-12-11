@@ -3,10 +3,12 @@
 ## Unreleased
 
 * `adula:doctor` checks application pages against the served routes (#235): `navigation.pages`
-  fails on a declared page that no GET route serves and on a GET route under `/<module>` that
-  is neither a declared page nor beneath one (and warns on a page served only by a route with
-  parameters), and `navigation.hidden` warns on a `nav: false`
-  resource that no page shows. `diagnoseModulePages` is exported.
+  fails on a declared page that no GET route serves and, in an application that declares
+  pages, on a GET route under `/<module>` that is neither a declared page nor beneath one; in
+  an application without pages such a route is a warning, so existing systems keep passing
+  after the upgrade. It also warns on a page served only by a route with parameters, and
+  `navigation.hidden` warns on a `nav: false` resource that no page shows.
+  `diagnoseModulePages` is exported.
 
 * Applications declare their pages and show as one sidebar entry with tabs (#217). `Module.pages`
   lists designed pages (key, Arabic label, a route under `/<module>`, the resource and action
