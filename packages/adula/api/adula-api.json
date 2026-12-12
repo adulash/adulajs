@@ -430,7 +430,7 @@
     },
     "capabilityCatalog": {
       "kind": "FunctionDeclaration",
-      "type": "(options?: { registry?: ResourceRegistry | undefined; commands?: string[] | undefined; } | undefined) => string"
+      "type": "(options?: { registry?: ResourceRegistry | undefined; commands?: string[] | undefined; surfaces?: Record<string, string[]> | undefined; } | undefined) => string"
     },
     "CatalogMessagesProvider": {
       "kind": "ClassDeclaration",
@@ -827,6 +827,10 @@
     "diagnoseDomainModel": {
       "kind": "FunctionDeclaration",
       "type": "(root: string, resources: readonly { name: string; }[]) => Promise<Finding>"
+    },
+    "diagnoseModuleBoundaries": {
+      "kind": "FunctionDeclaration",
+      "type": "(root: string, modules: readonly ModuleShape[], modulesDirectory?: string | ((module: string) => string) | undefined) => Promise<Finding>"
     },
     "diagnoseModulePages": {
       "kind": "FunctionDeclaration",
