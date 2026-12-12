@@ -2,7 +2,7 @@
   "version": "2.6.0",
   "managedRules": "f9849161257a827490a59e172cf01280e3c8b85cb37554b9fabe082dc972c109",
   "skills": {
-    ".agents/skills/adula-domain-architect/SKILL.md": "20d8551a65cf62224ad91e7608ad8f1f848764cd92f6b1937e30dd6a8ede5846",
+    ".agents/skills/adula-domain-architect/SKILL.md": "31643e1fbb717ffcbfad76f5b1670ec5fdb149b298c1f34ecabc204b2425d3d2",
     ".agents/skills/adula-domain-review/SKILL.md": "7e6910df941387048174fea5253939a64983953ae633f2bf897faf933d5a2632",
     ".agents/skills/adula-idea-review/SKILL.md": "a9676255069d257723f6f25187c6440912ad1622e26c8c8d98387219f4e7bca4",
     ".agents/skills/adula-frontend-design/SKILL.md": "f3f93ffd79ecc80bebe63a16d4c490963a8f32b3ec22727c047208da6e69fe35",

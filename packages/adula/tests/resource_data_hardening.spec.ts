@@ -187,7 +187,7 @@ test.group('Resource writes: reference checks and the organization unit', (group
       service.save('rd_items', unitA, { parentId: gone, version: 3 }, Number(saved.id))
     )
     namesField(assert, user, 'parentId')
-    assert.equal(user.messages[0].message, 'السجل المرتبط غير موجود أو محذوف أو خارج صلاحياتك')
+    assert.equal(user.messages[0].message, 'السجل المرتبط غير موجود أو لا تملك صلاحية عرضه')
     const system = await fieldFailure(() =>
       service.systemSave('rd_items', { parentId: gone }, Number(saved.id), { actorId: admin.id })
     )

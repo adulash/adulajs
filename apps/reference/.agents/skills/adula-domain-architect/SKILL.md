@@ -61,6 +61,13 @@ choice to the owner in plain words.
   around without a gap entry is a defect.
 - An application that needs a value another application owns asks the owner application to
   offer it, and records it under Application interfaces.
+- Whenever a resource links to another (`belongsTo`, `manyToMany`, `scope.from`), verify
+  that every role that may create or update the link can view the linked record under the
+  same conditions (organization scope and rule conditions). A writer who cannot view the
+  linked record receives the same 422 as for a missing record («السجل المرتبط غير موجود أو
+  لا تملك صلاحية عرضه»), and only the server log names the missing rule (#234). Run
+  `node ace adula:doctor` and confirm `roles.scope_parents` passes; it checks `scope.from`
+  parents, so check the other links by reading the roles.
 
 ## 4. Record features
 

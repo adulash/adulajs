@@ -43,10 +43,7 @@ test.group('Reference checks name the field over HTTP (#130)', (group) => {
     })
     missing.assertStatus(422)
     assert.deepEqual(fields(missing), ['customerId'])
-    assert.equal(
-      missing.body().errors[0].message,
-      'السجل المرتبط غير موجود أو محذوف أو خارج صلاحياتك'
-    )
+    assert.equal(missing.body().errors[0].message, 'السجل المرتبط غير موجود أو لا تملك صلاحية عرضه')
     assert.notExists(await knex()('orders').where('notes', 'طلب لعميل مفقود').first())
   })
 

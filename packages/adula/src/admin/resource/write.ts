@@ -54,7 +54,7 @@ import {
   findAny,
   hydrateOne,
   normalizeValues,
-  requireParentView,
+  reportRefusedReference,
   requireRecord,
   withLinks,
   type ResourceContext,
@@ -481,9 +481,9 @@ export async function persist(
         check(target, 'view', record)
         return record
       } catch (error) {
-        if (error instanceof AdulaError && [403, 404].includes(error.status))
-          throw invalidReference(key)
-        throw error
+        if (!(error instanceof AdulaError) || ![403, 404].includes(error.status)) throw error
+        if (error.status === 403) reportRefusedReference(ctx, ability, actor, resource, key, target)
+        throw invalidReference(key)
       }
     }
     const existing = id === undefined ? {} : await load(trx, resource, id, true)
@@ -538,12 +538,25 @@ export async function persist(
         let parent: RecordData | undefined
         try {
           parent = await load(trx, parentResource, parentId)
-          if (!system) requireParentView(ability, actor, resource, parentResource, parent)
+          check(parentResource, 'view', parent)
         } catch (error) {
-          // A missing or out-of-scope parent is 404 here; the 403 of requireParentView
-          // names the missing rule and stays (#140).
-          if (!(error instanceof AdulaError) || error.status !== 404) throw error
-          if (!unchanged) throw invalidReference(resource.scope.from)
+          if (!(error instanceof AdulaError) || ![403, 404].includes(error.status)) throw error
+          // An unchanged parent keeps the record's unit whether it is now missing, out of
+          // scope or hidden, so the three cannot be told apart (#130, #234).
+          if (!unchanged) {
+            // A new parent the writer may not view is refused like a missing one, with the
+            // same 422 (#234); the administrator receives the missing rule (#140).
+            if (error.status === 403)
+              reportRefusedReference(
+                ctx,
+                ability,
+                actor,
+                resource,
+                resource.scope.from,
+                parentResource
+              )
+            throw invalidReference(resource.scope.from)
+          }
           parent = undefined
         }
         candidate.orgUnitId = parent ? parent.orgUnitId : existing.orgUnitId

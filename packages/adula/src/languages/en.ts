@@ -326,8 +326,8 @@ export const englishMessages: Readonly<Record<string, string>> = Object.freeze({
   'errors.E_ROUTE_NOT_FOUND.1': 'Page not found',
   'errors.E_ROUTE_NOT_FOUND.2': 'Session not found',
   'errors.E_FORBIDDEN.9': 'You are not authorized to access this page',
-  'errors.parentView': 'Saving {child} requires permission to view {parent}',
-  'validation.reference': 'The linked record does not exist, is deleted or is outside your access',
+  'validation.reference':
+    'The linked record does not exist or you do not have permission to view it',
   'validation.orgUnitRequired': 'The organization unit is required',
   'validation.orgUnitUnavailable': 'The organization unit does not exist or is outside your scope',
   'errors.E_FORBIDDEN.10': 'Sharing a view requires permission to edit this resource',

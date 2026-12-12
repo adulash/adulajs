@@ -1752,6 +1752,10 @@
       "kind": "FunctionDeclaration",
       "type": "(db: Knex<any, any[]>, registry: Pick<ResourceRegistry, \"all\" | \"get\">, token: unknown, userId: number) => Promise<RedeemedUploadGrant | null>"
     },
+    "ReferenceRefusal": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ event: \"reference.refused\"; resource: string; field: string; target: string; action: \"view\"; reason: \"conditions\" | \"no-rule\"; actorId: number; }"
+    },
     "registeredLanguages": {
       "kind": "FunctionDeclaration",
       "type": "() => LanguageInfo[]"

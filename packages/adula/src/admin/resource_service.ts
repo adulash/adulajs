@@ -25,8 +25,10 @@ import {
 } from './resource/export.js'
 import type { AggregateOptions, AggregateRow, ListOptions } from './resource/query.js'
 import type { SystemSaveOptions } from './resource/write.js'
+import type { ReferenceRefusal } from './resource/shared.js'
 
 export { canQueryField } from './resource/shared.js'
+export type { ReferenceRefusal } from './resource/shared.js'
 export type {
   AggregateOptions,
   AggregateRow,
@@ -50,16 +52,24 @@ export class ResourceService {
    * `attachments.pdfPreview: false` reports PDFs as download-only in summaries (ADR 047).
    * `timeZone` (an IANA name, default UTC) decides the `{YYYY}` year of sequence formats and
    * the day of `'today'` defaults and date limits; pass the system's `timeZone`.
+   * `report` receives each link refused because the writer may not view the linked record
+   * (#234): the writer gets the uniform 422 of a missing link, the administrator the
+   * missing rule. Default: console.warn; pass the application logger.
    */
   constructor(
     private db: Knex,
     private registry: ResourceRegistry,
-    options: { attachments?: AttachmentPreviewOptions; timeZone?: string } = {}
+    options: {
+      attachments?: AttachmentPreviewOptions
+      timeZone?: string
+      report?: (refusal: ReferenceRefusal) => void
+    } = {}
   ) {
     this.context = {
       db,
       registry,
       attachments: options.attachments,
+      report: options.report,
       ...(options.timeZone ? { timeZone: assertTimeZone(options.timeZone) } : {}),
     }
   }
