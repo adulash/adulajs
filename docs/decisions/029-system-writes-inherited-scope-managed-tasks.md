@@ -78,3 +78,25 @@ Creating or updating a `scope.from` child still requires `view` on its parent. T
 now names both resources («حفظ <child> يتطلب صلاحية عرض <parent>»), and `adula:doctor` and
 `adula:install` warn about roles that may create or update such a child without any view
 rule on its parent (#140). A parent outside the actor's scope stays 404.
+
+## Addendum (#234): one answer for every refused link
+
+The owner decided on 2026-12-10: «يتم توضيح ايضا سبب الرفض مثل لايوجد صلاحية لعرض السجل
+المرتبط، على ان المعماري يجب عند عمله ان يتأكد من ترابط الامور وعملها بشكل جيد».
+
+A `scope.from` parent the writer may not view is now refused like a missing or out-of-scope
+parent: the same 422 `E_VALIDATION_ERROR` on the parent field, with the message «السجل
+المرتبط غير موجود أو لا تملك صلاحية عرضه», which replaces the 403 of the 2.3.0 addendum. The
+message names both causes without saying which one applies, so the answer reveals nothing
+about records the writer may not see. Every other link (`belongsTo`) already answered this
+way (#130). An update that keeps its parent unchanged keeps the record's unit whether that
+parent is now missing, out of scope or hidden, so the three stay indistinguishable there too;
+choosing a new parent always requires viewing it.
+
+The administrator learns the cause from the server: `ResourceService` takes a `report`
+option that receives each refusal caused by a missing `view` permission (resource, field,
+linked resource, `no-rule` or `conditions`, actor id; no record values). New applications
+pass the application logger; without the option it goes to `console.warn`. A missing or
+out-of-scope link is not reported, since the lookup cannot tell them apart without a second
+query. `adula:doctor` keeps `roles.scope_parents`, and the domain architect checks, for every
+link, that the roles that write it can view the linked record.

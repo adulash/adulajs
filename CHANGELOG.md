@@ -10,6 +10,17 @@
   missing one (404). `details()` and `record()` return `relatedRecords`. The export now keeps
   the list's `related` filter.
 
+* A linked record the writer may not view is refused like a missing one (#234). Saving a
+  `scope.from` child whose parent the writer may not view now answers the same 422 on the
+  parent field as a missing or out-of-scope parent, instead of the 403 that named both
+  resources (#140); every refused link shows «السجل المرتبط غير موجود أو لا تملك صلاحية عرضه».
+  An update that keeps a parent the writer may not view now succeeds and keeps the record's
+  unit, as it already did for a deleted or out-of-scope parent.
+  `ResourceService` takes a `report` option that receives each refusal caused by a missing
+  view permission (resource, field, linked resource, reason, actor id; no record values) and
+  defaults to `console.warn`; new applications send it to the application logger. The domain
+  architect checks that every role that writes a link can view the linked record (ADR 029).
+
 * Role rule conditions cross one `belongsTo` level (ADR 059): `{ 'plan.clinician': '$actor.id' }`
   or `{ 'employee.facility': 'KHN' }` grant records by a field of the linked record, so an
   application no longer copies that value into its own resource. SQL tests it with `EXISTS` over

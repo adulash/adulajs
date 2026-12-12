@@ -7,7 +7,7 @@ import {
   createResourceTable,
   defineResource,
 } from '../index.js'
-import type { HookContext, RecordData } from '../index.js'
+import type { HookContext, RecordData, ReferenceRefusal } from '../index.js'
 import { db, setup, admin, customer, order, line } from './helpers.js'
 import { ace, powerless } from './helpers/actors.js'
 import { diagnoseScopeParentRoles } from '../src/commands/doctor.js'
@@ -158,27 +158,97 @@ test.group('Inherited organization scope (#45)', (group) => {
     assert.equal(after[0].count, before[0].count)
   })
 
-  test('writing a child without view on its parent names the missing rule (#140)', async ({
+  test('a parent the writer may not view is refused like a missing one and reported (#140, #234)', async ({
     assert,
   }) => {
-    const parent = await orderIn(2)
+    const reported: ReferenceRefusal[] = []
+    const reporting = new ResourceService(db, registry, {
+      report: (refusal) => reported.push(refusal),
+    })
     const childOnly = ace({
       orgPaths: ['1.2'],
       rules: [{ subject: 'shipments', action: ['view', 'create', 'update', 'delete'] }],
     })
-    const created = await service
-      .save('shipments', childOnly, { orderId: parent.id, carrier: 'dhl' })
+    const hidden = await orderIn(2)
+    const outOfScope = await orderIn(3)
+    const refusal = (orderId: number, actor = childOnly) =>
+      reporting
+        .save('shipments', actor, { orderId, carrier: 'dhl' })
+        .catch((caught) => caught as { status: number; code: string; messages: unknown })
+    const answers = [
+      await refusal(Number(hidden.id)),
+      await refusal(999_999),
+      await refusal(Number(outOfScope.id)),
+    ]
+    // Hidden, missing and out of scope: the same status, code and message.
+    for (const answer of answers) {
+      assert.equal(answer.status, 422)
+      assert.equal(answer.code, 'E_VALIDATION_ERROR')
+      assert.deepEqual(answer.messages, answers[0].messages)
+    }
+    assert.deepEqual(answers[0].messages, [
+      {
+        field: 'orderId',
+        rule: 'reference',
+        message: 'السجل المرتبط غير موجود أو لا تملك صلاحية عرضه',
+      },
+    ])
+    // Only the permission refusal reaches the administrator, without record values.
+    assert.deepEqual(reported, [
+      {
+        event: 'reference.refused',
+        resource: 'shipments',
+        field: 'orderId',
+        target: 'orders',
+        action: 'view',
+        reason: 'no-rule',
+        actorId: childOnly.id,
+      },
+    ])
+    // A view rule whose conditions exclude the parent is reported as such.
+    const narrow = ace({
+      orgPaths: ['1.2'],
+      rules: [
+        ...childOnly.rules,
+        { subject: 'orders', action: 'view', conditions: { notes: 'none' } },
+      ],
+    })
+    const narrowed = await refusal(Number(hidden.id), narrow)
+    assert.equal(narrowed.status, 422)
+    assert.equal(reported[1].reason, 'conditions')
+    // An update that keeps a hidden parent behaves like one that keeps a deleted parent:
+    // the record keeps its unit and nothing is refused or reported (#130, #234).
+    const child = await service.save('shipments', admin, { orderId: hidden.id, carrier: 'dhl' })
+    const updated = await reporting.save(
+      'shipments',
+      childOnly,
+      { carrier: 'smsa', version: child.version },
+      Number(child.id)
+    )
+    assert.equal(updated.orgUnitId, 2)
+    const gone = await orderIn(2)
+    const orphan = await service.save('shipments', admin, { orderId: gone.id, carrier: 'dhl' })
+    await db('orders').where('id', Number(gone.id)).update({ deleted_at: db.fn.now() })
+    const kept = await reporting.save(
+      'shipments',
+      childOnly,
+      { carrier: 'smsa', version: orphan.version },
+      Number(orphan.id)
+    )
+    assert.equal(kept.orgUnitId, 2)
+    assert.lengthOf(reported, 2)
+    // Moving the child to a hidden parent is refused like a missing one.
+    const moved = await reporting
+      .save(
+        'shipments',
+        childOnly,
+        { orderId: hidden.id, version: kept.version },
+        Number(orphan.id)
+      )
       .catch((caught) => caught)
-    assert.instanceOf(created, AdulaError)
-    assert.equal(created.status, 403)
-    assert.equal(created.code, 'E_FORBIDDEN')
-    assert.include(created.message, order.label.ar)
-    const child = await service.save('shipments', admin, { orderId: parent.id, carrier: 'dhl' })
-    const updated = await service
-      .save('shipments', childOnly, { carrier: 'smsa', version: child.version }, Number(child.id))
-      .catch((caught) => caught)
-    assert.equal(updated.status, 403)
-    assert.include(updated.message, order.label.ar)
+    assert.equal(moved.status, 422)
+    assert.deepEqual(moved.messages, answers[0].messages)
+    assert.lengthOf(reported, 3)
     // The doctor names the role before its users meet the refusal.
     const finding = diagnoseScopeParentRoles(registry.all(), [
       { name: 'shipping', rules: childOnly.rules },
