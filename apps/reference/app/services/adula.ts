@@ -48,6 +48,10 @@ export function adula() {
   const resources = new ResourceService(knex, registry, {
     attachments: adulaConfig.attachments,
     timeZone: adulaConfig.timeZone,
+    // A link refused because the writer may not view the linked record answers the writer
+    // with the 422 of a missing link; the log names the missing rule (#234).
+    report: (refusal) =>
+      logger.warn(refusal, 'link refused: no permission to view the linked record'),
   })
   const actors = new ActorStore(knex, registry, {
     get: async (key) => (await cache.get<Actor>({ key })) ?? undefined,

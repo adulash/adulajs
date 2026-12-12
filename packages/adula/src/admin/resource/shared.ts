@@ -16,7 +16,6 @@ import { RELATED, type RelatedRecords } from '../../auth/conditions.js'
 import { conditionSql } from '../../auth/sql.js'
 import { fromRow, selectedFields } from '../contracts.js'
 import { AdulaError, forbiddenAction, notFound } from '../errors.js'
-import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
 import { fieldValue, isMultipleAttachment } from '../../resource/values.js'
 import {
   isAttachmentId,
@@ -38,6 +37,54 @@ export type ResourceContext = {
    * defaults and date limits (#115).
    */
   timeZone?: string
+  /** Receives refused links (#234); defaults to console.warn. */
+  report?: (refusal: ReferenceRefusal) => void
+}
+
+/**
+ * A link the writer may not view (#234). The writer receives the uniform 422 of a missing
+ * link; this record tells the administrator which rule is missing. It carries no record
+ * values.
+ */
+export type ReferenceRefusal = {
+  event: 'reference.refused'
+  /** The resource being written. */
+  resource: string
+  /** The link field. */
+  field: string
+  /** The linked resource. */
+  target: string
+  /** The permission the writer lacks on the linked record. */
+  action: 'view'
+  /** `no-rule`: no role rule grants viewing the target; `conditions`: a rule exists, its conditions exclude the record. */
+  reason: 'no-rule' | 'conditions'
+  actorId: number
+}
+
+/** Reports a refused link to the configured reporter, or console.warn (#234). */
+export function reportRefusedReference(
+  ctx: ResourceContext,
+  ability: AdulaAbility,
+  actor: Actor,
+  resource: Resource,
+  field: string,
+  target: Resource
+) {
+  const refusal: ReferenceRefusal = {
+    event: 'reference.refused',
+    resource: resource.name,
+    field,
+    target: target.name,
+    action: 'view',
+    reason: ability.can('view', target.name) ? 'conditions' : 'no-rule',
+    actorId: actor.id,
+  }
+  if (ctx.report) ctx.report(refusal)
+  else
+    console.warn(
+      `adula: ${refusal.resource}.${refusal.field} refused for user ${refusal.actorId}: ` +
+        `no ${refusal.action} permission on ${refusal.target} (${refusal.reason})`
+    )
 }
 
 /** The clock of function and 'today' defaults and relative date limits: now, in the system zone. */
@@ -336,33 +383,6 @@ export function requireRecord(
 ) {
   if (resource.scoped && !inOrgScope(record.orgPath, actor.orgPaths)) throw notFound()
   if (!canRecord(ability, actor, resource, action, record)) throw forbiddenAction()
-}
-
-/**
- * A child that inherits its unit (`scope.from`, ADR 029) is written only by readers of its
- * parent. The refusal names the missing rule, since the same role may read and delete
- * the child (#140); a parent outside the actor's scope stays 404.
- */
-export function requireParentView(
-  ability: AdulaAbility,
-  actor: Actor,
-  child: Resource,
-  parent: Resource,
-  record: RecordData
-) {
-  try {
-    requireRecord(ability, actor, parent, 'view', record)
-  } catch (error) {
-    if (!(error instanceof AdulaError) || error.status !== 403) throw error
-    throw new AdulaError(
-      403,
-      'E_FORBIDDEN',
-      translate('errors.parentView', currentLanguage(), {
-        child: labelText(child.label),
-        parent: labelText(parent.label),
-      })
-    )
-  }
 }
 
 /** Which of the resource's actions the actor may take on one record now. */
