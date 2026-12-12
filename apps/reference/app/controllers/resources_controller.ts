@@ -64,6 +64,30 @@ export function childDescriptions(description: ResourceDescription, actor: Actor
   return children
 }
 
+/**
+ * Descriptions of the resources whose records link to this one with `related` (ADR 060), so
+ * the record's related sections render their columns. A resource the actor cannot view is
+ * omitted; the deferred rows are authorized separately.
+ */
+export function relatedDescriptions(name: string, actor: Actor, language = 'ar') {
+  const related: Record<string, ResourceDescription> = {}
+  for (const dependent of adula().registry.all()) {
+    const links = Object.values(dependent.fields).some(
+      (field) => field.type === 'belongsTo' && field.resource === name && field.related
+    )
+    if (!links) continue
+    try {
+      related[dependent.name] = localizeResource(
+        adula().resources.describe(dependent.name, actor),
+        language
+      )
+    } catch {
+      // Not viewable: no section is sent for it either.
+    }
+  }
+  return related
+}
+
 export default createResourceController(
   async (ctx) => {
     const runtime = adula()
@@ -125,9 +149,14 @@ export default createResourceController(
         result,
         lookups: await runtime.resources.lookups(resource.name, actor),
         childResources: childDescriptions(description, actor, language),
+        relatedResources: relatedDescriptions(resource.name, actor, language),
       }),
       // One deferred request and one record read serve both sections (#31).
       childrenData: ctx.inertia.defer(() => details().then((loaded) => loaded.children), 'details'),
+      relatedData: ctx.inertia.defer(
+        () => details().then((loaded) => loaded.relatedRecords),
+        'details'
+      ),
       activity: ctx.inertia.defer(() => details().then((loaded) => loaded.activity), 'details'),
     })
   },

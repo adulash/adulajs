@@ -140,6 +140,20 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
     )
       throw new Error(`${context}: choices must be { where: conditions on the target }`)
   }
+  if (raw.related !== undefined) {
+    // The target and its module dependency are checked when the registry is built.
+    const related = raw.related as { label?: unknown } | null
+    if (field.type !== 'belongsTo')
+      throw new Error(`${context}: only belongsTo fields have related`)
+    if (
+      !related ||
+      typeof related !== 'object' ||
+      Array.isArray(related) ||
+      Object.keys(related).some((option) => option !== 'label')
+    )
+      throw new Error(`${context}: related must be { label }`)
+    assertLabel(related.label as Label, `${context}: related label`)
+  }
   if (field.type === 'manyToMany') {
     identifier(field.resource)
     // Required means at least one linked record; persist() checks it.
