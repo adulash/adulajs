@@ -386,7 +386,7 @@ function RelatedRecords({
         <div className="ms-auto flex items-center gap-1">
           {section.canCreate && (
             <Button asChild variant="ghost" size="sm">
-              <Link href={`${list}/create?${defaults}`}>
+              <Link href={`${list}/create?${defaults}&return=related`}>
                 <Plus size={15} />
                 {t('إضافة سجل')}
               </Link>

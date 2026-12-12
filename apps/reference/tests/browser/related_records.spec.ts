@@ -134,15 +134,66 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     assert.equal(await chips.count(), 0)
   })
 
-  test('«إضافة سجل» opens the form linked to the supplier', async ({ browserContext, visit }) => {
+  test('«إضافة سجل» saves and returns to the supplier over its list', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
     await browserContext.loginAs(evaluator.user)
     const page = await visit(`/resources/suppliers/${supplierId}`)
     const section = page.getByRole('region', { name: 'التقييمات', exact: true })
     await section.getByRole('link', { name: 'إضافة سجل', exact: true }).click()
-    await page.waitForURL(/\/resources\/supplier_evaluations\/create/)
+    await page.waitForURL(/\/resources\/supplier_evaluations\/create\?.*return=related/)
     await page
       .getByRole('combobox', { name: 'المورد', exact: true })
       .getByText(supplierName)
       .waitFor()
+    const note = `تقييم مضاف ${Date.now()}`
+    await page.getByLabel('ملاحظات', { exact: true }).fill(note)
+    await page.getByRole('button', { name: 'حفظ السجل', exact: true }).click()
+    // The supplier's dialog opens over the suppliers list, its newest evaluation first.
+    await page.waitForURL(new RegExp(`/resources/suppliers/${supplierId}$`))
+    const created = await db
+      .from('supplier_evaluations')
+      .where({ supplier_id: supplierId, notes: note })
+      .first()
+    assert.exists(created)
+    const reopened = page
+      .getByRole('dialog')
+      .getByRole('region', { name: 'التقييمات', exact: true })
+    await reopened.waitFor()
+    assert.equal(
+      await reopened.locator('tbody tr').first().getByRole('link').getAttribute('href'),
+      `/resources/supplier_evaluations/${created.id}`
+    )
+    // The suppliers list is mounted under the dialog (hidden from the accessibility tree
+    // while the modal is open).
+    assert.equal(await page.locator('h1', { hasText: 'الموردون' }).count(), 1)
+    // Back returns to the form's page, not to another site.
+    await page.goBack()
+    assert.include(page.url(), '/resources/')
   })
+
+  for (const address of ['https://evil.example/x', '//evil.example/x', '/resources/suppliers'])
+    test(`a return address in the link is ignored (${address})`, async ({
+      browserContext,
+      visit,
+      assert,
+    }) => {
+      await browserContext.loginAs(evaluator.user)
+      const query = new URLSearchParams({
+        'defaults[supplierId]': String(supplierId),
+        'return': address,
+      })
+      const page = await visit(`/resources/supplier_evaluations/create?${query}`)
+      await page
+        .getByRole('combobox', { name: 'المورد', exact: true })
+        .getByText(supplierName)
+        .waitFor()
+      await page.getByLabel('ملاحظات', { exact: true }).fill(`عنوان مرفوض ${Date.now()}`)
+      await page.getByRole('button', { name: 'حفظ السجل', exact: true }).click()
+      // The usual end of a create: the evaluations list on this origin, not the address.
+      await page.waitForURL(/\/resources\/supplier_evaluations$/)
+      assert.notInclude(page.url(), 'evil.example')
+    })
 })

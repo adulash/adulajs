@@ -18,7 +18,7 @@ import { Label } from '~/components/ui/label'
 import { useDialogValue } from '~/components/ui/dialog'
 import { useMessages } from '~/components/ui/messages'
 import { inputValue, isAttachment, parseValue } from '~/components/ui/resource-value'
-import { hiddenFields, listInput } from '~/components/ui/field_values'
+import { hiddenFields, listInput, relatedReturn } from '~/components/ui/field_values'
 import { RecordFooter, openRecord, pinCreated } from '~/components/ui/resource-surface'
 
 type Failure = { message: string; conflict: boolean }
@@ -298,7 +298,16 @@ export function ResourceForm({
             }
           : undefined
       )
+      const back =
+        editor.mode === 'create' && !onSaved
+          ? relatedReturn(editor.fields, editor.defaults, window.location.search)
+          : null
       if (onSaved) onSaved(savedId)
+      // Added from a record's related section: back to that record over its list (ADR 060).
+      else if (back)
+        router.visit(`/resources/${back.resource}`, {
+          onSuccess: () => void openRecord(back.resource, back.id, 'show', { changed: true }),
+        })
       // A new record returns to the list, pinned first and highlighted (owner, 2.3.0).
       else if (editor.mode === 'create')
         router.visit(base, { onSuccess: () => void pinCreated(editor.name, savedId) })

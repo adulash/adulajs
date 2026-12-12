@@ -185,7 +185,8 @@ The section is the dependent's own list for the actor, filtered by `related: { f
 (`?related[supplierId]=5` on the list route and the export): rules, relation conditions and the
 organization scope apply as on the list, and a section the actor cannot list is not sent.
 «عرض الكل» opens that filtered list and «إضافة سجل» the create form with the link filled in
-(`?defaults[supplierId]=5`). A parent the actor cannot view and one that does not exist both
+(`?defaults[supplierId]=5&return=related`), which returns to the supplier after saving; the
+return target is built from the field, never read from the address. A parent the actor cannot view and one that does not exist both
 answer 404 with the same body. `details()` and `record()` return the sections as
 `relatedRecords`. A `related` link that repeats an inline `hasMany` of the target over the same
 foreign key is refused at registration.

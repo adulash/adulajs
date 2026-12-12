@@ -5,7 +5,8 @@
 * Related records in the record dialog (#241, ADR 060): a `belongsTo` field declared with
   `related: { label }` shows the newest ten linked records of its resource in the target
   record's dialog, through the actor's own list, with «عرض الكل» (the list filtered by
-  `?related[field]=id`, a removable chip) and «إضافة سجل» (the form linked to the record).
+  `?related[field]=id`, a removable chip) and «إضافة سجل» (the form linked to the record,
+  which returns to that record after saving).
   `list()` takes `related: { field, id }`; a parent the actor cannot see answers exactly as a
   missing one (404). `details()` and `record()` return `relatedRecords`. The export now keeps
   the list's `related` filter.

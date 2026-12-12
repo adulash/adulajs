@@ -42,10 +42,16 @@ own had no place in the parent's dialog.
    resource or its link field. The payload key is `relatedRecords`; `related` already names
    the title rows of every list and record.
 6. **Interface.** The record dialog renders each section after the inline lines, deferred with
-   the other details. A row's first cell opens its record; «عرض الكل» opens the dependent's list
-   with `?related[field]=id`, shown as a removable chip; «إضافة سجل» opens its create form with
-   `?defaults[field]=id`, which the editor authorizes as any default. These links navigate
-   (they do not stack dialogs), so Back returns to the parent record.
+   the other details. A row's first cell opens its record as a page, so Back returns to the
+   parent. «عرض الكل» opens the dependent's list with `?related[field]=id`, shown as a
+   removable chip. «إضافة سجل» opens its create form with `?defaults[field]=id&return=related`,
+   which the editor authorizes as any default.
+7. **Returning to the parent.** After that create saves, the form returns to the parent record
+   opened over its list. The address carries only the fixed token `return=related`, never a
+   path: the target is the `related` belongsTo field's own resource and the id is the default
+   the server authorized (`relatedReturn` in the UI registry). Any other `return` value
+   (an absolute URL, `//host`, a scheme, a path), a field without `related`, or two defaults are
+   ignored, and the form ends as any create does, on its own list. There is no open redirect.
 
 ## Consequences
 
