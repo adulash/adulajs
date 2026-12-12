@@ -148,6 +148,7 @@ test.group('adula:app', () => {
     const files = Object.keys(plan.files)
     for (const file of [
       'app/modules/leave_requests/module.ts',
+      'app/modules/leave_requests/public.ts',
       'app/modules/leave_requests/resources/leave_requests.ts',
       'tests/functional/leave_requests.spec.ts',
       'tests/functional/leave_requests/smoke.spec.ts',
@@ -189,6 +190,7 @@ test.group('adula:app', () => {
     const formatted = await prettier()
     for (const file of [
       'app/modules/leave_requests/module.ts',
+      'app/modules/leave_requests/public.ts',
       'tests/functional/leave_requests/smoke.spec.ts',
     ])
       assert.isTrue(await formatted(plan.files[file], file), `${file} is not Prettier-formatted`)

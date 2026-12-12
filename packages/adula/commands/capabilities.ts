@@ -1,7 +1,9 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { writeFile } from 'node:fs/promises'
 import type { ResourceRegistry } from '../src/resource/registry.js'
+import { fileURLToPath } from 'node:url'
 import { capabilityCatalog } from '../src/commands/capabilities.js'
+import { publicSurfaces } from '../src/commands/module_boundaries.js'
 
 export default class Capabilities extends BaseCommand {
   static commandName = 'adula:capabilities'
@@ -22,6 +24,9 @@ export default class Capabilities extends BaseCommand {
     const metadata = await getMetaData()
     const catalog = capabilityCatalog({
       registry,
+      surfaces: registry
+        ? await publicSurfaces(fileURLToPath(this.app.appRoot), registry.modules())
+        : undefined,
       commands: metadata.map((command) => `${command.commandName} — ${command.description}`),
     })
     if (this.write) {

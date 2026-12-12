@@ -52,6 +52,25 @@ such as one upgraded from an earlier release, gets a warning instead, until its 
 writes the model from the template. This warning for an absent file is a proposal, awaiting
 the owner's approval, that keeps a minor upgrade from failing `adula:doctor`.
 
+## What an application offers the others
+
+Each application may declare its public surface in `app/modules/<app>/public.ts`: the values
+and checks other applications may use, such as «رئيس هذا الشخص». Another application imports
+that file only, never the application's models, services, resources or tables, and lists the
+application in its `dependsOn` (ADR 061). Each export states whether it reads as a user (it
+takes the actor and reads through `ResourceService`) or as the system (for a listener after its
+own checks). `adula:app` creates an empty `public.ts`, and `adula:capabilities` lists what each
+application exports.
+
+Two checks keep the boundary:
+
+- The ESLint rule `adula/no-cross-module-import` refuses an import of another application
+  unless it resolves to its `public.ts`. New systems enable it; an existing system adds
+  `'adula/no-cross-module-import': 'error'` to its `eslint.config.js` when it is ready.
+- `node ace adula:doctor` warns (`modules.boundaries`) about a raw query on another
+  application's table, with file and line, and about an import of an application that
+  `dependsOn` does not declare.
+
 ## Add an application
 
 ```bash

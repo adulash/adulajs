@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* Applications declare a public surface (#236, ADR 061). `app/modules/<app>/public.ts` holds
+  what an application offers the others, and other applications import only that file: the new
+  ESLint rule `adula/no-cross-module-import` refuses any other import of another module (alias,
+  relative, re-export or dynamic), and new systems enable it. `adula:doctor` warns
+  (`modules.boundaries`) about raw queries on another application's tables, with file and line,
+  and about an import that `dependsOn` does not declare. `adula:capabilities` lists each
+  module's public exports, the catalog names the extension point, `adula:app` scaffolds an empty
+  `public.ts`, and managed rule 6 states the convention (run `node ace adula:install`).
+  `diagnoseModuleBoundaries` is exported. The reference tasks listener reads orders through
+  `orders/public.ts`.
 * A linked record the writer may not view is refused like a missing one (#234). Saving a
   `scope.from` child whose parent the writer may not view now answers the same 422 on the
   parent field as a missing or out-of-scope parent, instead of the 403 that named both

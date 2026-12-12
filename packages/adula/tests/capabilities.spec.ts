@@ -150,6 +150,7 @@ const NOT_CATALOG_SERVICES: Record<string, string[]> = {
     'assessDomainModel',
     'diagnoseAttachments',
     'diagnoseDomainModel',
+    'diagnoseModuleBoundaries',
     'diagnoseModulePages',
   ],
   'Helpers that catalog services call or the generated pages and controllers use': [
