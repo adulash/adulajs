@@ -75,4 +75,16 @@ export type ApplicationNavigation = {
   label: string
   href: string
   tabs: ApplicationTab[]
+  /** Shortcuts to other applications the actor may open (`Module.links`, #239). */
+  links: ApplicationLink[]
 }[]
+
+/** A shortcut to another application, resolved for the actor (#239). */
+export type ApplicationLink = {
+  /** The target application's module name. */
+  module: string
+  /** The target tab's key, when the link names one. */
+  tab?: string
+  label: string
+  href: string
+}

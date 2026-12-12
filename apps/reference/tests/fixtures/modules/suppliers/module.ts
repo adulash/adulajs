@@ -24,6 +24,9 @@ export default {
     },
   ],
   tabs: ['reviews', 'suppliers'],
+  // The consumer of application shortcuts (#239): orders and their receipts are one click away
+  // from the suppliers, for whoever may open them.
+  links: [{ module: 'orders' }, { module: 'orders', tab: 'order_receipts' }],
   defaultRoles: [
     {
       key: 'suppliers_manager',
