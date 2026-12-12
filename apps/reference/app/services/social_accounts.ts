@@ -5,6 +5,7 @@ import { Settings } from 'adula'
 import { randomBytes } from 'node:crypto'
 import { DateTime } from 'luxon'
 import type { SocialProviders } from '@adonisjs/ally/types'
+import { canSignIn } from 'adula'
 
 export type SocialProvider = keyof SocialProviders
 export type SocialProviderOption = { name: SocialProvider; label: string }
@@ -104,9 +105,11 @@ export type SocialResolution =
       /**
        * unverified: the local account never proved the address; closed: no
        * account and signup is closed; conflict: the account already has another
-       * identity of this provider; disabled: the account is disabled.
+       * identity of this provider; disabled: the account is disabled; no-sign-in: the
+       * address belongs to a person whose sign-in is not active (ADR 058), who is never
+       * linked and for whom no second account is created.
        */
-      refused: 'unverified' | 'closed' | 'conflict' | 'disabled'
+      refused: 'unverified' | 'closed' | 'conflict' | 'disabled' | 'no-sign-in'
     }
 
 /**
@@ -135,6 +138,7 @@ export async function linkOrCreateSocialUser(
     if (link) {
       const linked = await User.query({ client: trx }).where('id', link.user_id).firstOrFail()
       if (linked.disabledAt) return { refused: 'disabled' as const }
+      if (!canSignIn(linked)) return { refused: 'no-sign-in' as const }
       return { user: linked, created: false, linked: false }
     }
     let user = await User.query({ client: trx })
@@ -142,8 +146,9 @@ export async function linkOrCreateSocialUser(
       .forUpdate()
       .first()
     let created = false
-    if (user && !user.emailVerifiedAt) return { refused: 'unverified' as const }
     if (user?.disabledAt) return { refused: 'disabled' as const }
+    if (user && !canSignIn(user)) return { refused: 'no-sign-in' as const }
+    if (user && !user.emailVerifiedAt) return { refused: 'unverified' as const }
     if (!user && !allowCreate) return { refused: 'closed' as const }
     if (user) {
       const other = await trx

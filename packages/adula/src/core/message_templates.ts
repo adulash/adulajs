@@ -7,6 +7,7 @@ import {
   type NotificationTarget,
 } from '../services/settings.js'
 import { PLACEHOLDER } from './template_language.js'
+import { canSignIn, signInEnabledSql } from './sign_in.js'
 
 export type TemplateDefinition = {
   label: string
@@ -355,10 +356,12 @@ export async function deliverNotificationMail(db: Knex, send: MailSender, limit 
         'n.link_kind',
         'u.email',
         'u.full_name',
-        'u.disabled_at'
+        'u.disabled_at',
+        trx.raw(`${signInEnabledSql('u')} as sign_in_enabled`)
       )
     for (const row of rows) {
-      if (row.disabled_at) {
+      // No mail to a person who cannot sign in (ADR 058 §3).
+      if (!canSignIn(row)) {
         await trx('notifications').where('id', row.id).update({ mail_state: 'skipped' })
         continue
       }

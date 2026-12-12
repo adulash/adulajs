@@ -2,6 +2,7 @@ import type { Knex } from 'knex'
 import type { Actor } from '../auth/ability.js'
 import type { ResourceService } from '../admin/resource_service.js'
 import { AdulaError } from '../admin/errors.js'
+import { canSignIn, signInEnabledSql } from '../core/sign_in.js'
 
 /**
  * Loads the full actor (roles, permission level) of a user by id. A loader may accept
@@ -30,8 +31,11 @@ export async function canView(
   id: number,
   userId: number
 ) {
-  const user = await db('users').where('id', userId).first('disabled_at')
-  if (!user || user.disabled_at) return false
+  // Only someone who can sign in is a recipient: not disabled, sign-in not stopped (ADR 058).
+  const user = await db('users')
+    .where('id', userId)
+    .first('disabled_at', db.raw(`${signInEnabledSql('users')} as sign_in_enabled`))
+  if (!canSignIn(user)) return false
   const actor = await (actors as ConnectionAwareLoader).load(userId, db)
   try {
     await resources.access(resource, Number(id), actor, 'view', db)

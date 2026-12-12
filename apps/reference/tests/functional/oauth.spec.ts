@@ -228,6 +228,33 @@ test.group('OAuth sign-in over HTTP', (group) => {
     assert.lengthOf(await links({ user_id: user.id }), 0)
   })
 
+  test('a person without sign-in is refused, never linked, and no account is created (ADR 058)', async ({
+    assert,
+    client,
+    cleanup,
+  }) => {
+    cleanup(configureSignup(true))
+    const person = await makeUser('oauth-person')
+    await knex()('users').where('id', person.id).update({ sign_in_enabled: false })
+    const { response } = await githubSignIn(client, { email: person.email })
+    assert.equal(response.flashMessages().error, 'لم يُفعَّل دخولك بعد. اطلب من المسؤول دعوة.')
+    assert.isUndefined(response.session().auth_web)
+    assert.lengthOf(await links({ user_id: person.id }), 0)
+    assert.lengthOf(await knex()('users').whereRaw('lower(email) = lower(?)', [person.email]), 1)
+
+    // An identity linked earlier is refused the same way once sign-in stops.
+    const linked = await makeUser('oauth-linked-person', { emailVerifiedAt: DateTime.now() })
+    const first = await githubSignIn(client, { email: linked.email })
+    assert.isDefined(first.response.session().auth_web)
+    await knex()('users').where('id', linked.id).update({ sign_in_enabled: false })
+    const again = await githubSignIn(client, { email: linked.email, id: first.id })
+    assert.equal(
+      again.response.flashMessages().error,
+      'لم يُفعَّل دخولك بعد. اطلب من المسؤول دعوة.'
+    )
+    assert.isUndefined(again.response.session().auth_web)
+  })
+
   test('a user with two-factor enabled is sent to the challenge, not signed in', async ({
     assert,
     client,

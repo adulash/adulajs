@@ -5,6 +5,7 @@ import {
   diagnoseResourceSnapshots,
   diagnoseResourceSchemas,
   diagnoseOutbox,
+  diagnosePersonSchema,
   diagnoseWorkflowRoles,
   diagnoseScopeParentRoles,
   diagnoseModulePages,
@@ -33,6 +34,7 @@ export default class Doctor extends BaseCommand {
     )
     findings.push(await diagnoseAttachments(db.connection().getWriteClient()))
     findings.push(diagnoseOutbox(await runtimeHealth(db.connection().getWriteClient())))
+    findings.push(await diagnosePersonSchema(db.connection().getWriteClient()))
     findings.push(...diagnoseCloudBackups(process.env))
     const migrations = await new MigrationRunner(db, this.app, { direction: 'up' }).getList()
     const missing = migrations.filter((entry) => entry.status === 'corrupt')

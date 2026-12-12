@@ -174,6 +174,8 @@ test.group('Impersonation security', (group) => {
     const otherAdmin = await makeUser('other-admin', ADMIN)
     const disabled = await makeUser('disabled')
     await knex()('users').where('id', disabled.id).update({ disabled_at: knex().fn.now() })
+    const person = await makeUser('person')
+    await knex()('users').where('id', person.id).update({ sign_in_enabled: false })
     const browser = new Browser(client)
     await browser.login(admin)
 
@@ -181,6 +183,7 @@ test.group('Impersonation security', (group) => {
       [String(admin.id), 422, 'E_SELF_IMPERSONATE'],
       [String(otherAdmin.id), 403, 'E_IMPERSONATE_ADMIN'],
       [String(disabled.id), 422, 'E_USER_DISABLED'],
+      [String(person.id), 422, 'E_USER_NO_SIGN_IN'],
       ['2147483000', 404, ''],
       ['0', 404, ''],
       ['-1', 404, ''],
@@ -193,7 +196,7 @@ test.group('Impersonation security', (group) => {
       assert.equal(browser.userId, admin.id, `still the administrator after ${id}`)
       assert.notProperty(browser.values, IMPERSONATOR_KEY)
     }
-    for (const id of [admin.id, otherAdmin.id, disabled.id])
+    for (const id of [admin.id, otherAdmin.id, disabled.id, person.id])
       assert.lengthOf(await activities(id, 'impersonate'), 0)
 
     // Defence in depth: a session that already carries an impersonator is refused.
