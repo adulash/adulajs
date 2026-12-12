@@ -168,4 +168,72 @@ test.group('Application pages and tabs in the browser (#217)', (group) => {
     await page.waitForURL((url) => url.pathname === '/resources/suppliers')
     await page.screenshot({ path: join(await screenshotDir(), `applications-phone-${theme}.png`) })
   })
+  test('an application links to another application in its tab row (#239)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    await browserContext.loginAs(admin.user)
+    const page = await visit('/suppliers/reviews')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // The shortcut closes the tab row, apart from the tabs: it is a link, not a tab.
+    const links = page.getByRole('navigation', { name: 'اختصارات إلى تطبيقات أخرى' })
+    const orders = links.getByRole('link', { name: 'الطلبات', exact: true })
+    await orders.waitFor()
+    assert.deepEqual(await links.getByRole('link').allTextContents(), [
+      'الطلبات',
+      'إيصالات الطلبات',
+    ])
+    assert.equal(
+      await links.getByRole('link', { name: 'إيصالات الطلبات' }).getAttribute('href'),
+      '/resources/order_receipts'
+    )
+    assert.equal(await page.locator('[data-app-tabs-row] [data-app-links]').count(), 1)
+    assert.equal(await page.getByRole('tab', { name: 'الطلبات' }).count(), 0)
+    const [target] = adula()
+      .resources.applications(await adula().actors.load(admin.user.id))
+      .filter((application) => application.name === 'orders')
+    assert.equal(await orders.getAttribute('href'), target.href)
+    await page.screenshot({ path: join(await screenshotDir(), `applications-links-${theme}.png`) })
+    // On a phone the shortcuts take their own line under the tabs: nothing scrolls sideways
+    // and the current tab stays in view.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.locator('[data-app-links]').waitFor()
+    assert.isTrue(
+      await page.evaluate(() => {
+        const view = globalThis as unknown as {
+          innerWidth: number
+          document: { documentElement: { scrollWidth: number } }
+        }
+        return view.document.documentElement.scrollWidth <= view.innerWidth
+      })
+    )
+    await page.assertVisible(page.getByRole('tab', { name: 'مواعيد المراجعة' }))
+    const [tabsBox, linksBox] = await Promise.all([
+      page.getByRole('tablist').boundingBox(),
+      page.locator('[data-app-links]').boundingBox(),
+    ])
+    assert.isAbove(linksBox!.y, tabsBox!.y + tabsBox!.height - 1)
+    await page.screenshot({
+      path: join(await screenshotDir(), `applications-links-phone-${theme}.png`),
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // It opens the other application, which becomes the current sidebar entry.
+    await orders.click()
+    await page.waitForURL((url) => url.pathname === target.href)
+    const entry = page.locator('#workspace-sidebar a[data-module="orders"]')
+    for (const started = Date.now(); (await entry.getAttribute('aria-current')) !== 'page';) {
+      if (Date.now() - started > 5_000)
+        assert.equal(await entry.getAttribute('aria-current'), 'page')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    // A role that may not open orders gets no shortcut: the reader's suppliers page has none.
+    await browserContext.clearCookies()
+    await browserContext.loginAs(reader.user)
+    const readerPage = await visit('/resources/suppliers')
+    await readerPage.getByRole('heading', { level: 1 }).first().waitFor()
+    assert.equal(await readerPage.locator('[data-app-links]').count(), 0)
+    assert.equal(await readerPage.locator('a[href="/resources/orders"]').count(), 0)
+  })
 })

@@ -58,6 +58,7 @@ Workflow steps: condition, update, notify, approval, decision, delay, http, end.
 - Assignment closing notes (Assignments closeNote: optional or required); managed assignments (managed: true) closed by module code with Assignments.close
 - Page override: inertia/pages/<resource>/{index,form,show}.tsx replaces the generated page
 - Application pages: Module.pages [{ key, label, route under /<module>, resource, action, icon }] are the first tabs of the application, before its resource lists (Module.tabs may interleave them); the sidebar shows one entry per application (ResourceService.applications, beside navigation)
+- Application shortcuts: Module.links [{ module, tab?, label? }] show at the end of the tab row of the application, each only to users who may open its target (resolved in ResourceService.applications)
 - Create links with defaults: /resources/<resource>/create?defaults[field]=value
 - Domain events <module>.<resource>.{created,updated,deleted,submitted,cancelled,amended} with idempotent listeners
 - Module workflows (Module.workflows) with versioned definitions
@@ -67,6 +68,7 @@ Workflow steps: condition, update, notify, approval, decision, delay, http, end.
 - Outgoing webhooks and the bearer-token /api/v1 API
 - Typed API client of the bearer-token API: GET /api/v1/client.ts per token, or node ace adula:client into clients/<system>/
 - Signed inbound webhooks raising inbound.<source>.<event> through the outbox
+- Application public surface: app/modules/<app>/public.ts declares what an application offers the others (values to read, checks); other applications import only that file (lint adula/no-cross-module-import), never query its tables (adula:doctor modules.boundaries), and list it in dependsOn
 
 ## Outside AdulaJS
 

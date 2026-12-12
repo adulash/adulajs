@@ -162,8 +162,9 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
   ) {
     if (language === 'ar') return applications
     const { registry } = adula()
-    return applications.map((entry) => {
-      const module = registry.modules().find((candidate) => candidate.name === entry.name)
+    const moduleOf = (name: string) => registry.modules().find((module) => module.name === name)
+    const localized = applications.map((entry) => {
+      const module = moduleOf(entry.name)
       return {
         ...entry,
         label: (module && localLabel(module.label, language)) ?? entry.label,
@@ -176,6 +177,24 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
         }),
       }
     })
+    // A link's own label, else its target tab's or application's, in this language.
+    return localized.map((entry) => ({
+      ...entry,
+      links: entry.links.map((link) => {
+        const declared = moduleOf(entry.name)?.links?.find(
+          (candidate) => candidate.module === link.module && candidate.tab === link.tab
+        )?.label
+        const target = localized.find((candidate) => candidate.name === link.module)
+        const fallback =
+          link.tab === undefined
+            ? target?.label
+            : target?.tabs.find((tab) => tab.key === link.tab)?.label
+        return {
+          ...link,
+          label: (declared && localLabel(declared, language)) ?? fallback ?? link.label,
+        }
+      }),
+    }))
   }
 
   async handle(ctx: HttpContext, next: NextFn) {

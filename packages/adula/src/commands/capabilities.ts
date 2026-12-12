@@ -171,6 +171,7 @@ export const EXTENSION_POINTS = [
   'Assignment closing notes (Assignments closeNote: optional or required); managed assignments (managed: true) closed by module code with Assignments.close',
   'Page override: inertia/pages/<resource>/{index,form,show}.tsx replaces the generated page',
   'Application pages: Module.pages [{ key, label, route under /<module>, resource, action, icon }] are the first tabs of the application, before its resource lists (Module.tabs may interleave them); the sidebar shows one entry per application (ResourceService.applications, beside navigation)',
+  'Application shortcuts: Module.links [{ module, tab?, label? }] show at the end of the tab row of the application, each only to users who may open its target (resolved in ResourceService.applications)',
   'Create links with defaults: /resources/<resource>/create?defaults[field]=value',
   'Domain events <module>.<resource>.{created,updated,deleted,submitted,cancelled,amended} with idempotent listeners',
   'Module workflows (Module.workflows) with versioned definitions',
@@ -180,6 +181,7 @@ export const EXTENSION_POINTS = [
   'Outgoing webhooks and the bearer-token /api/v1 API',
   'Typed API client of the bearer-token API: GET /api/v1/client.ts per token, or node ace adula:client into clients/<system>/',
   'Signed inbound webhooks raising inbound.<source>.<event> through the outbox',
+  'Application public surface: app/modules/<app>/public.ts declares what an application offers the others (values to read, checks); other applications import only that file (lint adula/no-cross-module-import), never query its tables (adula:doctor modules.boundaries), and list it in dependsOn',
 ]
 export const OUTSIDE_ADULAJS = [
   'Dynamic fields or a field editor screen',
@@ -190,7 +192,12 @@ export const OUTSIDE_ADULAJS = [
 
 /** The capability catalog read by idea-review: generated, never hand-edited. */
 export function capabilityCatalog(
-  options: { registry?: ResourceRegistry; commands?: string[] } = {}
+  options: {
+    registry?: ResourceRegistry
+    commands?: string[]
+    /** Each module's public.ts exports (#236), read from the project sources. */
+    surfaces?: Record<string, string[]>
+  } = {}
 ) {
   const lines = [
     `# AdulaJS capabilities (${ADULA_VERSION})`,
@@ -236,6 +243,16 @@ export function capabilityCatalog(
     for (const module of modules) {
       lines.push(`### ${module.name} — ${module.label.ar}`, '')
       if (module.dependsOn.length) lines.push(`Depends on: ${module.dependsOn.join(', ')}`, '')
+      const surface = options.surfaces?.[module.name]
+      if (surface)
+        lines.push(
+          `Public surface (app/modules/${module.name}/public.ts): ${
+            surface.length
+              ? surface.map((name) => `\`${name}\``).join(', ')
+              : 'nothing exported yet'
+          }`,
+          ''
+        )
       for (const resource of module.resources)
         lines.push(
           `- \`${resource.name}\` (${resource.label.ar}; ${resource.scoped ? 'scoped' : 'central'}${resource.submittable ? ', submittable' : ''}): ${Object.entries(

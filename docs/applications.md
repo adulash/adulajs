@@ -52,6 +52,25 @@ such as one upgraded from an earlier release, gets a warning instead, until its 
 writes the model from the template. This warning for an absent file is a proposal, awaiting
 the owner's approval, that keeps a minor upgrade from failing `adula:doctor`.
 
+## What an application offers the others
+
+Each application may declare its public surface in `app/modules/<app>/public.ts`: the values
+and checks other applications may use, such as «رئيس هذا الشخص». Another application imports
+that file only, never the application's models, services, resources or tables, and lists the
+application in its `dependsOn` (ADR 061). Each export states whether it reads as a user (it
+takes the actor and reads through `ResourceService`) or as the system (for a listener after its
+own checks). `adula:app` creates an empty `public.ts`, and `adula:capabilities` lists what each
+application exports.
+
+Two checks keep the boundary:
+
+- The ESLint rule `adula/no-cross-module-import` refuses an import of another application
+  unless it resolves to its `public.ts`. New systems enable it; an existing system adds
+  `'adula/no-cross-module-import': 'error'` to its `eslint.config.js` when it is ready.
+- `node ace adula:doctor` warns (`modules.boundaries`) about a raw query on another
+  application's table, with file and line, and about an import of an application that
+  `dependsOn` does not declare.
+
 ## Add an application
 
 ```bash
@@ -135,6 +154,34 @@ export default {
   Tabs it does not name follow in the default order. A page key may not also name one of the
   module's resources.
 
+### Shortcuts to other applications
+
+When users of one application often need another, the application declares a shortcut with
+`links`. It shows at the end of the application's tab row, apart from the tabs, since it opens
+another application:
+
+```ts
+export default {
+  name: 'suppliers',
+  // ...
+  links: [
+    { module: 'orders' }, // the orders application's first tab, labelled «الطلبات»
+    { module: 'orders', tab: 'order_lines', label: { ar: 'بنود الطلبات' } },
+  ],
+} satisfies Module
+```
+
+- `module` is another application of the system; it need not be a dependency.
+- `tab` (optional) is a page key or resource name of that application; without it the link
+  opens the application's first tab for the user. `label` defaults to the tab's or the
+  application's label.
+- A link shows only to a user who may open its target, so it never leads to a refused page;
+  the target's own routes still decide access.
+- The registry refuses an unknown application or tab, a link to the application itself and a
+  link declared twice.
+
+Shortcuts from a record to a related record of another application come with record pages.
+
 `node ace adula:doctor` checks the declarations against the routes the system serves:
 `navigation.pages` fails on a declared page that no GET route serves (its tab would open
 nothing) and, in an application that declares pages, on a GET route under `/<module>` that is
@@ -144,8 +191,9 @@ advises declaring it in `pages`. It also warns on a page that only a route with 
 (`/<module>/:id`) serves; `navigation.hidden` warns on a `nav: false` resource that no page
 shows, since the menu would lead to none of its records.
 
-`ResourceService.applications(actor)` returns this structure, and the shell receives it as the
-`applications` page prop. `navigation(actor)` keeps its earlier shape (one link per listed
+`ResourceService.applications(actor)` returns this structure, with each application's `links`
+resolved for the actor, and the shell receives it as the `applications` page prop.
+`navigation(actor)` keeps its earlier shape (one link per listed
 resource) for existing code.
 
 ## Integrate with the company's other software

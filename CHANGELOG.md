@@ -11,6 +11,16 @@
   missing one (404). `details()` and `record()` return `relatedRecords`. The export now keeps
   the list's `related` filter.
 
+* Applications declare a public surface (#236, ADR 061). `app/modules/<app>/public.ts` holds
+  what an application offers the others, and other applications import only that file: the new
+  ESLint rule `adula/no-cross-module-import` refuses any other import of another module (alias,
+  relative, re-export or dynamic), and new systems enable it. `adula:doctor` warns
+  (`modules.boundaries`) about raw queries on another application's tables, with file and line,
+  and about an import that `dependsOn` does not declare. `adula:capabilities` lists each
+  module's public exports, the catalog names the extension point, `adula:app` scaffolds an empty
+  `public.ts`, and managed rule 6 states the convention (run `node ace adula:install`).
+  `diagnoseModuleBoundaries` is exported. The reference tasks listener reads orders through
+  `orders/public.ts`.
 * A linked record the writer may not view is refused like a missing one (#234). Saving a
   `scope.from` child whose parent the writer may not view now answers the same 422 on the
   parent field as a missing or out-of-scope parent, instead of the 403 that named both
@@ -69,6 +79,16 @@
   `components/rail-link.tsx`, `components/shell_navigation.ts` and the new
   `components/app-tabs.tsx`, `components/page-tabs.tsx` and `components/page_icons.ts`
   from a new system.
+
+* Applications may link to other applications (#239). `Module.links` lists shortcuts
+  (`{ module, tab?, label? }`: another application, optionally one of its tabs by page key or
+  resource name, and an Arabic label that defaults to the target's); the registry refuses an
+  unknown application or tab, a link to itself and a duplicate. `ResourceService.applications`
+  resolves each application's `links` for the actor, leaving out any whose target the actor
+  cannot open, and the shell shows them at the end of the application's tab row. Systems created
+  earlier copy `components/app-tabs.tsx`, `components/page-tabs.tsx` and
+  `components/shell_navigation.ts` from a new system, and add the `links` labels to their
+  `#localizedApplications` in `app/middleware/inertia_middleware.ts`.
 
 * Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
   and a retype operation, one profile per unit for each application, an optional unit code

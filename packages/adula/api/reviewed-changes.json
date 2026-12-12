@@ -23,9 +23,10 @@
     ". notifyWithTemplate": "the target parameter also accepts a page link alone (NotificationDestination)"
   },
   "2.7.0": {
-    ". Module": "optional pages of designed application pages and optional tabs order (#217)",
+    ". Module": "optional pages of designed application pages and optional tabs order (#217); optional links to other applications (#239)",
     "./types Module": "same as . Module",
     ". Resource": "optional nav: false leaves the list out of the navigation (#217)",
-    "./types Resource": "same as . Resource"
+    "./types Resource": "same as . Resource",
+    ". ApplicationNavigation": "each entry gains links, the shortcuts resolved for the actor (#239); a returned value, so existing readers are unaffected"
   }
 }

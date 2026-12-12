@@ -254,6 +254,18 @@ async function exists(path: string) {
   }
 }
 
+/** The public surface of a new application, empty until it offers something (#236). */
+export function appPublicSource(label: { ar: string }) {
+  return `/**
+ * What ${label.ar.replaceAll('*/', '')} offers the other applications of this system. Other applications
+ * import this file only, never the application's models, services or tables, and list it in
+ * dependsOn. Each export states whether it reads as a user (it takes the actor and reads
+ * through the resource service) or as the system (for listeners after their own checks).
+ */
+export {}
+`
+}
+
 /**
  * Plans a new application (module) without writing: its module definition with bilingual
  * labels and default roles, one example resource from the resource generator, the empty
@@ -279,6 +291,7 @@ export async function planApp(root: string, options: AppOptions): Promise<AppPla
   if (!resource.modules) throw new Error(`Application ${name} is already registered`)
   const files = {
     [`app/modules/${name}/module.ts`]: resource.module.source,
+    [`app/modules/${name}/public.ts`]: appPublicSource(label),
     ...resource.files,
     [`tests/functional/${name}/smoke.spec.ts`]: appSmokeTestSource(name, label),
   }

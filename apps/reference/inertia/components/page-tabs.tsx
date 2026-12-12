@@ -19,6 +19,7 @@ export function PageTabs({
   value,
   label,
   triggers,
+  end,
   children,
   className,
 }: {
@@ -29,6 +30,8 @@ export function PageTabs({
   label: string
   /** `TabsTrigger asChild` links, one per page. */
   triggers: ReactNode
+  /** Content at the row's end, after the tabs (an application's shortcuts, #239). */
+  end?: ReactNode
   children: ReactNode
   className?: string
 }) {
@@ -38,6 +41,11 @@ export function PageTabs({
     const trigger = list.current?.querySelector<HTMLElement>('[data-state="active"]')
     trigger?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [value])
+  const tabList = (
+    <TabsList ref={list} aria-label={label} wrap>
+      {triggers}
+    </TabsList>
+  )
   return (
     <Tabs
       dir={dir}
@@ -57,9 +65,16 @@ export function PageTabs({
           className="mx-auto max-w-[1440px] px-5 py-2 lg:px-10"
           {...{ [`data-${kind}-tabs-column`]: '' }}
         >
-          <TabsList ref={list} aria-label={label} wrap>
-            {triggers}
-          </TabsList>
+          {end ? (
+            // From the medium breakpoint the tabs take the room the end content leaves, on one
+            // line; on a phone the end content takes its own line under the tabs.
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="min-w-0 flex-1 max-md:basis-full">{tabList}</div>
+              {end}
+            </div>
+          ) : (
+            tabList
+          )}
         </div>
       </div>
       {children}
