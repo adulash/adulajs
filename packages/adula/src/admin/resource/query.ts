@@ -17,6 +17,7 @@ import {
   forbiddenField,
   invalidCursor,
   invalidFilter,
+  notFound,
   searchUnavailable,
 } from '../errors.js'
 import { fieldValue, isMultipleAttachment } from '../../resource/values.js'
@@ -24,6 +25,7 @@ import {
   authorizeAction,
   canQueryField,
   columns,
+  fieldLevel,
   hydrate,
   permissions,
   type ResourceContext,
@@ -31,7 +33,7 @@ import {
   withLinks,
   loadRelated,
 } from './shared.js'
-import { preload, titler } from './read.js'
+import { access, preload, titler } from './read.js'
 
 /** Per-process cache of planner row estimates for identical list queries. */
 const estimates = new Map<string, { rows: number; at: number }>()
@@ -87,6 +89,67 @@ export type ListOptions = {
    * created, pinned at the top of the list it was created from.
    */
   ids?: number[]
+  /**
+   * Only the records linking to one record through a belongsTo field that declares
+   * `related` (ADR 060): «عرض الكل» of a related section, `?related[field]=id`. The linked
+   * record must be one the actor may view; a hidden and a missing one are the same 404. The
+   * value only narrows the list: every rule, relation condition and scope still applies.
+   */
+  related?: { field: string; id: number }
+}
+
+/** A `related` list option after authorization: the column and the parent id. */
+type RelatedScope = { column: string; field: string; id: number }
+
+/**
+ * Checks a `related` list option: a belongsTo field of the resource that declares `related`
+ * and that the actor may read, and a linked record the actor may view. A hidden record and
+ * a missing one both answer 404 with the same body, so the option reveals nothing about
+ * records the actor cannot see.
+ */
+/**
+ * Whether a conditional field rule decides, record by record, if the actor may read `field`.
+ * Such a link cannot back a related filter: the count, the export limit and the page cursor
+ * would reveal links the list hides (ADR 060).
+ */
+export function linkVariesByRecord(ability: AdulaAbility, resource: Resource, field: string) {
+  // rulesFor applies the ability's own field matcher, so `*` patterns count too.
+  return ability
+    .rulesFor('view', resource.name, field)
+    .some((rule) => rule.conditions !== undefined && rule.fields !== undefined)
+}
+
+async function relatedScope(
+  ctx: ResourceContext,
+  resource: Resource,
+  actor: Actor,
+  related: ListOptions['related']
+): Promise<RelatedScope | undefined> {
+  if (related === undefined || related === null) return undefined
+  const field = typeof related === 'object' ? related.field : undefined
+  const id = typeof related === 'object' ? Number(related.id) : Number.NaN
+  const definition =
+    typeof field === 'string' && Object.hasOwn(resource.fields, field)
+      ? resource.fields[field]
+      : undefined
+  if (definition?.type !== 'belongsTo' || !definition.related)
+    throw invalidFilter('Unsupported related filter')
+  const ability = authorizeAction(ctx, resource, actor, 'view')
+  if (
+    actor.permissionLevel < fieldLevel(resource, field!) ||
+    !ability.can('view', resource.name, field!) ||
+    linkVariesByRecord(ability, resource, field!)
+  )
+    throw forbiddenField(`Field cannot be filtered: ${field}`)
+  if (!Number.isSafeInteger(id) || id <= 0) throw notFound()
+  try {
+    await access(ctx, definition.resource, id, actor, 'view', ctx.db)
+  } catch (error) {
+    // Hidden (scope, rules, no view at all) and missing are one answer (#234).
+    if (error instanceof AdulaError && [403, 404].includes(error.status)) throw notFound()
+    throw error
+  }
+  return { column: `r.${definition.column ?? columnName(field!)}`, field: field!, id }
 }
 
 /**
@@ -349,9 +412,13 @@ function listQuery(
   name: string,
   actor: Actor,
   options: ListOptions,
-  choices?: Conditions
+  choices?: Conditions,
+  related?: RelatedScope
 ) {
   const resource = ctx.registry.get(name)
+  // The option narrows the list only after relatedScope authorized its linked record.
+  if (options.related !== undefined && related === undefined)
+    throw new Error('A related list option must be authorized with relatedScope')
   const ability = authorizeAction(ctx, resource, actor, 'view')
   const trashed = options.trashed === true
   // The trash is reached through the delete permission: restore reuses the delete rule.
@@ -390,6 +457,7 @@ function listQuery(
     if (ids.length === 0) base.whereRaw('false')
     else base.whereIn('r.id', ids)
   }
+  if (related) base.where(related.column, related.id)
   const query = accessibleBy(base, ability, actor, trashed ? 'delete' : 'view', resource)
   // A belongsTo field's choices.where, declared in code (not request input).
   if (choices) {
@@ -429,7 +497,8 @@ export async function countUpTo(
   options: ListOptions,
   max: number
 ): Promise<number> {
-  const { query } = listQuery(ctx, name, actor, options)
+  const related = await relatedScope(ctx, ctx.registry.get(name), actor, options.related)
+  const { query } = listQuery(ctx, name, actor, options, undefined, related)
   const bounded = query
     .clearSelect()
     .select('r.id')
@@ -471,12 +540,14 @@ export async function list(
   /** Only targets a belongsTo field may newly choose (its `choices.where`). */
   choices?: Conditions
 ) {
+  const related = await relatedScope(ctx, ctx.registry.get(name), actor, options.related)
   const { resource, ability, trashed, limit, sort, direction, sortColumn, query } = listQuery(
     ctx,
     name,
     actor,
     options,
-    choices
+    choices,
+    related
   )
   // Estimate the authorized, filtered query, never the deployment-wide table cardinality.
   // Only the first page pays for the extra planner round trip; later pages keep its figure.

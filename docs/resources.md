@@ -166,6 +166,30 @@ records arrive as they were. An unchanged value is never re-checked, so a record
 linked to a target that no longer matches still saves, and its edit form keeps showing that
 target. List filters, reads and the target's own list are not limited.
 
+### Related records
+
+A `belongsTo` field may declare `related: { label }`: the target's record dialog then lists the
+newest ten records of this resource that link to it, under that label (ADR 060). The
+declaration stays on the dependent resource, so a module adds a section to another module's
+resource without changing it.
+
+```ts
+supplierId: {
+  type: 'belongsTo',
+  resource: 'suppliers',
+  related: { label: { ar: 'التقييمات', en: 'Evaluations' } },
+}
+```
+
+The section is the dependent's own list for the actor, filtered by `related: { field, id }`
+(`?related[supplierId]=5` on the list route and the export): rules, relation conditions and the
+organization scope apply as on the list, and a section the actor cannot list is not sent.
+«عرض الكل» opens that filtered list and «إضافة سجل» the create form with the link filled in
+(`?defaults[supplierId]=5`). A parent the actor cannot view and one that does not exist both
+answer 404 with the same body. `details()` and `record()` return the sections as
+`relatedRecords`. A `related` link that repeats an inline `hasMany` of the target over the same
+foreign key is refused at registration.
+
 ### Per-request defaults and date limits
 
 A default fixed in the definition is decided when the definition loads. `default: 'today'` on

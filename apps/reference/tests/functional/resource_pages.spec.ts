@@ -74,7 +74,7 @@ test.group('Generic resource page integration', (group) => {
         // deferred in its own default group (#156, ADR 049).
         assert.deepEqual(page.deferredProps, {
           default: ['openTasks'],
-          details: ['childrenData', 'activity'],
+          details: ['childrenData', 'relatedData', 'activity'],
         })
         assert.notProperty(page.props, 'activity')
       }

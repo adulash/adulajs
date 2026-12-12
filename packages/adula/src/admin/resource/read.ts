@@ -10,9 +10,11 @@ import { avatarUrlFor, avatarVersionColumn } from '../../core/user_avatars.js'
 import { formatTitle, titleFields } from '../record_title.js'
 import type {
   ApplicationNavigation,
+  RelatedSection,
   ResourceDescription,
   ResourceNavigation,
 } from '../presentation.js'
+import { linkVariesByRecord, list } from './query.js'
 import { wireField } from '../../resource/dynamic.js'
 import {
   authorizeAction,
@@ -509,10 +511,71 @@ export async function activity(ctx: ResourceContext, name: string, id: number, a
 }
 
 /** Inline children and recent activity of one record from a single record read. */
+/** Rows a related section shows at most; «عرض الكل» opens the rest (ADR 060). */
+export const RELATED_SECTION_LIMIT = 10
+
+/**
+ * Records of other resources that link to this one through a belongsTo field declaring
+ * `related` (ADR 060), one section per field in registry order. Each section is the
+ * dependent resource's own list (`list()` with the `related` option): the same rules,
+ * relation conditions, organization scope and field rules, newest first, at most
+ * RELATED_SECTION_LIMIT rows. A section is left out when the actor may not list the
+ * dependent resource or read its link field.
+ */
+async function relatedOf(
+  ctx: ResourceContext,
+  resource: Resource,
+  record: RecordData,
+  actor: Actor,
+  ability: AdulaAbility
+): Promise<RelatedSection[]> {
+  const sections: RelatedSection[] = []
+  for (const dependent of ctx.registry.all())
+    for (const [field, definition] of Object.entries(dependent.fields)) {
+      if (
+        definition.type !== 'belongsTo' ||
+        !definition.related ||
+        definition.resource !== resource.name ||
+        !dependent.actions.includes('view') ||
+        !ability.can('view', dependent.name) ||
+        !ability.can('view', dependent.name, field) ||
+        actor.permissionLevel < fieldLevel(dependent, field) ||
+        linkVariesByRecord(ability, dependent, field)
+      )
+        continue
+      // Newest first whatever the dependent's own default sort: `id` is always queryable.
+      const page = await list(ctx, dependent.name, actor, {
+        related: { field, id: Number(record.id) },
+        sort: 'id',
+        direction: 'desc',
+        limit: RELATED_SECTION_LIMIT,
+        estimate: false,
+      })
+      sections.push({
+        key: `${dependent.name}.${field}`,
+        resource: dependent.name,
+        field,
+        label: definition.related.label,
+        rows: page.data,
+        permissions: page.permissions,
+        related: page.related,
+        hasMore: page.meta.nextCursor !== null,
+        canCreate:
+          dependent.actions.includes('create') &&
+          dependent.form.includes(field) &&
+          !dependent.fields[field].sequence &&
+          ability.can('create', dependent.name, field) &&
+          actor.permissionLevel >= fieldLevel(dependent, field),
+      })
+    }
+  return sections
+}
+
 export async function details(ctx: ResourceContext, name: string, id: number, actor: Actor) {
   const { resource, ability, record } = await viewable(ctx, name, id, actor)
   return {
     children: await childrenOf(ctx, resource, record, actor, ability),
+    relatedRecords: await relatedOf(ctx, resource, record, actor, ability),
     activity: await activityOf(ctx, resource, record, ability, actor),
   }
 }
@@ -523,6 +586,7 @@ export async function recordPage(ctx: ResourceContext, name: string, id: number,
   return {
     ...(await presented(ctx, resource, found, actor, ability)),
     children: await childrenOf(ctx, resource, found, actor, ability),
+    relatedRecords: await relatedOf(ctx, resource, found, actor, ability),
     activity: await activityOf(ctx, resource, found, ability, actor),
   }
 }

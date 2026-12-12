@@ -1,7 +1,8 @@
 import { Deferred, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
-import { History, Pencil } from 'lucide-react'
+import { History, Pencil, Plus } from 'lucide-react'
 import type {
+  RelatedSection,
   ResourceActivity,
   ResourceChildren as Children,
   ResourceDescription,
@@ -13,7 +14,7 @@ import { UserAvatar } from '~/components/ui/user-avatar'
 import { Button } from '~/components/ui/button'
 import { useUiPreferences } from '~/components/ui/ui-preferences'
 import { Can } from '~/components/ui/can'
-import { arabicText, useMessages, type Translate } from '~/components/ui/messages'
+import { arabicText, recordCount, useMessages, type Translate } from '~/components/ui/messages'
 import { Skeleton } from '~/components/ui/skeleton'
 import { ResourceActions } from '~/components/ui/resource-actions'
 import { ResourceValue, formatDatetime, type LookupOptions } from '~/components/ui/resource-value'
@@ -55,6 +56,8 @@ export function ResourceShow({
   lookups = {},
   childResources = {},
   childrenData,
+  relatedResources = {},
+  relatedData,
   activity,
   onEdit,
   onAction,
@@ -64,6 +67,10 @@ export function ResourceShow({
   lookups?: LookupOptions
   childResources?: Record<string, ResourceDescription>
   childrenData?: ResourceChildren
+  /** Descriptions of the resources the related sections list, by resource name (ADR 060). */
+  relatedResources?: Record<string, ResourceDescription>
+  /** Records of other resources linked to this one, each through the actor's own list. */
+  relatedData?: RelatedSection[]
   activity?: ResourceActivity
   /** Replaces the edit link (record dialogs switch to the form in place). */
   onEdit?: () => void
@@ -241,6 +248,23 @@ export function ResourceShow({
           </div>
         </Deferred>
       )}
+      {Object.keys(relatedResources).length > 0 && (
+        <Deferred
+          data="relatedData"
+          fallback={<SectionSkeleton title={t('السجلات المرتبطة')} rows={3} />}
+        >
+          <div className="space-y-5">
+            {(relatedData ?? []).map((section) => (
+              <RelatedRecords
+                key={section.key}
+                section={section}
+                parent={String(result.data.id)}
+                description={relatedResources[section.resource]}
+              />
+            ))}
+          </div>
+        </Deferred>
+      )}
       {resource.submittable && (
         <RecordWorkflows resource={resource.name} id={result.data.id as number} />
       )}
@@ -316,6 +340,113 @@ function plain(row: SerializedRecord, key: string) {
   const value = row[key]
   if (value === null || value === undefined) return '—'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+/**
+ * One related section (ADR 060): the newest records of another resource that link to this
+ * one, as the actor's own list returns them. Rows open their records; «عرض الكل» opens that
+ * list filtered to this record; «إضافة» opens its create form linked to this record.
+ */
+function RelatedRecords({
+  section,
+  parent,
+  description,
+}: {
+  section: RelatedSection
+  parent: string
+  description?: ResourceDescription
+}) {
+  const { t, label } = useMessages()
+  const columns = description
+    ? description.fields.filter(
+        (entry) =>
+          description.list.includes(entry.key) &&
+          entry.type !== 'hasMany' &&
+          entry.key !== section.field
+      )
+    : []
+  const keys = columns.length
+    ? columns.map((entry) => entry.key)
+    : [...new Set(section.rows.flatMap((row) => Object.keys(row)))].filter(
+        (key) => !meta.has(key) && key !== section.field
+      )
+  const list = `/resources/${section.resource}`
+  const link = `${encodeURIComponent(`related[${section.field}]`)}=${encodeURIComponent(parent)}`
+  const defaults = `${encodeURIComponent(`defaults[${section.field}]`)}=${encodeURIComponent(parent)}`
+  const title = label(section.label)
+  return (
+    <section aria-label={title} className="rounded-xl border bg-card">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-7 py-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <span className="text-xs text-muted-foreground">
+          {section.hasMore
+            ? t('أحدث {count} سجلات', { count: section.rows.length })
+            : recordCount(section.rows.length, t)}
+        </span>
+        <div className="ms-auto flex items-center gap-1">
+          {section.canCreate && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`${list}/create?${defaults}`}>
+                <Plus size={15} />
+                {t('إضافة سجل')}
+              </Link>
+            </Button>
+          )}
+          {section.rows.length > 0 && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`${list}?${link}`}>{t('عرض الكل')}</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+      {section.rows.length ? (
+        <Table className="min-w-[480px]">
+          <TableHeader>
+            <TableRow>
+              {keys.map((key) => (
+                <TableHead key={key} scope="col">
+                  {(() => {
+                    const column = columns.find((entry) => entry.key === key)
+                    return column ? label(column.label) : key
+                  })()}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {section.rows.map((row) => (
+              <TableRow key={String(row.id)}>
+                {keys.map((key, index) => {
+                  const column = columns.find((entry) => entry.key === key)
+                  const value = column ? (
+                    <ResourceValue field={column} row={row} related={section.related} />
+                  ) : (
+                    plain(row, key)
+                  )
+                  return (
+                    <TableCell key={key} className="whitespace-normal">
+                      {index === 0 ? (
+                        <Link
+                          href={`${list}/${String(row.id)}`}
+                          className="font-medium underline-offset-4 hover:underline focus-visible:underline"
+                        >
+                          {value}
+                        </Link>
+                      ) : (
+                        value
+                      )}
+                    </TableCell>
+                  )
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <p className="px-7 py-6 text-xs text-muted-foreground">{t('لا توجد سجلات مرتبطة.')}</p>
+      )}
+    </section>
+  )
 }
 
 function SectionSkeleton({ title, rows }: { title: string; rows: number }) {

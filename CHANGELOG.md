@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* Related records in the record dialog (#241, ADR 060): a `belongsTo` field declared with
+  `related: { label }` shows the newest ten linked records of its resource in the target
+  record's dialog, through the actor's own list, with «عرض الكل» (the list filtered by
+  `?related[field]=id`, a removable chip) and «إضافة سجل» (the form linked to the record).
+  `list()` takes `related: { field, id }`; a parent the actor cannot see answers exactly as a
+  missing one (404). `details()` and `record()` return `relatedRecords`. The export now keeps
+  the list's `related` filter.
+
 * A linked record the writer may not view is refused like a missing one (#234). Saving a
   `scope.from` child whose parent the writer may not view now answers the same 422 on the
   parent field as a missing or out-of-scope parent, instead of the 403 that named both
@@ -12,6 +20,7 @@
   view permission (resource, field, linked resource, reason, actor id; no record values) and
   defaults to `console.warn`; new applications send it to the application logger. The domain
   architect checks that every role that writes a link can view the linked record (ADR 029).
+
 * Role rule conditions cross one `belongsTo` level (ADR 059): `{ 'plan.clinician': '$actor.id' }`
   or `{ 'employee.facility': 'KHN' }` grant records by a field of the linked record, so an
   application no longer copies that value into its own resource. SQL tests it with `EXISTS` over
