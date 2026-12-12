@@ -110,7 +110,13 @@ test.group('Current-actor conditions ($actor.id)', (group) => {
     })
     const matrix = roles.matrix().subjects.find((entry) => entry.name === 'orders')!
     const actorFields = matrix.conditionFields.filter((field) => field.actor).map((f) => f.key)
-    assert.deepEqual(actorFields, ['createdBy', 'updatedBy'])
+    // Relation paths (ADR 059) offer the linked customer's creator and updater too.
+    assert.deepEqual(actorFields, [
+      'createdBy',
+      'updatedBy',
+      'customerId.createdBy',
+      'customerId.updatedBy',
+    ])
   })
 
   test('a placeholder stored outside setRule on another field fails closed', async ({ assert }) => {

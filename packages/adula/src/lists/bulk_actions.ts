@@ -7,7 +7,7 @@ import { buildAbility, type Actor } from '../auth/ability.js'
 import type { ResourceService } from '../admin/resource_service.js'
 import { AdulaError, databaseError, forbiddenAction } from '../admin/errors.js'
 import { labelText, translate } from '../languages/catalog.js'
-import { fieldLevel } from '../admin/resource/shared.js'
+import { fieldLevel, loadRelated } from '../admin/resource/shared.js'
 import { fromRow } from '../admin/contracts.js'
 import { cancelReason } from '../admin/resource/lifecycle.js'
 
@@ -231,7 +231,10 @@ export class BulkActions {
       await this.resources.access(name, id, actor, 'update', trx)
       const row = await trx(name).where({ id }).whereNull('deleted_at').forUpdate().first()
       const stored = row ? fromRow(row, resource) : {}
+      // Relation conditions (`'plan.user'`) read the records each state links to.
+      await loadRelated(trx, resource, [stored], ability)
       const after = { ...stored, ...definition.values }
+      await loadRelated(trx, resource, [after], ability)
       // The edit form resubmits the stored values the actor may write on this record (the
       // same per-record checks save() applies); the action's values replace their fields,
       // so validation sees a complete record. Attachments resend their stored id, which

@@ -20,6 +20,7 @@ export type { Actor, Rule, AdulaAbility } from './src/auth/ability.js'
 export { ActorStore } from './src/auth/actor_store.js'
 export { accessibleBy, authorizationSql, conditionSql } from './src/auth/sql.js'
 export { ACTOR_ID, resolveActorConditions } from './src/auth/conditions.js'
+export { loadRelated } from './src/admin/resource/shared.js'
 export { ResourceService, canQueryField } from './src/admin/resource_service.js'
 export type { AggregateOptions, AggregateRow, ListOptions } from './src/admin/resource_service.js'
 export { EXPORT_ROW_LIMIT, guardFormula } from './src/admin/resource_service.js'
@@ -352,6 +353,8 @@ export type {
   StorageMigrationResult,
 } from './src/attachments/storage_migrate.js'
 export { diagnoseAttachments } from './src/attachments/doctor.js'
+export { diagnoseModulePages } from './src/commands/doctor.js'
+export type { RegisteredRoute } from './src/commands/doctor.js'
 export {
   assessDomainModel,
   diagnoseDomainModel,

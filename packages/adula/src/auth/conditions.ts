@@ -1,6 +1,80 @@
 import type { Scalar, RecordData, Resource } from '../resource/types.js'
 import { columnName } from '../resource/define_resource.js'
 
+/** Looks up a registered resource by name (the target of a belongsTo field). */
+export type ResourceLookup = (
+  name: string
+) =>
+  | (Pick<Resource, 'name' | 'fields'> &
+      Partial<Pick<Resource, 'scoped' | 'submittable' | 'version'>>)
+  | undefined
+
+/**
+ * The related records a relation condition (`'plan.user'`) reads, keyed by the belongsTo
+ * field. `id` is the foreign key the entry was loaded for and `row` the live target record
+ * (null when it is missing or soft-deleted). A symbol, so the entry never reaches
+ * serialization, persistence or change diffs; object spreads keep it, and a stale entry
+ * (the foreign key changed since) makes the check throw instead of answering.
+ */
+export const RELATED = Symbol('adula.related')
+export type RelatedEntry = { resource: string; id: number; row: RecordData | null }
+export type RelatedRecords = Record<string, RelatedEntry>
+
+/**
+ * Splits a relation condition key (`'plan.user'`) into its belongsTo field and the target
+ * field; undefined for an own field. More than one level is refused.
+ */
+export function relationPath(field: string): { relation: string; key: string } | undefined {
+  if (!field.includes('.')) return undefined
+  const parts = field.split('.')
+  if (parts.length !== 2 || !parts[0] || !parts[1])
+    throw new Error(`Relation conditions cross one belongsTo level only: ${field}`)
+  columnName(parts[0])
+  columnName(parts[1])
+  return { relation: parts[0], key: parts[1] }
+}
+
+/**
+ * The target resource and field of a relation condition on `resource`, after checking that
+ * the path is one belongsTo level to a registered resource and names a field that accepts
+ * conditions there. Throws a message naming the path otherwise (fail closed).
+ */
+export function relationTarget(
+  resource: Pick<Resource, 'name' | 'fields'>,
+  field: string,
+  lookup: ResourceLookup | undefined
+) {
+  const path = relationPath(field)
+  if (!path) throw new Error(`Not a relation condition: ${field}`)
+  const relation = Object.hasOwn(resource.fields, path.relation)
+    ? resource.fields[path.relation]
+    : undefined
+  if (relation?.type !== 'belongsTo')
+    throw new Error(
+      `Relation condition ${field}: ${path.relation} is not a belongsTo field of ${resource.name}`
+    )
+  const target = lookup?.(relation.resource)
+  if (!target)
+    throw new Error(
+      `Relation condition ${field}: the resource ${relation.resource} is not registered`
+    )
+  if (path.key === 'orgPath')
+    throw new Error(`Relation condition ${field}: orgPath is reserved for role scope`)
+  const standard: Record<string, boolean | undefined> = {
+    id: true,
+    createdBy: true,
+    updatedBy: true,
+    orgUnitId: target.scoped,
+    docStatus: target.submittable,
+    version: Boolean(target.version),
+  }
+  if (!Object.hasOwn(target.fields, path.key) && !Object.hasOwn(standard, path.key))
+    throw new Error(`Unknown condition field: ${field}`)
+  if (!Object.hasOwn(target.fields, path.key) && !standard[path.key])
+    throw new Error(`Unknown condition field: ${field}`)
+  return { ...path, target }
+}
+
 export type Operator = '$eq' | '$ne' | '$in' | '$lt' | '$gt' | '$like'
 export type Conditions = Record<string, Scalar | Partial<Record<Operator, Scalar | Scalar[]>>>
 export type Predicate = { field: string; operator: Operator; value: Scalar | Scalar[] }
@@ -37,15 +111,25 @@ export function resolveActorConditions(
   ) as Conditions
 }
 
-/** Fields whose conditions may name the current user: user fields, createdBy and updatedBy. */
+/**
+ * Fields whose conditions may name the current user: user fields, createdBy and updatedBy,
+ * on the resource or, through `lookup`, on the target of a belongsTo (`'plan.user'`).
+ */
 export function actorConditionField(
-  resource: Pick<Resource, 'fields'> | undefined,
-  field: string
+  resource: Pick<Resource, 'name' | 'fields'> | undefined,
+  field: string,
+  lookup?: ResourceLookup
 ): boolean {
-  return (
-    resource !== undefined &&
-    (field === 'createdBy' || field === 'updatedBy' || resource.fields[field]?.type === 'user')
-  )
+  if (resource === undefined) return false
+  if (field.includes('.')) {
+    try {
+      const { target, key } = relationTarget(resource, field, lookup)
+      return actorConditionField(target, key)
+    } catch {
+      return false
+    }
+  }
+  return field === 'createdBy' || field === 'updatedBy' || resource.fields[field]?.type === 'user'
 }
 
 /** Whether a condition object uses the ACTOR_ID placeholder as an operand. */
@@ -67,8 +151,11 @@ export function predicates(conditions: Conditions = {}, fields?: Set<string>): P
   if (!conditions || Array.isArray(conditions) || typeof conditions !== 'object')
     throw new Error('Conditions must be an object')
   return Object.entries(conditions).flatMap(([field, condition]) => {
-    columnName(field)
-    if (fields && !fields.has(field)) throw new Error(`Unknown condition field: ${field}`)
+    // A relation path is checked against the definitions by conditionSql and relationTarget.
+    if (!relationPath(field)) {
+      columnName(field)
+      if (fields && !fields.has(field)) throw new Error(`Unknown condition field: ${field}`)
+    }
     const ops = scalar(condition) ? { $eq: condition } : condition
     if (!ops || Array.isArray(ops) || typeof ops !== 'object' || !Object.keys(ops).length)
       throw new Error(`Invalid condition: ${field}`)
@@ -118,10 +205,27 @@ export function conditionsMatcher(
   const parts = predicates(conditions)
   return (record: RecordData) =>
     parts.every(({ field, operator, value }) => {
-      const actual = record[field] ?? null
-      const type = schemas.find((schema) => schema.name === record.__caslSubjectType__)?.fields[
+      let own = record[field] ?? null
+      let ownType = schemas.find((schema) => schema.name === record.__caslSubjectType__)?.fields[
         field
       ]?.type
+      const path = relationPath(field)
+      if (path) {
+        // Like SQL's EXISTS: without a live related record no predicate matches.
+        const key = record[path.relation]
+        if (key === null || key === undefined) return false
+        const entry = (record as { [RELATED]?: RelatedRecords })[RELATED]?.[path.relation]
+        // An unloaded or stale related record must never be answered (fail closed).
+        if (!entry || entry.id !== Number(key))
+          throw new Error(
+            `Relation condition ${field} needs the related record: load it with loadRelated`
+          )
+        if (!entry.row) return false
+        own = entry.row[path.key] ?? null
+        ownType = schemas.find((schema) => schema.name === entry.resource)?.fields[path.key]?.type
+      }
+      const actual = own
+      const type = ownType
       const compare = () => {
         // Decimals compare by value like PostgreSQL numeric, never as text ('9.5' < '10').
         if (type === 'decimal' || type === 'percent') return decimalCompare(actual, value)

@@ -25,6 +25,7 @@ import {
   readableField,
   requireRecord,
   type ResourceContext,
+  loadRelated,
 } from './shared.js'
 
 /**
@@ -280,7 +281,12 @@ export async function preload(
     const targets = await hydrate(
       db,
       target,
-      rows.map((r: RecordData) => fromRow(r, target)),
+      await loadRelated(
+        db,
+        target,
+        rows.map((r: RecordData) => fromRow(r, target)),
+        ability
+      ),
       ctx.attachments
     )
     const title = await titler(ctx, target)
@@ -337,7 +343,12 @@ export async function titles(
   ).select(columns(resource, ability))
   if (resource.scoped) query.select('ou.path as org_path')
   const rows: RecordData[] = await query
-  const records = rows.map((row) => fromRow(row, resource))
+  const records = await loadRelated(
+    ctx.db,
+    resource,
+    rows.map((row) => fromRow(row, resource)),
+    ability
+  )
   const title = await titler(ctx, resource)
   for (const record of records) {
     if (!canRecord(ability, actor, resource, 'view', record)) continue
@@ -459,7 +470,12 @@ async function childrenOf(
     const hydrated = await hydrate(
       ctx.db,
       child,
-      rows.slice(0, limit).map((row: RecordData) => fromRow(row, child)),
+      await loadRelated(
+        ctx.db,
+        child,
+        rows.slice(0, limit).map((row: RecordData) => fromRow(row, child)),
+        ability
+      ),
       ctx.attachments
     )
     result[key] = {

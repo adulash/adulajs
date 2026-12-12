@@ -151,6 +151,7 @@ const NOT_CATALOG_SERVICES: Record<string, string[]> = {
     'diagnoseAttachments',
     'diagnoseDomainModel',
     'diagnoseModuleBoundaries',
+    'diagnoseModulePages',
   ],
   'Helpers that catalog services call or the generated pages and controllers use': [
     'apiClientDeclarations',
