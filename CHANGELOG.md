@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Sorting, filtering, searching and grouping refuse a field that a conditional field rule
+  covers through a CASL pattern (#244): `fields: ['salary*']` or `['*']` now counts like the
+  literal `['salary']`, so the order or membership of rows no longer reveals values the rule
+  hides. `canQueryField` matches fields with the ability's own `fieldPatternMatcher`.
+
 * Applications declare a public surface (#236, ADR 061). `app/modules/<app>/public.ts` holds
   what an application offers the others, and other applications import only that file: the new
   ESLint rule `adula/no-cross-module-import` refuses any other import of another module (alias,
