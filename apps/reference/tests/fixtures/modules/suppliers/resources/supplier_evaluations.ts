@@ -8,7 +8,8 @@ const after = (date: string, days: number) =>
  * The consumer of per-request defaults and date limits (#115): an evaluation is dated today
  * by default and never in the future, its next review defaults to 90 days after the day it
  * is created and is never in the past, and its supplier starts on the only one the
- * evaluator may choose. Its unit follows the supplier.
+ * evaluator may choose. Its unit follows the supplier. A supplier's record dialog lists its
+ * evaluations, the consumer of related records (ADR 060).
  */
 export default defineResource({
   name: 'supplier_evaluations',
@@ -22,6 +23,8 @@ export default defineResource({
       resource: 'suppliers',
       required: true,
       label: { ar: 'المورد', en: 'Supplier' },
+      // A supplier's dialog lists its newest evaluations (ADR 060).
+      related: { label: { ar: 'التقييمات', en: 'Evaluations' } },
     },
     evaluatedOn: {
       type: 'date',

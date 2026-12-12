@@ -14,7 +14,7 @@ import type {
   ResourceDescription,
   ResourceNavigation,
 } from '../presentation.js'
-import { list } from './query.js'
+import { linkVariesByRecord, list } from './query.js'
 import { wireField } from '../../resource/dynamic.js'
 import {
   authorizeAction,
@@ -539,11 +539,15 @@ async function relatedOf(
         !dependent.actions.includes('view') ||
         !ability.can('view', dependent.name) ||
         !ability.can('view', dependent.name, field) ||
-        actor.permissionLevel < fieldLevel(dependent, field)
+        actor.permissionLevel < fieldLevel(dependent, field) ||
+        linkVariesByRecord(ability, dependent, field)
       )
         continue
+      // Newest first whatever the dependent's own default sort: `id` is always queryable.
       const page = await list(ctx, dependent.name, actor, {
         related: { field, id: Number(record.id) },
+        sort: 'id',
+        direction: 'desc',
         limit: RELATED_SECTION_LIMIT,
         estimate: false,
       })

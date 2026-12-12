@@ -57,7 +57,13 @@ test.group('Resource presentation labels', (group) => {
     assert.deepEqual(view.children, await service.children('orders', id, reader))
     assert.deepEqual(view.activity, await service.activity('orders', id, reader))
     const details = await service.details('orders', id, reader)
-    assert.deepEqual(details, { children: view.children, activity: view.activity })
+    assert.deepEqual(details, {
+      children: view.children,
+      relatedRecords: view.relatedRecords,
+      activity: view.activity,
+    })
+    // Orders have no related sections declared on them.
+    assert.deepEqual(view.relatedRecords, [])
     const outsider = { ...reader, orgPaths: ['1.3'] }
     await assert.rejects(() => service.record('orders', id, outsider), /السجل غير موجود/)
     await assert.rejects(() => service.details('orders', id, outsider), /السجل غير موجود/)

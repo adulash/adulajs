@@ -35,7 +35,7 @@ const leave = defineResource({
   model: BaseModel,
   scoped: true,
   fields: {
-    reason: { type: 'string', label: { ar: 'السبب', en: 'Reason' } },
+    reason: { type: 'string', sortable: true, label: { ar: 'السبب', en: 'Reason' } },
     kind: { type: 'string', label: { ar: 'النوع', en: 'Kind' } },
     employee: {
       type: 'belongsTo',
@@ -46,6 +46,8 @@ const leave = defineResource({
     },
   },
   title: ['reason'],
+  // The section is newest first whatever the list's own order.
+  defaultSort: { field: 'reason' },
   list: ['reason', 'kind', 'employee'],
   form: ['reason', 'kind', 'employee'],
   show: ['reason', 'kind', 'employee'],
@@ -173,8 +175,15 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     // Newest first, ten rows: unit B and the deleted leave never appear.
     const full = await service.list('staff_leaves', reader, {
       related: { field: 'employee', id: ids.sara },
+      sort: 'id',
+      direction: 'desc',
       limit: 100,
     })
+    const byDefault = await service.list('staff_leaves', reader, {
+      related: { field: 'employee', id: ids.sara },
+      limit: 100,
+    })
+    assert.equal(byDefault.data[0].reason, 'sara-1')
     assert.deepEqual(
       section.rows.map((row) => Number(row.id)),
       full.data.slice(0, 10).map((row) => Number(row.id))
@@ -189,6 +198,17 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     const page = await service.record('staff_members', ids.sara, reader)
     assert.deepEqual(page.relatedRecords, relatedRecords)
     assert.exists(page.related)
+    // A default sort field the actor may not read does not break the dialog.
+    const blindSort = actor([
+      ...viewAll,
+      { subject: 'staff_leaves', action: 'view', fields: ['reason'], inverted: true },
+    ])
+    const blindDetails = await service.details('staff_members', ids.sara, blindSort)
+    const [hidden] = blindDetails.relatedRecords
+    assert.deepEqual(
+      hidden.rows.map((row) => Number(row.id)),
+      section.rows.map((row) => Number(row.id))
+    )
   })
 
   test('rules, relation conditions and scope narrow the section like the list', async ({
@@ -198,6 +218,8 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
       const { relatedRecords } = await service.details('staff_members', id, who)
       const listed = await service.list('staff_leaves', who, {
         related: { field: 'employee', id },
+        sort: 'id',
+        direction: 'desc',
         limit: 100,
       })
       const shown = relatedRecords[0]?.rows.map((row) => String(row.reason)) ?? []
@@ -249,7 +271,8 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
       ]),
       []
     )
-    // A conditional field rule hiding the link drops only those rows, in the list too.
+    // A conditional field rule on the link decides record by record: counts and the export
+    // limit would reveal hidden links, so there is no section and the filter is refused.
     const partial: Rule[] = [
       ...viewAll,
       {
@@ -260,19 +283,32 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
         inverted: true,
       },
     ]
-    const [section] = await sections(partial)
-    assert.notInclude(
-      section.rows.map((row) => String(row.reason)),
-      'sara-secret'
+    assert.deepEqual(await sections(partial), [])
+    const refused = await failure(() =>
+      service.list('staff_leaves', actor(partial), {
+        related: { field: 'employee', id: ids.sara },
+        limit: 100,
+      })
     )
-    const listed = await service.list('staff_leaves', actor(partial), {
-      related: { field: 'employee', id: ids.sara },
-      limit: 100,
-    })
-    assert.notInclude(
-      listed.data.map((row) => String(row.reason)),
-      'sara-secret'
+    assert.equal(refused.status, 403)
+    // The export (which counts first) and a `*` pattern are refused alike.
+    const exported = await failure(() =>
+      service.export('staff_leaves', actor(partial), {
+        related: { field: 'employee', id: ids.sara },
+      })
     )
+    assert.equal(exported.status, 403)
+    const pattern: Rule[] = [
+      ...viewAll,
+      {
+        subject: 'staff_leaves',
+        action: 'view',
+        fields: ['*'],
+        conditions: { kind: 'secret' },
+        inverted: true,
+      },
+    ]
+    assert.deepEqual(await sections(pattern), [])
     // Without create on the dependent there is no add button.
     const [readOnly] = await sections([
       { subject: 'staff_members', action: 'view' },

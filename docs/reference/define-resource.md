@@ -163,6 +163,7 @@ A record of another resource (integer foreign key, `RESTRICT`).
 |---|---|---|---|
 | `resource` | `string` | required | Name of the target resource. |
 | `choices` | `{ where: Conditions }` | — | Limits which viewable targets may be newly chosen, for example only active items: `{ where: { active: true } }`. `where` takes role-rule conditions on the target's fields (`$eq`, `$ne`, `$in`, `$lt`, `$gt`, `$like`, `'$actor.id'` on its user fields). Form choices list matching targets only, and a create or a changed value that does not match is refused with 422 on the field; a record already linked to a target that no longer matches keeps it and still saves unchanged. Filters and reads are not limited. |
+| `related` | `{ label: Label }` | — | Shows this resource's records in the target record's dialog as a section titled `label`, for example on a leave's `employee` field: «الإجازات» in the employee's dialog. The rows are those the viewer may list here (rules, relation conditions, organization scope), at most 10, with «عرض الكل» opening this resource's list filtered by the record (`?related[<field>]=<id>`) and «إضافة» opening a create form with the field preset. Declared on the dependent resource, so the target's module does not depend on it (ADR 060). |
 
 ### `user`
 

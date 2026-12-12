@@ -1,4 +1,3 @@
-import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
 import type {
   Field,
@@ -108,6 +107,18 @@ type RelatedScope = { column: string; field: string; id: number }
  * a missing one both answer 404 with the same body, so the option reveals nothing about
  * records the actor cannot see.
  */
+/**
+ * Whether a conditional field rule decides, record by record, if the actor may read `field`.
+ * Such a link cannot back a related filter: the count, the export limit and the page cursor
+ * would reveal links the list hides (ADR 060).
+ */
+export function linkVariesByRecord(ability: AdulaAbility, resource: Resource, field: string) {
+  // rulesFor applies the ability's own field matcher, so `*` patterns count too.
+  return ability
+    .rulesFor('view', resource.name, field)
+    .some((rule) => rule.conditions !== undefined && rule.fields !== undefined)
+}
+
 async function relatedScope(
   ctx: ResourceContext,
   resource: Resource,
@@ -126,7 +137,8 @@ async function relatedScope(
   const ability = authorizeAction(ctx, resource, actor, 'view')
   if (
     actor.permissionLevel < fieldLevel(resource, field!) ||
-    !ability.can('view', resource.name, field!)
+    !ability.can('view', resource.name, field!) ||
+    linkVariesByRecord(ability, resource, field!)
   )
     throw forbiddenField(`Field cannot be filtered: ${field}`)
   if (!Number.isSafeInteger(id) || id <= 0) throw notFound()
@@ -569,11 +581,6 @@ export async function list(
   await withLinks(ctx.db, resource, records)
   await loadRelated(ctx.db, resource, records, ability)
   const last = records.at(-1)
-  // A related list never shows a row whose link a conditional field rule hides: the
-  // filter itself would reveal it. The page cursor still follows the unfiltered rows.
-  const shown = related
-    ? records.filter((record) => ability.can('view', subject(resource.name, record), related.field))
-    : records
   const lastRow = rows[Math.min(rows.length, limit) - 1] as Record<string, unknown> | undefined
   if (estimatedTotal !== undefined) {
     estimatedTotal =
@@ -583,7 +590,7 @@ export async function list(
           ? await exactCount(ctx.db, counted, Math.max(estimatedTotal, rows.length))
           : Math.max(estimatedTotal, rows.length)
   }
-  const hydrated = await hydrate(ctx.db, resource, shown, ctx.attachments)
+  const hydrated = await hydrate(ctx.db, resource, records, ctx.attachments)
   const title = await titler(ctx, resource)
   return {
     data: hydrated.map((record): SerializedRecord => {
@@ -592,7 +599,7 @@ export async function list(
       return { ...row, _title: title(row) }
     }),
     permissions: Object.fromEntries(
-      shown.map((record) => [
+      records.map((record) => [
         String(record.id),
         trashed
           ? trashedPermissions(resource, record, actor, ability)
@@ -614,7 +621,7 @@ export async function list(
             ).toString('base64url')
           : null,
     },
-    related: await preload(ctx, resource, shown, actor),
+    related: await preload(ctx, resource, records, actor),
   }
 }
 
