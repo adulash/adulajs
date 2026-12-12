@@ -4,12 +4,15 @@ import type { ResourceRegistry } from '../../resource/registry.js'
 import type { Action, RecordData, Resource } from '../../resource/types.js'
 import { columnName, joinTable } from '../../resource/define_resource.js'
 import {
+  abilitySchemas,
   buildAbility,
   canRecord,
   inOrgScope,
+  relationConditionFields,
   type Actor,
   type AdulaAbility,
 } from '../../auth/ability.js'
+import { RELATED, type RelatedRecords } from '../../auth/conditions.js'
 import { conditionSql } from '../../auth/sql.js'
 import { fromRow, selectedFields } from '../contracts.js'
 import { AdulaError, forbiddenAction, notFound } from '../errors.js'
@@ -105,8 +108,11 @@ export function authorizeAction(
   const ability = buildAbility(actor.rules, ctx.registry.all())
   if (!resource.actions.includes(action) || !ability.can(action, resource.name))
     throw forbiddenAction()
+  // Refuses an unsupported rule before any record is read, relation conditions included.
   for (const rule of ability.rulesFor(action, resource.name))
-    conditionSql(rule.conditions, resource)
+    conditionSql(rule.conditions, resource, (target) =>
+      ctx.registry.has(target) ? ctx.registry.get(target) : undefined
+    )
   return ability
 }
 
@@ -156,7 +162,75 @@ export async function find(
   const row = await query.first()
   if (!row) throw notFound()
   const [record] = await withLinks(db, resource, [fromRow(row, resource)])
+  await loadRelated(db, resource, [record], ability)
   return record
+}
+
+/**
+ * Loads the related records that the ability's relation conditions (`'plan.user'`) read,
+ * for records of the resource, so CASL answers them like the SQL EXISTS: from the live
+ * (not soft-deleted) target record of each belongsTo value. One query per relation; a
+ * no-op when no rule on the resource crosses a relation. Call it again after a record's
+ * belongsTo value changes: a stale entry makes the CASL check throw rather than answer.
+ * Mutates and returns the records.
+ */
+export async function loadRelated(
+  db: Knex,
+  resource: Resource,
+  records: RecordData[],
+  ability: AdulaAbility
+) {
+  const relations = relationConditionFields(ability, resource)
+  if (!relations.size || !records.length) return records
+  const schemas = abilitySchemas.get(ability) ?? []
+  for (const [relation, keys] of relations) {
+    const field = resource.fields[relation]
+    const target =
+      field?.type === 'belongsTo'
+        ? schemas.find((schema) => schema.name === field.resource)
+        : undefined
+    if (!target || field?.type !== 'belongsTo')
+      throw new Error(`Relation condition on ${resource.name}.${relation} cannot be resolved`)
+    const ids = [
+      ...new Set(
+        records
+          .map((record) => record[relation])
+          .filter((value) => value !== null && value !== undefined)
+          .map(Number)
+      ),
+    ].filter((id) => Number.isSafeInteger(id))
+    const rows: RecordData[] = ids.length
+      ? await db(target.name)
+          .whereIn('id', ids)
+          .whereNull('deleted_at')
+          .select(
+            [...new Set(['id', ...keys])].map(
+              (key) => target.fields[key]?.column ?? columnName(key)
+            )
+          )
+      : []
+    const live = new Map(
+      rows.map((row) => {
+        const value = fromRow(row, target as Resource)
+        return [Number(value.id), value]
+      })
+    )
+    for (const record of records) {
+      const value = record[relation]
+      if (value === null || value === undefined) continue
+      const holder = record as { [RELATED]?: RelatedRecords }
+      // A copy: records spread from another share its entries, which must not change.
+      holder[RELATED] = {
+        ...holder[RELATED],
+        [relation]: {
+          resource: target.name,
+          id: Number(value),
+          row: live.get(Number(value)) ?? null,
+        },
+      }
+    }
+  }
+  return records
 }
 
 /**

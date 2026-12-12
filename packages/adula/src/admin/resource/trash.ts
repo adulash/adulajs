@@ -15,6 +15,7 @@ import {
   hydrateOne,
   requireRecord,
   type ResourceContext,
+  loadRelated,
 } from './shared.js'
 
 /**
@@ -41,7 +42,9 @@ async function findDeleted(
   query.select(columns(resource, ability, true)).forUpdate('r')
   const row = await query.first()
   if (!row) throw notFound()
-  return fromRow(row, resource)
+  const record = fromRow(row, resource)
+  await loadRelated(db, resource, [record], ability)
+  return record
 }
 
 /**
@@ -78,7 +81,7 @@ export async function restore(
     }
     if (resource.version) values.version = Number(record.version) + 1
     const [row] = await trx(name).where({ id }).update(values).returning('*')
-    const saved = fromRow(row, resource)
+    const [saved] = await loadRelated(trx, resource, [fromRow(row, resource)], ability)
     await audit(ctx, trx, resource, actor, 'restore', saved, [])
     return serialize(
       resource,

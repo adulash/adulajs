@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import knex from 'knex'
 import { defineResource, ResourceRegistry, ResourceService } from '../index.js'
 import type { Actor, Module, ModulePage, Resource } from '../index.js'
+import { diagnoseModulePages } from '../src/commands/doctor.js'
 
 // Navigation reads definitions and rules only; the client is never queried.
 const db = knex({ client: 'pg' })
@@ -332,5 +333,134 @@ test.group('Application shortcuts (#239)', () => {
     assert.deepEqual(linksOf([{ subject: 'suppliers', action: 'view' }]), [])
     // Links never reveal an application the actor cannot see.
     assert.isUndefined(linksOf([{ subject: 'order_lines', action: 'view' }]))
+  })
+})
+
+test.group('adula:doctor checks application pages against routes (#235)', () => {
+  const pages = [
+    { ...reviews, resource: 'evaluations' },
+    { key: 'board', label: { ar: 'اللوحة' }, route: '/suppliers', resource: 'suppliers' },
+  ]
+  const modules = () => [suppliersModule(pages)]
+  const get = (pattern: string) => ({ pattern, methods: ['GET', 'HEAD'] })
+  const status = (routes: { pattern: string; methods: string[] }[], list = modules()) =>
+    Object.fromEntries(diagnoseModulePages(list, routes).map((finding) => [finding.check, finding]))
+
+  test('every declared page needs a GET route, parameters included', ({ assert }) => {
+    const ok = status([get('/suppliers'), get('/suppliers/reviews'), get('/resources/:resource')])
+    assert.equal(ok['navigation.pages'].status, 'pass')
+    assert.equal(ok['navigation.hidden'].status, 'pass')
+    // A route with a parameter serves the address too, but only with a warning.
+    assert.equal(
+      status([get('/suppliers'), get('/suppliers/:view')])['navigation.pages'].status,
+      'warn'
+    )
+    const missing = status([get('/suppliers')])['navigation.pages']
+    assert.equal(missing.status, 'fail')
+    assert.include(missing.message, 'suppliers.reviews → /suppliers/reviews')
+    // Only GET serves a page.
+    const posted = status([get('/suppliers'), { pattern: '/suppliers/reviews', methods: ['POST'] }])
+    assert.equal(posted['navigation.pages'].status, 'fail')
+  })
+
+  test('a GET route under an application must be a declared page or beneath one', ({ assert }) => {
+    // Beneath a declared page (a record of it) belongs to that page's tab.
+    const nested = status([
+      get('/suppliers'),
+      get('/suppliers/reviews'),
+      get('/suppliers/reviews/:id'),
+    ])
+    assert.equal(nested['navigation.pages'].status, 'pass')
+    // With only `/suppliers/reviews` declared, `/suppliers/other` reaches no tab.
+    const onlyReviews = [suppliersModule([pages[0]])]
+    const stray = status(
+      [
+        get('/suppliers/reviews'),
+        get('/suppliers/other'),
+        { pattern: '/suppliers/save', methods: ['POST'] },
+      ],
+      onlyReviews
+    )['navigation.pages']
+    assert.equal(stray.status, 'fail')
+    assert.include(stray.message, 'suppliers: /suppliers/other')
+    assert.notInclude(stray.message, '/suppliers/save')
+    // Another application's address with a shared prefix is not this one's.
+    assert.equal(
+      status([get('/suppliers/reviews'), get('/suppliersx/board')], onlyReviews)['navigation.pages']
+        .status,
+      'pass'
+    )
+  })
+
+  test('route patterns serve a page exactly as the router would', ({ assert }) => {
+    const only = [suppliersModule([pages[0]])]
+    const page = (patterns: string[]) => status(patterns.map(get), only)['navigation.pages'].status
+    // The page's own literal route, with or without a trailing slash.
+    assert.equal(page(['/suppliers/reviews/']), 'pass')
+    // A wildcard needs a further segment: `/suppliers/reviews/*` does not serve the page.
+    assert.equal(page(['/suppliers/reviews/*']), 'fail')
+    // A longer pattern does not serve a shorter address, unless the extra part is optional.
+    assert.equal(page(['/suppliers/reviews/:id']), 'fail')
+    assert.equal(page(['/suppliers/reviews/:id?']), 'warn')
+    // Served only by a parameter route (`/suppliers/:id`, beneath the declared `/suppliers`):
+    // a warning, not a pass.
+    const parameter = status([get('/suppliers'), get('/suppliers/:id')])['navigation.pages']
+    assert.equal(parameter.status, 'warn')
+    assert.include(parameter.message, 'only by a route with parameters')
+    // HEAD alone is not a page route.
+    assert.equal(
+      status([{ pattern: '/suppliers/reviews', methods: ['HEAD'] }], only)['navigation.pages']
+        .status,
+      'fail'
+    )
+  })
+
+  test('a module without pages: its own routes are reported, a framework name is skipped', ({
+    assert,
+  }) => {
+    const plain = (name: string): Module => ({
+      name,
+      label: { ar: 'تطبيق' },
+      dependsOn: [],
+      resources: [resource(`${name}_items`)],
+    })
+    // A project route under an application with no pages (a system from before pages): a
+    // warning with the hint, never a failure after a minor upgrade.
+    const reports = status([get('/reports/export')], [plain('reports')])['navigation.pages']
+    assert.equal(reports.status, 'warn')
+    assert.include(reports.message, 'declares no pages')
+    assert.include(reports.message, 'reports: /reports/export')
+    // Once the module declares a page, an undeclared route under it fails.
+    const declaring: Module = {
+      ...plain('reports'),
+      pages: [
+        {
+          key: 'board',
+          label: { ar: 'اللوحة' },
+          route: '/reports/board',
+          resource: 'reports_items',
+        },
+      ],
+    }
+    const declared = status([get('/reports/board'), get('/reports/export')], [declaring])[
+      'navigation.pages'
+    ]
+    assert.equal(declared.status, 'fail')
+    assert.include(declared.message, 'not declared in its pages')
+    assert.include(declared.message, 'reports: /reports/export')
+    // A module named like a framework address shares the framework's routes.
+    assert.equal(
+      status([get('/admin/users'), get('/account/profile')], [plain('admin'), plain('account')])[
+        'navigation.pages'
+      ].status,
+      'pass'
+    )
+  })
+
+  test('a nav: false resource that no page shows is reported', ({ assert }) => {
+    const unshown = suppliersModule([pages[1]])
+    const hidden = status([get('/suppliers')], [unshown])['navigation.hidden']
+    assert.equal(hidden.status, 'warn')
+    assert.include(hidden.message, 'suppliers.evaluations')
   })
 })

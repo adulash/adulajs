@@ -23,6 +23,7 @@ import {
   hydrateOne,
   requireRecord,
   type ResourceContext,
+  loadRelated,
 } from './shared.js'
 import { describe, show, titler } from './read.js'
 import { list } from './query.js'
@@ -109,7 +110,12 @@ export async function editor(
               .orderBy('r.id')
               .limit(101)
           : []
-      const records = rows.slice(0, 100).map((row) => fromRow(row, child))
+      const records = await loadRelated(
+        db,
+        child,
+        rows.slice(0, 100).map((row) => fromRow(row, child)),
+        ability
+      )
       const hydratedRows = await hydrate(db, child, records, ctx.attachments)
       // Inline rows do not edit many-to-many links: rows load without them, and an
       // inline payload's manyToMany keys are ignored (write.ts writeInlineRows).

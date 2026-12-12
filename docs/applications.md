@@ -163,8 +163,18 @@ export default {
 
 Shortcuts from a record to a related record of another application come with record pages.
 
+`node ace adula:doctor` checks the declarations against the routes the system serves:
+`navigation.pages` fails on a declared page that no GET route serves (its tab would open
+nothing) and, in an application that declares pages, on a GET route under `/<module>` that is
+neither a declared page nor beneath one (no tab would reach it). In an application that
+declares no pages yet (a system from before pages existed) such a route is a warning that
+advises declaring it in `pages`. It also warns on a page that only a route with parameters
+(`/<module>/:id`) serves; `navigation.hidden` warns on a `nav: false` resource that no page
+shows, since the menu would lead to none of its records.
+
 `ResourceService.applications(actor)` returns this structure, with each application's `links`
-resolved for the actor, and the shell receives it as the `applications` page prop. `navigation(actor)` keeps its earlier shape (one link per listed
+resolved for the actor, and the shell receives it as the `applications` page prop.
+`navigation(actor)` keeps its earlier shape (one link per listed
 resource) for existing code.
 
 ## Integrate with the company's other software

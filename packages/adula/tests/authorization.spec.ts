@@ -7,6 +7,7 @@ import {
   ActorStore,
   moveOrgUnit,
   serialize,
+  conditionSql,
 } from '../index.js'
 import { predicates } from '../src/auth/conditions.js'
 import { fromRow } from '../src/admin/contracts.js'
@@ -172,7 +173,18 @@ test.group('Authorization semantics against PostgreSQL 17', (group) => {
         ]),
       /Unsupported/
     )
-    assert.throws(() => predicates({ 'customer.name': 'anything' }), /Unsafe/)
+    // Nested paths: deeper than one belongsTo level, or compiled without the definitions
+    // that resolve the relation, or through a field that is not a belongsTo (ADR 059).
+    assert.throws(() => predicates({ 'customer.name.x': 'anything' }), /one belongsTo level/)
+    assert.throws(() => predicates({ 'customer.Name;': 'anything' }), /Unsafe/)
+    assert.throws(() => conditionSql({ 'customer.name': 'anything' }, order), /not supported/)
+    assert.throws(
+      () =>
+        conditionSql({ 'customer.name': 'anything' }, order, (name) =>
+          registry.has(name) ? registry.get(name) : undefined
+        ),
+      /not a belongsTo field/
+    )
     assert.throws(() => predicates({ id: { $in: [undefined] } } as never), /Invalid operand/)
     assert.throws(
       () =>
