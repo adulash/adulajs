@@ -1,3 +1,4 @@
+import { brand as companyBrand } from '~/brand'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
@@ -253,7 +254,7 @@ export default function Workspace({ children }: { children: ReactNode }) {
           title={savedCompany ?? undefined}
           data-brand-name
         >
-          {savedCompany ?? <>أدولا</>}
+          {savedCompany ?? companyBrand.company}
         </strong>
         {!savedCompany && (
           <span className="hidden truncate text-[11px] text-muted-foreground sm:block">

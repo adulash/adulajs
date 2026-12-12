@@ -1,3 +1,4 @@
+import { brand as companyBrand } from '~/brand'
 import { type Data } from '@generated/data'
 import { toast, Toaster } from 'sonner'
 import { usePage } from '@inertiajs/react'
@@ -57,7 +58,7 @@ export default function Layout({ children }: { children: ReactElement<Data.Share
               title={brand?.company ?? undefined}
               data-brand-name
             >
-              {brand?.company ?? <>أدولا</>}
+              {brand?.company ?? companyBrand.company}
             </strong>
           </Link>
           <nav aria-label={t('الحساب')} className="flex items-center gap-2">

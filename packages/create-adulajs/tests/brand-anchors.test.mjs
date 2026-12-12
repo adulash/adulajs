@@ -8,8 +8,9 @@ import { renderProject } from '../src/project.mjs'
 const reference = new URL('../../../apps/reference/', import.meta.url)
 const source = (path) => readFile(new URL(path, reference), 'utf8')
 
-// The creator rewrites the reference shell by text anchors; a reformatted or restructured
-// workspace must keep them, or the new system would show the reference company (#153-#155).
+// The shells read the company from the system's inertia/brand.ts, which the creator writes, so
+// they reach a new system byte for byte as the registry delivers them and adula:ui can upgrade
+// them (#245). A shell that lost that import would show the reference company (#153-#155).
 test('the company identity reaches every brand spot of the workspace and guest shells', async () => {
   const target = await mkdtemp(join(tmpdir(), 'adula-brand-'))
   try {
@@ -38,30 +39,41 @@ test('the company identity reaches every brand spot of the workspace and guest s
       const found = contents.match(/^import \{ brand(?: as (\w+))? \} from '(?:~|\.)\/brand'\n/)
       assert.ok(found, `${path} imports the company identity first`)
       const local = found[1] ?? 'brand'
-      // A declaration, a destructuring or a parameter of that name anywhere in the template.
+      // A declaration, a destructuring or a parameter of that name anywhere in the template
+      // besides the import itself; a use (`name.field`) is not one.
       const declared = new RegExp(
-        String.raw`\b(?:const|let|var|function|class)\s+${local}\b|\{[^}]*\b${local}\b[^}]*\}\s*=|\(\s*${local}\b`
+        String.raw`\b(?:const|let|var|function|class)\s+${local}\b|\{[^}]*\b${local}\b(?!\.)[^}]*\}\s*=|\(\s*${local}\b(?!\.)`
       )
-      assert.doesNotMatch(files[path], declared, `${path} declares ${local} itself`)
+      const body = files[path].slice(found[0].length)
+      assert.doesNotMatch(body, declared, `${path} declares ${local} itself`)
       return local
     }
     const read = (path) => readFile(join(target, path), 'utf8')
+    // The identity itself: the company name and the logo of the mark.
+    assert.equal(
+      await read('inertia/brand.ts'),
+      `export const brand = ${JSON.stringify({ company: 'شركة أكمي', logo: '/logo.png' }, null, 2)}\n`
+    )
+    // The shells are the template's, unchanged, and name no company of their own.
+    for (const path of [
+      'inertia/layouts/workspace.tsx',
+      'inertia/layouts/default.tsx',
+      'inertia/components/brand-mark.tsx',
+    ])
+      assert.equal(await read(path), files[path], `${path} is delivered unchanged`)
     const workspace = await read('inertia/layouts/workspace.tsx')
     assert.doesNotMatch(workspace, /أدولا/)
     // The mark lives in brand-mark.tsx (checked below); the workspace keeps no letter of its own.
     assert.doesNotMatch(workspace, /^\s*أ$/m)
     // The brand lives in the full-width header that every layout and size shares (owner
-    // decision 20); each of its name anchors shows the company name, unless a saved
-    // appearance identity wins.
+    // decision 20); it shows the company name unless a saved appearance identity wins.
     const company = imported('inertia/layouts/workspace.tsx', workspace)
-    const anchors = files['inertia/layouts/workspace.tsx'].split('>أدولا<').length - 1
-    assert.ok(anchors >= 1)
-    assert.equal(workspace.split(`>{${company}.company}<`).length - 1, anchors)
+    assert.ok(workspace.includes(`{savedCompany ?? ${company}.company}`))
     // The guest shell (home and account pages) shows the company too, never the reference brand.
     const guest = await read('inertia/layouts/default.tsx')
     assert.doesNotMatch(guest, /AdulaJS|أدولا/)
     const guestCompany = imported('inertia/layouts/default.tsx', guest)
-    assert.ok(guest.includes(`>{${guestCompany}.company}<`))
+    assert.ok(guest.includes(`{brand?.company ?? ${guestCompany}.company}`))
     // Home takes its title suffix from app.tsx, so it needs no brand import of its own.
     const home = await read('inertia/pages/home.tsx')
     assert.doesNotMatch(home, /AdulaJS|from '~\/brand'/)
@@ -71,7 +83,8 @@ test('the company identity reaches every brand spot of the workspace and guest s
     const mark = await read('inertia/components/brand-mark.tsx')
     assert.doesNotMatch(mark, /^\s*أ$/m)
     const markCompany = imported('inertia/components/brand-mark.tsx', mark)
-    assert.ok(mark.includes(`{${markCompany}.logo ? <img src={${markCompany}.logo}`))
+    assert.match(mark, new RegExp(String.raw`\{${markCompany}\.logo \? \(\s*<img src=\{${markCompany}\.logo\}`))
+    assert.ok(mark.includes(`${markCompany}.company.charAt(0)`))
   } finally {
     await rm(target, { recursive: true, force: true })
   }
@@ -105,9 +118,9 @@ test('a template whose shell lost a brand anchor is refused, not rendered with t
   try {
     const files = {
       'package.json': JSON.stringify({ name: 'reference', dependencies: {} }),
-      'inertia/layouts/default.tsx': (await source('inertia/layouts/default.tsx')).replaceAll(
-        'أدولا',
-        'Adula'
+      'inertia/layouts/default.tsx': (await source('inertia/layouts/default.tsx')).replace(
+        /^import \{ brand as companyBrand \} from '~\/brand'\n/,
+        ''
       ),
       'inertia/layouts/workspace.tsx': await source('inertia/layouts/workspace.tsx'),
       'inertia/components/brand-mark.tsx': await source('inertia/components/brand-mark.tsx'),

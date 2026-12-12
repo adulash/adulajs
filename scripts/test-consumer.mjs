@@ -7,10 +7,11 @@ import {
   readFile,
   readdir,
   realpath,
+  rm,
   stat,
   writeFile,
 } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { prepareConsumer, repo, work } from './prepare-consumer.mjs'
 import { nonZero, pnpmCommand, run } from './lib/run.mjs'
 
@@ -226,10 +227,13 @@ for (const name of fixedComponents)
     registry.items.some((item) => item.name === name),
     `Fixed UI component missing from registry: ${name}`
   )
+// `add all` is the components; the workspace shell is asked for by name (#245).
 const registryItems = await Promise.all(
-  registry.items.map(async (item) =>
-    JSON.parse(await readFile(join(registryRoot, `${item.name}.json`), 'utf8'))
-  )
+  registry.items
+    .filter((item) => item.name !== 'shell')
+    .map(async (item) =>
+      JSON.parse(await readFile(join(registryRoot, `${item.name}.json`), 'utf8'))
+    )
 )
 const expectedFiles = [
   ...new Set(registryItems.flatMap((item) => item.files.map((file) => file.target))),
@@ -255,6 +259,21 @@ assert.equal(await digest(lockPath), lockHash, 'Rejected UI update changed its l
 await ace('ui-preview', ['adula:ui', 'add', 'button', '--preview'])
 assert.equal(await digest(button), buttonHash, 'UI preview modified customization')
 assert.equal(await digest(lockPath), lockHash, 'UI preview modified its lock')
+// The shell never replaces a layout the project wrote itself (#245).
+const consumerLayout = join(target, 'inertia/layouts/workspace.tsx')
+await mkdir(dirname(consumerLayout), { recursive: true })
+await writeFile(consumerLayout, 'export default function Workspace() { return null }\n')
+const layoutHash = await digest(consumerLayout)
+const shellRefused = await ace('ui-shell-protection', ['adula:ui', 'add', 'shell'], {
+  failure: true,
+})
+assert(
+  shellRefused.includes('Project customized inertia/layouts/workspace.tsx'),
+  'Shell install failed for a reason other than customization protection'
+)
+assert.equal(await digest(consumerLayout), layoutHash, 'Shell install overwrote a project layout')
+assert.equal(await digest(lockPath), lockHash, 'Rejected shell install changed the lock')
+await rm(consumerLayout)
 const agentPath = join(target, 'AGENTS.md')
 const designSkillPath = join(target, '.agents/skills/adula-frontend-design/SKILL.md')
 assert.equal(
