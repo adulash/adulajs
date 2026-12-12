@@ -82,7 +82,7 @@ export function applications(ctx: ResourceContext, actor: Actor): ApplicationNav
   const { registry } = ctx
   const ability = buildAbility(actor.rules, registry.all())
   const listed = listedResources(ctx, actor, ability)
-  return registry.modules().flatMap((module) => {
+  const apps = registry.modules().flatMap((module) => {
     const pages = (module.pages ?? [])
       .filter((page) => {
         const resource = registry.get(page.resource)
@@ -117,6 +117,32 @@ export function applications(ctx: ResourceContext, actor: Actor): ApplicationNav
       .map(({ tab }) => tab)
     if (!tabs.length) return []
     return [{ name: module.name, label: module.label.ar, href: tabs[0].href, tabs }]
+  })
+  // Shortcuts resolve against what the actor may open: a link to an application, or a tab of
+  // it, the actor cannot see is left out, so every link shown opens a working page.
+  const byName = new Map(apps.map((app) => [app.name, app]))
+  return apps.map((app) => {
+    const module = registry.modules().find((candidate) => candidate.name === app.name)!
+    // Two links that open the same page for this actor (the application, and its first tab
+    // by name) show once.
+    const shown = new Set<string>()
+    const links = (module.links ?? []).flatMap((link) => {
+      const target = byName.get(link.module)
+      if (!target) return []
+      const tab = link.tab === undefined ? undefined : target.tabs.find((t) => t.key === link.tab)
+      if (link.tab !== undefined && !tab) return []
+      if (shown.has(tab?.href ?? target.href)) return []
+      shown.add(tab?.href ?? target.href)
+      return [
+        {
+          module: target.name,
+          ...(link.tab !== undefined ? { tab: link.tab } : {}),
+          label: link.label?.ar ?? tab?.label ?? target.label,
+          href: tab?.href ?? target.href,
+        },
+      ]
+    })
+    return { ...app, links }
   })
 }
 

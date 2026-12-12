@@ -70,6 +70,16 @@
   `components/app-tabs.tsx`, `components/page-tabs.tsx` and `components/page_icons.ts`
   from a new system.
 
+* Applications may link to other applications (#239). `Module.links` lists shortcuts
+  (`{ module, tab?, label? }`: another application, optionally one of its tabs by page key or
+  resource name, and an Arabic label that defaults to the target's); the registry refuses an
+  unknown application or tab, a link to itself and a duplicate. `ResourceService.applications`
+  resolves each application's `links` for the actor, leaving out any whose target the actor
+  cannot open, and the shell shows them at the end of the application's tab row. Systems created
+  earlier copy `components/app-tabs.tsx`, `components/page-tabs.tsx` and
+  `components/shell_navigation.ts` from a new system, and add the `links` labels to their
+  `#localizedApplications` in `app/middleware/inertia_middleware.ts`.
+
 * Architecture decisions for a shared organization structure (#218), accepted by the owner, with no code yet: ADR 057 (declared unit types with allowed parents
   and a retype operation, one profile per unit for each application, an optional unit code
   with a declared uniqueness scope, an `orgUnit` field, and structural changes decided two
