@@ -390,6 +390,7 @@ export const englishInterfaceMessages: Partial<
   'ui.shell.hideSidebar': 'Hide the sidebar',
   'ui.shell.sectionPages': 'Section pages: {section}',
   'ui.shell.appPages': 'Application pages: {application}',
+  'ui.shell.appLinks': 'Shortcuts to other applications',
   'ui.shell.myTasksCount': 'My tasks, {count} open',
   'ui.account.menu': 'Account menu',
   'ui.account.profile': 'Profile',

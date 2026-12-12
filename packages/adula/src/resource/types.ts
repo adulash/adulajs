@@ -500,6 +500,15 @@ export type ModulePage = {
   /** An icon key of the project-owned page icon map (`components/page_icons.ts`). */
   icon?: string
 }
+/** A shortcut from one application to another (#239). */
+export type ModuleLink = {
+  /** The target application's module name. */
+  module: string
+  /** One of its tabs, by page key or resource name; the application's first tab by default. */
+  tab?: string
+  /** The link text; the target tab's label, or the target application's, by default. */
+  label?: Label
+}
 /** One application of a system, exported by `app/modules/<name>/module.ts`. */
 export type Module = {
   /** Module (application) name: its folder under app/modules. */
@@ -526,6 +535,11 @@ export type Module = {
    * then resource lists.
    */
   tabs?: readonly string[]
+  /**
+   * Shortcuts to other applications, declared by the application that benefits (#239). Each
+   * shows at the end of the application's tab row when the user may open its target.
+   */
+  links?: readonly ModuleLink[]
   /** Versioned workflows of this module's submittable resources (phase 4). */
   workflows?: readonly WorkflowDefinition[]
   /**

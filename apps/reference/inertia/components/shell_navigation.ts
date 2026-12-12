@@ -115,7 +115,17 @@ export type AppTab = {
 }
 
 /** An application the user may open: one sidebar entry, its tabs inside the page (#217). */
-export type AppEntry = { name: string; label: string; href: string; tabs: AppTab[] }
+export type AppEntry = {
+  name: string
+  label: string
+  href: string
+  tabs: AppTab[]
+  /** Shortcuts to other applications the user may open (#239). */
+  links?: AppLink[]
+}
+
+/** A shortcut from one application to another (`Module.links`, #239). */
+export type AppLink = { module: string; tab?: string; label: string; href: string }
 
 /**
  * The applications as module groups (stable id `module.<name>`), so the menu order, the top

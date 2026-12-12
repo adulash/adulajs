@@ -167,6 +167,7 @@ test.group('Application pages and navigation (#217)', () => {
             href: '/resources/suppliers',
           },
         ],
+        links: [],
       },
     ])
     // `nav: false` leaves the list out of both shapes; the earlier shape is unchanged otherwise.
@@ -240,5 +241,96 @@ test.group('Application pages and navigation (#217)', () => {
       ),
       /the key names a resource of the module/
     )
+  })
+})
+
+test.group('Application shortcuts (#239)', () => {
+  const orders = (extra: Partial<Module> = {}): Module => ({
+    name: 'orders',
+    label: { ar: 'الطلبات' },
+    dependsOn: [],
+    resources: [resource('purchase_orders'), resource('order_lines')],
+    pages: [
+      {
+        key: 'board',
+        label: { ar: 'لوحة الطلبات' },
+        route: '/orders/board',
+        resource: 'purchase_orders',
+      },
+    ],
+    ...extra,
+  })
+  const register = (links: unknown[]) => () =>
+    new ResourceRegistry().register([
+      suppliersModule([], { links: links as Module['links'] }),
+      orders(),
+    ])
+
+  test('the registry validates the links of a module', ({ assert }) => {
+    assert.doesNotThrow(register([{ module: 'orders' }, { module: 'orders', tab: 'order_lines' }]))
+    assert.throws(register([{ module: 'missing' }]), /link missing: unknown application/)
+    assert.throws(register([{ module: 'suppliers' }]), /link suppliers: links to itself/)
+    assert.throws(
+      register([{ module: 'orders', tab: 'lines' }]),
+      /link orders: lines is no page or resource of it/
+    )
+    assert.throws(register([{ module: 'orders' }, { module: 'orders' }]), /declared twice/)
+    assert.throws(
+      register([{ module: 'orders', label: { ar: ' ' } }]),
+      /link orders: label needs Arabic text/
+    )
+    // A link may name a target declared later in the list: links are checked once all exist.
+    assert.doesNotThrow(() =>
+      new ResourceRegistry().register([
+        orders({ links: [{ module: 'suppliers' }] }),
+        suppliersModule([]),
+      ])
+    )
+  })
+
+  test('a link shows only when the actor may open its target', ({ assert }) => {
+    const registry = new ResourceRegistry().register([
+      suppliersModule([], {
+        links: [
+          { module: 'orders' },
+          { module: 'orders', tab: 'order_lines', label: { ar: 'بنود الطلبات' } },
+        ],
+      }),
+      orders(),
+    ])
+    const service = new ResourceService(db, registry)
+    const linksOf = (rules: Actor['rules']) =>
+      service.applications(actor(rules)).find((app) => app.name === 'suppliers')?.links
+    // The application's first tab and the named tab, with their labels by default.
+    assert.deepEqual(linksOf([{ subject: 'all', action: 'manage' }]), [
+      { module: 'orders', label: 'الطلبات', href: '/orders/board' },
+      {
+        module: 'orders',
+        tab: 'order_lines',
+        label: 'بنود الطلبات',
+        href: '/resources/order_lines',
+      },
+    ])
+    // A reader of order lines only: the application opens on its only tab, the lines list,
+    // so both links lead to one page and it shows once.
+    assert.deepEqual(
+      linksOf([
+        { subject: 'suppliers', action: 'view' },
+        { subject: 'order_lines', action: 'view' },
+      ]),
+      [{ module: 'orders', label: 'الطلبات', href: '/resources/order_lines' }]
+    )
+    // Who may open purchase orders but not their lines gets the application, not the lines.
+    assert.deepEqual(
+      linksOf([
+        { subject: 'suppliers', action: 'view' },
+        { subject: 'purchase_orders', action: 'view' },
+      ])?.map((link) => link.href),
+      ['/orders/board']
+    )
+    // No access to the target: no link, and the application itself is unchanged.
+    assert.deepEqual(linksOf([{ subject: 'suppliers', action: 'view' }]), [])
+    // Links never reveal an application the actor cannot see.
+    assert.isUndefined(linksOf([{ subject: 'order_lines', action: 'view' }]))
   })
 })

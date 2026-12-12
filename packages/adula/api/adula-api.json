@@ -128,9 +128,13 @@
       "kind": "TypeAliasDeclaration",
       "type": "{ id: number; name: string; startsOn: string; endsOn: string; primaryColor: string | null; logoId: number | null; banner: string | null; loginTitle: string | null; loginDescription: string | null; }"
     },
+    "ApplicationLink": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ module: string; tab?: string | undefined; label: string; href: string; }"
+    },
     "ApplicationNavigation": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; label: string; href: string; tabs: ApplicationTab[]; }[]"
+      "type": "{ name: string; label: string; href: string; tabs: ApplicationTab[]; links: ApplicationLink[]; }[]"
     },
     "ApplicationTab": {
       "kind": "TypeAliasDeclaration",
@@ -1362,7 +1366,11 @@
     },
     "Module": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
+      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; links?: readonly ModuleLink[] | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
+    },
+    "ModuleLink": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ module: string; tab?: string | undefined; label?: Label | undefined; }"
     },
     "ModuleLookup": {
       "kind": "TypeAliasDeclaration",
@@ -2506,7 +2514,11 @@
     },
     "Module": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
+      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; links?: readonly ModuleLink[] | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
+    },
+    "ModuleLink": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ module: string; tab?: string | undefined; label?: Label | undefined; }"
     },
     "ModuleLookup": {
       "kind": "TypeAliasDeclaration",

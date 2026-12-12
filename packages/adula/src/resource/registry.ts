@@ -49,6 +49,7 @@ export class ResourceRegistry {
       }
       assertModulePages(next, module)
     }
+    for (const module of next.#modules.values()) assertModuleLinks(next, module)
     // Fields sharing a sequence key share its counter, so they must issue the same pattern.
     const formats = new Map<string, { format: string | undefined; where: string }>()
     for (const resource of next.all())
@@ -243,5 +244,29 @@ function assertModulePages(registry: ResourceRegistry, module: Module) {
       throw new Error(`Module ${module.name}: tabs names no page or resource: ${String(tab)}`)
     if (seen.has(tab)) throw new Error(`Module ${module.name}: tabs repeats ${tab}`)
     seen.add(tab)
+  }
+}
+
+/**
+ * Validates `Module.links` (#239): an existing other application, an existing tab of it (page
+ * key or resource name), an Arabic label when given, and no link twice.
+ */
+function assertModuleLinks(registry: ResourceRegistry, module: Module) {
+  const seen = new Set<string>()
+  for (const link of module.links ?? []) {
+    const where = `Module ${module.name}: link ${String(link?.module)}`
+    const target = registry.modules().find((candidate) => candidate.name === link?.module)
+    if (!target) throw new Error(`${where}: unknown application`)
+    if (target.name === module.name) throw new Error(`${where}: links to itself`)
+    if (
+      link.tab !== undefined &&
+      !(target.pages ?? []).some((page) => page.key === link.tab) &&
+      !target.resources.some((resource) => resource.name === link.tab)
+    )
+      throw new Error(`${where}: ${String(link.tab)} is no page or resource of it`)
+    if (link.label !== undefined) assertLabel(link.label, `${where}: label`)
+    const key = `${target.name} ${link.tab ?? ''}`
+    if (seen.has(key)) throw new Error(`${where}: declared twice`)
+    seen.add(key)
   }
 }
