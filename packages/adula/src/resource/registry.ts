@@ -1,4 +1,4 @@
-import type { Module, Resource } from './types.js'
+import type { Module, OrgUnitType, Resource } from './types.js'
 import { assertLabel, identifier, joinTable } from './define_resource.js'
 import { assertPrintTemplateColumns } from '../integrations/print_templates.js'
 import { choiceSql, conditionSql } from '../auth/sql.js'
@@ -56,6 +56,7 @@ export class ResourceRegistry {
       assertModulePages(next, module)
     }
     for (const module of next.#modules.values()) assertModuleLinks(next, module)
+    assertOrgUnitTypes([...next.#modules.values()])
     // Fields sharing a sequence key share its counter, so they must issue the same pattern.
     const formats = new Map<string, { format: string | undefined; where: string }>()
     for (const resource of next.all())
@@ -173,6 +174,13 @@ export class ResourceRegistry {
   }
   modules() {
     return [...this.#modules.values()]
+  }
+  /**
+   * The declared organization unit types (ADR 057 §1), or undefined when no module declares
+   * them and types stay free text.
+   */
+  orgUnitTypes(): readonly OrgUnitType[] | undefined {
+    return this.modules().find((module) => module.orgUnitTypes)?.orgUnitTypes
   }
   /** Workflow definitions declared by registered modules, validated against their resources. */
   workflows() {
@@ -311,5 +319,44 @@ function assertModuleLinks(registry: ResourceRegistry, module: Module) {
     const key = `${target.name} ${link.tab ?? ''}`
     if (seen.has(key)) throw new Error(`${where}: declared twice`)
     seen.add(key)
+  }
+}
+
+/** An organization unit type key: what `org_units.type` stores (ADR 057 §1). */
+const ORG_UNIT_TYPE_KEY = /^[a-z][a-z0-9_]{0,39}$/
+
+/**
+ * Validates `Module.orgUnitTypes` (ADR 057 §1): one declaring module, well-formed unique
+ * keys with an Arabic label, and `parents` naming declared keys or `null`.
+ */
+function assertOrgUnitTypes(modules: readonly Module[]) {
+  const declaring = modules.filter((module) => module.orgUnitTypes !== undefined)
+  if (declaring.length > 1)
+    throw new Error(
+      `orgUnitTypes is declared by ${declaring.map((module) => module.name).join(' and ')}; only the organization application declares it`
+    )
+  const [module] = declaring
+  if (!module) return
+  const types = module.orgUnitTypes!
+  if (!Array.isArray(types) || !types.length)
+    throw new Error(`Module ${module.name}: orgUnitTypes needs at least one type`)
+  const keys = new Set<string>()
+  for (const type of types) {
+    if (typeof type?.key !== 'string' || !ORG_UNIT_TYPE_KEY.test(type.key))
+      throw new Error(`Module ${module.name}: invalid org unit type key ${String(type?.key)}`)
+    if (keys.has(type.key))
+      throw new Error(`Module ${module.name}: duplicate org unit type ${type.key}`)
+    keys.add(type.key)
+    assertLabel(type.label, `Module ${module.name}: org unit type ${type.key}`)
+  }
+  for (const type of types) {
+    if (type.parents === undefined) continue
+    if (!Array.isArray(type.parents) || !type.parents.length)
+      throw new Error(`Module ${module.name}: org unit type ${type.key} needs parents or none`)
+    for (const parent of type.parents)
+      if (parent !== null && !keys.has(parent))
+        throw new Error(
+          `Module ${module.name}: org unit type ${type.key} names unknown parent ${String(parent)}`
+        )
   }
 }

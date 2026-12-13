@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* Organization unit types are declared (#248, ADR 057 §1). The system's organization module
+  declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
+  the registry refuses a second declaring module, duplicate or malformed keys and unknown
+  parents. Creating or moving a unit refuses an undeclared type (`E_ORG_TYPE`) and a parent
+  the type does not allow (`E_ORG_TYPE_PARENT`). The new `OrgUnitsAdmin.retype` changes a type
+  when the parent and every child allow it (`409 E_ORG_TYPE_CONFLICT` names what blocks it)
+  and logs `{ from, to }`; `OrgUnitsAdmin.types()` lists the declared types for the screen.
+  `adula:doctor` adds `org.types` and `org.type_parents`. A system that declares no types
+  keeps free text, unchanged. The structure screen offers the allowed types as a list and
+  gains «تغيير النوع» (`POST /admin/org-units/:id/type`); systems created earlier copy
+  `inertia/pages/admin/org_units/index.tsx`, `app/controllers/admin/org_units_controller.ts`
+  and the route from a new system.
 * Browser tests switch users deterministically. `browserContext.loginAs` now returns only once
   the session cookie is in the context and the session is stored: @adonisjs/auth 10.1.0 does
   not await that write, so a following `visit()` could go out without the cookie and open as a

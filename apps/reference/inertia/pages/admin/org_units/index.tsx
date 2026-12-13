@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
-import { CornerDownLeft, Pencil, Plus, Trash2 } from 'lucide-react'
-import type { OrgUnitNode } from 'adula'
+import { CornerDownLeft, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import type { OrgUnitNode, OrgUnitTypeOption } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
 import { Button } from '~/components/ui/button'
@@ -20,7 +20,8 @@ import {
 } from '~/components/ui/dialog'
 import { useDialogParam } from '~/components/ui/dialog_param'
 
-type Props = { units: OrgUnitNode[] }
+/** `types` is null when the system declares no unit types and the type is free text. */
+type Props = { units: OrgUnitNode[]; types: OrgUnitTypeOption[] | null }
 type Draft = { parentId: number | null; name: string; type: string }
 /** Indents nested units in a flat list so the hierarchy stays readable. */
 const unitOption = (unit: OrgUnitNode) => ({
@@ -28,17 +29,31 @@ const unitOption = (unit: OrgUnitNode) => ({
   label: `${'· '.repeat(unit.depth - 1)}${unit.name}`,
 })
 
-export default function OrgUnitsIndex({ units }: Props) {
+export default function OrgUnitsIndex({ units, types }: Props) {
   const [creating, setCreating] = useState<Draft | null>(null)
+  const typeLabel = (key: string) => types?.find((type) => type.key === key)?.label ?? key
+  /** The declared types allowed under a parent (ADR 057 §1); the server checks again. */
+  const allowedUnder = (parentId: number | null) => {
+    const parentType = parentId === null ? null : (units.find((u) => u.id === parentId)?.type ?? null)
+    return (types ?? []).filter((type) => !type.parents || type.parents.includes(parentType))
+  }
+  const typeOptions = (list: OrgUnitTypeOption[]) =>
+    list.map((type) => ({ value: type.key, label: type.label }))
+  const draftFor = (parentId: number | null): Draft => ({
+    parentId,
+    name: '',
+    type: types ? (allowedUnder(parentId)[0]?.key ?? '') : 'department',
+  })
   // `?new=1` opens the create dialog (decision 30); a sub-unit's parent comes with the opening.
   const createDialog = useDialogParam<true, number>(
     'new',
     (value) => (value === '1' ? true : undefined),
     {
-      onOpen: (_open, _value, parentId) =>
-        setCreating({ parentId: parentId ?? null, name: '', type: 'department' }),
+      onOpen: (_open, _value, parentId) => setCreating(draftFor(parentId ?? null)),
     }
   )
+  const [retyping, setRetyping] = useState<OrgUnitNode | null>(null)
+  const [retypeTo, setRetypeTo] = useState('')
   const [renaming, setRenaming] = useState<OrgUnitNode | null>(null)
   const [renameTo, setRenameTo] = useState('')
   const [deleting, setDeleting] = useState<OrgUnitNode | null>(null)
@@ -60,6 +75,16 @@ export default function OrgUnitsIndex({ units }: Props) {
       `/admin/org-units/${renaming.id}`,
       { name: renameTo },
       { ...options, onSuccess: () => setRenaming(null) }
+    )
+  }
+  const submitRetype = (event: FormEvent) => {
+    event.preventDefault()
+    if (!retyping) return
+    router.post(
+      `/admin/org-units/${retyping.id}/type`,
+      { type: retypeTo },
+      // A refused change returns with the reason; the dialog stays open.
+      { ...options, onSuccess: (page) => !page.flash?.error && setRetyping(null) }
     )
   }
   const move = (unit: OrgUnitNode) => {
@@ -90,7 +115,7 @@ export default function OrgUnitsIndex({ units }: Props) {
             <span className="min-w-48 flex-1">
               <strong className="block">{unit.name}</strong>
               <span className="text-xs text-muted-foreground">
-                {unit.type}
+                {typeLabel(unit.type)}
                 <span className="mx-2">·</span>
                 <span dir="ltr">{unit.path}</span>
               </span>
@@ -138,6 +163,17 @@ export default function OrgUnitsIndex({ units }: Props) {
               <Button
                 size="icon-sm"
                 variant="ghost"
+                aria-label={`تغيير نوع ${unit.name}`}
+                onClick={() => {
+                  setRetyping(unit)
+                  setRetypeTo(unit.type)
+                }}
+              >
+                <Tags size={15} />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
                 aria-label={`حذف ${unit.name}`}
                 onClick={() => setDeleting(unit)}
               >
@@ -170,9 +206,14 @@ export default function OrgUnitsIndex({ units }: Props) {
                 placeholder="— الجذر —"
                 options={units.map(unitOption)}
                 onChange={(value) =>
-                  setCreating((draft) =>
-                    draft ? { ...draft, parentId: value ? Number(value) : null } : draft
-                  )
+                  setCreating((draft) => {
+                    if (!draft) return draft
+                    const parentId = value ? Number(value) : null
+                    // Keep the chosen type when the new parent still allows it.
+                    const keep =
+                      !types || allowedUnder(parentId).some((type) => type.key === draft.type)
+                    return { ...draft, parentId, type: keep ? draft.type : draftFor(parentId).type }
+                  })
                 }
               />
             </div>
@@ -189,14 +230,26 @@ export default function OrgUnitsIndex({ units }: Props) {
             </div>
             <div className="space-y-1">
               <Label htmlFor="unit-type">النوع</Label>
-              <Input
-                id="unit-type"
-                value={creating?.type ?? ''}
-                onChange={(event) =>
-                  setCreating((draft) => (draft ? { ...draft, type: event.target.value } : draft))
-                }
-                required
-              />
+              {types ? (
+                <ResourceSelect
+                  id="unit-type"
+                  value={creating?.type ?? ''}
+                  placeholder="لا نوع مسموح تحت هذه الوحدة"
+                  options={typeOptions(allowedUnder(creating?.parentId ?? null))}
+                  onChange={(value) =>
+                    setCreating((draft) => (draft ? { ...draft, type: value } : draft))
+                  }
+                />
+              ) : (
+                <Input
+                  id="unit-type"
+                  value={creating?.type ?? ''}
+                  onChange={(event) =>
+                    setCreating((draft) => (draft ? { ...draft, type: event.target.value } : draft))
+                  }
+                  required
+                />
+              )}
             </div>
             <DialogFooter>
               <DialogClose asChild>
@@ -205,6 +258,45 @@ export default function OrgUnitsIndex({ units }: Props) {
                 </Button>
               </DialogClose>
               <Button type="submit">إضافة</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={retyping !== null} onOpenChange={(open) => !open && setRetyping(null)}>
+        <DialogContent>
+          <form onSubmit={submitRetype} className="space-y-5">
+            <DialogHeader>
+              <DialogTitle>تغيير نوع {retyping?.name}</DialogTitle>
+              <DialogDescription>
+                يُرفض التغيير إن لم يسمح النوع الجديد بموقع الوحدة أو بوحداتها الفرعية.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1">
+              <Label htmlFor="retype-unit">النوع الجديد</Label>
+              {types ? (
+                <ResourceSelect
+                  id="retype-unit"
+                  value={retypeTo}
+                  placeholder="اختر النوع"
+                  options={typeOptions(allowedUnder(retyping?.parentId ?? null))}
+                  onChange={setRetypeTo}
+                />
+              ) : (
+                <Input
+                  id="retype-unit"
+                  value={retypeTo}
+                  onChange={(event) => setRetypeTo(event.target.value)}
+                  required
+                />
+              )}
+            </div>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  إلغاء
+                </Button>
+              </DialogClose>
+              <Button type="submit">حفظ</Button>
             </DialogFooter>
           </form>
         </DialogContent>
