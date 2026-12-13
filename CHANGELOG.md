@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Search matches only the fields the current definition searches (#258). The generated
+  `search_vector` keeps the columns of the release that created the table, so a field that
+  later stopped being searchable (and was hidden) still matched, revealing which record held a
+  word. The stored vector still narrows the rows through its index; the same text over the
+  current searchable columns decides the match, and a searched list is counted rather than
+  estimated from the vector's statistics.
 * Sorting, filtering, searching and grouping refuse a field that a conditional field rule
   covers through a CASL pattern (#244): `fields: ['salary*']` or `['*']` now counts like the
   literal `['salary']`, so the order or membership of rows no longer reveals values the rule
