@@ -11,9 +11,14 @@ import {
   digest,
   loadTransformDirection,
   pairDirectionalTranslates,
+  SHELL_NPM,
+  SHELL_REGISTRY_DEPENDENCIES,
+  fileTarget,
   referenceSnapshot,
+  shellSource,
   writeReference,
 } from '../../../scripts/ui-registry.mjs'
+import { SHELL_FILES, SHELL_ITEM } from '../../adula/src/commands/ui_targets.ts'
 
 const transformDirection = await loadTransformDirection()
 const registryDirectory = new URL('../registry/ui/', import.meta.url)
@@ -101,7 +106,10 @@ test('UPSTREAM.json: each fetched shadcn file matches its hash and the stored co
 
 test('registry.json and registry/ui list the same files', async () => {
   const { files } = await referenceSnapshot()
-  const listed = [...files.keys()].map((target) => target.replace('inertia/components/ui/', '')).sort()
+  const listed = [...files.keys()]
+    .filter((target) => target.startsWith('inertia/components/ui/'))
+    .map((target) => target.replace('inertia/components/ui/', ''))
+    .sort()
   assert.deepEqual(listed, registryFiles)
 })
 
@@ -112,7 +120,7 @@ test('drift gate: the generated reference copy equals the registry', async () =>
   assert.equal(lock.adulaCompatibility, pkg.version.split('.').slice(0, 2).join('.'))
   const scratch = await mkdtemp(join(tmpdir(), 'adula-ui-reference-'))
   try {
-    assert.equal(await writeReference(scratch), registryFiles.length)
+    assert.equal(await writeReference(scratch), registryFiles.length + SHELL_FILES.length)
     for (const [target, source] of files) {
       const generated = await readFile(join(scratch, target))
       assert.ok(generated.equals(await readFile(source)), target)
@@ -144,4 +152,93 @@ test('the reference stylesheet registers the gitignored generated copy as a Tail
     'utf8'
   )
   assert.match(css, /@source\s+["']\.\.\/components\/ui["'];/)
+})
+
+// The workspace shell (#245): adula:ui writes exactly the files the kit's allow-list names.
+const shellDirectory = new URL('../registry/shell/', import.meta.url)
+const shellSources = async (directory = shellDirectory, prefix = '') => {
+  const found = []
+  for (const entry of await readdir(directory, { withFileTypes: true }))
+    if (entry.isDirectory())
+      found.push(...(await shellSources(new URL(`${entry.name}/`, directory), `${prefix}${entry.name}/`)))
+    else found.push(`${prefix}${entry.name}`)
+  return found
+}
+
+test('the shell item lists exactly the allow-list, as verbatim files with their own targets', async () => {
+  const registry = JSON.parse(await readFile(new URL('../registry.json', import.meta.url), 'utf8'))
+  const shell = registry.items.find((item) => item.name === SHELL_ITEM)
+  assert.ok(shell, 'registry.json has the shell item; run node scripts/ui-registry.mjs shell')
+  assert.deepEqual(shell.files.map((file) => file.target), [...SHELL_FILES])
+  for (const file of shell.files) {
+    assert.equal(file.type, 'registry:file', file.target)
+    assert.equal(file.path, shellSource(file.target))
+  }
+  // Every source in registry/shell is listed: nothing ships unnamed.
+  assert.deepEqual(
+    (await shellSources()).sort(),
+    SHELL_FILES.map((target) => target.replace(/^inertia\//, '')).sort()
+  )
+  // No other item reaches beyond inertia/components/ui.
+  for (const item of registry.items.filter((entry) => entry.name !== SHELL_ITEM))
+    for (const file of item.files) assert.equal(file.target, undefined, `${item.name}: ${file.path}`)
+})
+
+test('the build refuses a registry file outside the allowed targets', () => {
+  assert.equal(fileTarget({ path: 'registry/ui/button.tsx' }), 'inertia/components/ui/button.tsx')
+  assert.equal(
+    fileTarget({ path: 'registry/shell/layouts/workspace.tsx', target: 'inertia/layouts/workspace.tsx', type: 'registry:file' }),
+    'inertia/layouts/workspace.tsx'
+  )
+  for (const target of [
+    'inertia/pages/home.tsx',
+    'inertia/layouts/other.tsx',
+    'inertia/components/account/profile.tsx',
+    '../outside.ts',
+    'inertia/components/ui/../../../package.json',
+  ])
+    assert.throws(() => fileTarget({ path: 'registry/shell/x.tsx', target }), /outside the allowed targets/, target)
+  // A shell file is verbatim and a component is not.
+  assert.throws(
+    () => fileTarget({ path: 'registry/shell/layouts/workspace.tsx', target: 'inertia/layouts/workspace.tsx', type: 'registry:ui' }),
+    /unexpected type/
+  )
+  assert.throws(() => fileTarget({ path: 'registry/ui/button.tsx', type: 'registry:file' }), /unexpected type/)
+  // A shell target must come from its own source path.
+  assert.throws(
+    () => fileTarget({ path: 'registry/shell/layouts/default.tsx', target: 'inertia/layouts/workspace.tsx' }),
+    /Shell source must be/
+  )
+})
+
+test('the shell imports only its own files, the registry components it declares and ../brand', async () => {
+  const registry = JSON.parse(await readFile(new URL('../registry.json', import.meta.url), 'utf8'))
+  const itemOf = new Map(
+    registry.items.flatMap((item) => item.files.map((file) => [basename(file.path).replace(/\.tsx?$/, ''), item.name]))
+  )
+  const components = new Set()
+  const packages = new Set()
+  for (const target of SHELL_FILES) {
+    const code = await readFile(new URL(`../${shellSource(target)}`, import.meta.url), 'utf8')
+    for (const [, spec] of code.matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) {
+      if (spec.startsWith('~/components/ui/')) components.add(itemOf.get(spec.slice('~/components/ui/'.length)))
+      else if (spec.startsWith('~/') || spec.startsWith('.')) {
+        // shadcn rewrites a ~/ import outside the components.json aliases against the root
+        // tsconfig (~/brand became ~/inertia/brand and a created system failed to typecheck),
+        // so the shell reaches the project's own inertia/brand.ts relatively.
+        assert.ok(!spec.startsWith('~/') || spec.startsWith('~/components/'), `${target} imports ${spec}`)
+        const base = spec.startsWith('~/')
+          ? `inertia/${spec.slice(2)}`
+          : join(target, '..', spec).replaceAll('\\', '/')
+        if (base === 'inertia/brand') continue
+        assert.ok(
+          SHELL_FILES.some((file) => file.replace(/\.tsx?$/, '') === base),
+          `${target} imports ${spec}, which the shell does not deliver`
+        )
+      } else packages.add(spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0])
+    }
+  }
+  assert.deepEqual([...components].sort(), [...SHELL_REGISTRY_DEPENDENCIES].sort())
+  // Registry pins for the packages the shell brings; the others are the application's own.
+  for (const name of SHELL_NPM) assert.ok(packages.has(name), name)
 })

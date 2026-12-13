@@ -2,8 +2,10 @@
 //   sync       fetch the upstream shadcn primitives (network, explicit maintenance)
 //   prepare    adapt sources for Arabic RTL and refresh pinned versions (--sources-only skips npm)
 //   register   (re)register the AdulaJS resource components in registry.json
+//   shell      (re)write the workspace shell item of registry.json from the kit's allow-list
 //   build      write packages/ui/build (JSON registry items and manifest)
-//   reference  generate apps/reference/inertia/components/ui and ui.lock.json from the registry
+//   reference  generate apps/reference/inertia/components/ui, the workspace shell files and
+//              ui.lock.json from the registry
 import { cp, copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
@@ -12,6 +14,7 @@ import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
+import { SHELL_FILES, SHELL_ITEM, isShellTarget, isUiTarget } from '../packages/adula/src/commands/ui_targets.ts'
 
 const root = new URL('../packages/ui/', import.meta.url)
 const reference = new URL('../apps/reference/', import.meta.url)
@@ -240,6 +243,43 @@ async function register() {
   await writeJson(new URL('dependencies.json', root), dependencies)
 }
 
+// (Re)writes the shell item of registry.json from the kit's allow-list (#245): the files it
+// names, written verbatim (registry:file) at their own targets; the sources live in registry/shell.
+async function registerShell() {
+  const registry = await readJson(new URL('registry.json', root))
+  const dependencies = await readJson(new URL('dependencies.json', root))
+  const pin = (name) => `${name}@${dependencies[name]}`
+  const shell = {
+    name: SHELL_ITEM,
+    type: 'registry:block',
+    registryDependencies: SHELL_REGISTRY_DEPENDENCIES,
+    dependencies: SHELL_NPM.map(pin),
+    files: SHELL_FILES.map((target) => ({ path: shellSource(target), type: 'registry:file', target })),
+  }
+  const index = registry.items.findIndex((item) => item.name === SHELL_ITEM)
+  if (index === -1) registry.items.push(shell)
+  else registry.items[index] = shell
+  await writeJson(new URL('registry.json', root), registry)
+}
+
+// The registry components and packages the shell imports; the registry test checks both lists
+// against the shell's imports.
+export const SHELL_REGISTRY_DEPENDENCIES = ['alert', 'badge', 'breadcrumb', 'button', 'calendar-date', 'dialog', 'dropdown-menu', 'input', 'label', 'long-dialog', 'messages', 'resource-surface', 'scroll-area', 'separator', 'sheet', 'sidebar', 'sonner', 'table', 'tabs', 'textarea', 'tooltip', 'ui-preferences', 'user-avatar']
+export const SHELL_NPM = ['axios', 'lucide-react', 'sonner']
+
+/** The registry source of a shell target: inertia/layouts/workspace.tsx -> registry/shell/layouts/workspace.tsx. */
+export const shellSource = (target) => `registry/shell/${target.replace(/^inertia\//, '')}`
+
+/** Where a registry file is installed: its own target (the shell) or inertia/components/ui. */
+export function fileTarget(file) {
+  const target = file.target ?? `inertia/components/ui/${basename(file.path)}`
+  if (!isUiTarget(target)) throw new Error(`Registry file outside the allowed targets: ${target}`)
+  if (file.target && file.path !== shellSource(file.target)) throw new Error(`Shell source must be ${shellSource(file.target)}`)
+  // A shell file is written verbatim (registry:file); a component never is.
+  if (isShellTarget(target) !== (file.type === 'registry:file')) throw new Error(`Registry file ${target} has an unexpected type`)
+  return target
+}
+
 async function build() {
   const pkg = await readJson(new URL('package.json', root))
   const registry = await readJson(new URL('registry.json', root))
@@ -249,7 +289,7 @@ async function build() {
   for (const entry of registry.items) {
     const files = await Promise.all(entry.files.map(async (file) => {
       const content = await readFile(new URL(file.path, root), 'utf8')
-      return { ...file, content, target: `inertia/components/ui/${file.path.split('/').at(-1)}` }
+      return { ...file, content, target: fileTarget(file) }
     }))
     const item = { ...entry, files, $schema: 'https://ui.shadcn.com/schema/registry-item.json' }
     await writeJson(new URL(`build/${entry.name}.json`, root), item)
@@ -264,8 +304,9 @@ async function build() {
   console.log(`Built ${items.length} RTL registry items (${pkg.version})`)
 }
 
-// What `adula:ui add all` leaves in an application: every registry file under
-// inertia/components/ui (the sources are install fixed points) and their hashes.
+// What `adula:ui add all` and `adula:ui add shell` leave in an application: every registry file
+// at its target (the sources are install fixed points; shell files are written verbatim) and
+// their hashes.
 export async function referenceSnapshot() {
   const pkg = await readJson(new URL('package.json', root))
   const registry = await readJson(new URL('registry.json', root))
@@ -273,7 +314,7 @@ export async function referenceSnapshot() {
   const lock = { version: pkg.version, adulaCompatibility: pkg.version.split('.').slice(0, 2).join('.'), files: {} }
   for (const item of registry.items)
     for (const file of item.files) {
-      const target = `inertia/components/ui/${basename(file.path)}`
+      const target = fileTarget(file)
       const source = new URL(file.path, root)
       files.set(target, source)
       lock.files[target] = { hash: digest(await readFile(source, 'utf8')), component: item.name }
@@ -281,14 +322,19 @@ export async function referenceSnapshot() {
   return { files, lock }
 }
 
-// The reference application's copy is generated, never edited: it is replaced as a whole.
+// The reference application's copy is generated, never edited: inertia/components/ui is
+// replaced as a whole, and each shell file is overwritten at its target (they are committed,
+// so lint and review see them; the drift gate keeps them equal to registry/shell).
 export async function writeReference(app = fileURLToPath(reference)) {
   const { files, lock } = await referenceSnapshot()
   const directory = join(app, 'inertia/components/ui')
   if (resolve(directory) !== resolve(app, 'inertia', 'components', 'ui')) throw new Error('Invalid target')
   await rm(directory, { recursive: true, force: true })
   await mkdir(directory, { recursive: true })
-  for (const [target, source] of files) await copyFile(source, join(app, target))
+  for (const [target, source] of files) {
+    await mkdir(dirname(join(app, target)), { recursive: true })
+    await copyFile(source, join(app, target))
+  }
   await writeJson(pathToFileURL(join(app, 'ui.lock.json')), lock)
   return files.size
 }
@@ -297,6 +343,7 @@ const commands = {
   sync,
   prepare: () => prepare({ sourcesOnly: process.argv.includes('--sources-only') }),
   register,
+  shell: registerShell,
   build,
   reference: async () => console.log(`Generated ${await writeReference()} reference UI files from @adula/ui`),
 }

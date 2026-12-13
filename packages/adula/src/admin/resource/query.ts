@@ -400,7 +400,16 @@ function applySearch(
 ) {
   const searchable = Object.entries(resource.fields).filter(([, f]) => f.searchable)
   if (!searchable.length || searchable.some(([key]) => !queryable(key))) throw searchUnavailable()
+  // The stored vector keeps the columns the table was created with; a field that stopped being
+  // searchable (and may now be hidden) stays in it. Its GIN index narrows the rows, and the
+  // same text over the definition's current searchable columns decides the match.
+  const searched = searchable.map(([key, field]) => `r.${field.column ?? columnName(key)}`)
+  const current = searched.map(() => "coalesce(??, '')").join(" || ' ' || ")
   query.whereRaw("r.search_vector @@ plainto_tsquery('simple', ?)", [search])
+  query.whereRaw(`to_tsvector('simple', ${current}) @@ plainto_tsquery('simple', ?)`, [
+    ...searched,
+    search,
+  ])
 }
 
 /**
@@ -555,7 +564,9 @@ export async function list(
   // The authorized, filtered query before the cursor and the page limit narrow it.
   const counted = query.clone()
   if (options.estimate !== false && !options.cursor) {
-    estimatedTotal = await estimate(ctx.db, query)
+    // A search is counted, never planned: the planner reads the stored vector's statistics,
+    // which can still hold words of a field that is no longer searchable (#258).
+    estimatedTotal = options.search ? 0 : await estimate(ctx.db, query)
   }
   if (options.cursor) {
     const cursor = decodeCursor(resource, options.cursor, sort, direction)

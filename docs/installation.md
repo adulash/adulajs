@@ -73,7 +73,7 @@ Run `node ace adula:resource inspections --module=inspections`, fill the generat
 
 At kickoff the design agent requests company name, logo, approved colors, fonts and brand guidelines, reuses supplied information, and records sources in project-owned `docs/design-identity.md`. Pending assets allow independent work with a provisional neutral preview. Installation never overwrites that document.
 
-UI work uses `.agents/skills/adula-frontend-design/SKILL.md`, local shadcn components, and Dialog for forms/row details by default. Explicit user requests can choose a full page. Preview updates with `node ace adula:ui add all --preview` and review customized files before merging.
+UI work uses `.agents/skills/adula-frontend-design/SKILL.md`, local shadcn components, and Dialog for forms/row details by default. Explicit user requests can choose a full page. Preview updates with `node ace adula:ui add all --preview` and review customized files before merging. The workspace shell (the layouts and the shell components, a fixed list of files) updates the same way with `node ace adula:ui add shell`; it reads the company name and logo from the project-owned `inertia/brand.ts`.
 
 ## Meaning of one-command installation
 

@@ -621,7 +621,7 @@ async function hasDocStatus(db: Knex, table: string) {
  * the new unique indexes (excluding cancelled documents on a submittable table). It never
  * tightens a constraint or drops data, so released migrations replay unchanged. The
  * generated search_vector is not changed: making a field searchable needs a hand-written
- * migration.
+ * migration; search itself always follows the current definition (#258).
  */
 export async function alterResourceTable(db: Knex, name: string, addition: ResourceAddition) {
   const table = identifier(name)
@@ -1517,3 +1517,21 @@ export async function createNotificationLinksSchema(db: Knex) {
     "CREATE INDEX notifications_assignment_link ON notifications (link_id) WHERE link_kind = 'assignment'"
   )
 }
+
+/**
+ * ADR 057 §3: a unit code, trimmed, 1–32 characters without spaces, compared without case.
+ * The kit index is the strict scope (`orgUnitCode.unique: 'system'`, the default); a system
+ * that declares `'type'` replaces it through `adula:resource:migration org_units`.
+ */
+export async function createOrgUnitCodeSchema(db: Knex) {
+  await db.schema.alterTable('org_units', (t) => {
+    t.string('code', 32).nullable()
+  })
+  await db.raw(
+    "ALTER TABLE org_units ADD CONSTRAINT org_units_code_format CHECK (code IS NULL OR code ~ '^[^[:space:]]{1,32}$')"
+  )
+  await db.raw(`CREATE UNIQUE INDEX ${ORG_UNIT_CODE_INDEX} ON org_units (lower(code))`)
+}
+
+/** The unique index of unit codes, in the declared scope (ADR 057 §3). */
+export const ORG_UNIT_CODE_INDEX = 'org_units_code_unique'

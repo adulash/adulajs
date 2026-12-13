@@ -4,6 +4,9 @@ import db from '@adonisjs/lucid/services/db'
 import { adula } from '#services/adula'
 import { screenshotDir, seedActor, type UiActor } from '#tests/helpers/ui_fixtures'
 
+/** What the deferred-props probe of the «رجوع» test reads in the page. */
+type Probe = { __deferred: { held: number; settled: number }; history: { length: number } }
+
 /**
  * Related records (ADR 060) in the record dialog: a supplier's dialog lists its newest
  * evaluations, a row opens its evaluation, «عرض الكل» opens the evaluations list filtered to
@@ -132,6 +135,69 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await chips.getByRole('button', { name: 'إزالة تصفية المورد', exact: true }).click()
     await page.waitForURL((url) => !url.search.includes('related'))
     assert.equal(await chips.count(), 0)
+  })
+
+  test('«رجوع» while the evaluation still loads its deferred data stays on the supplier', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    // The evaluation's deferred props are held, then delivered at the moment «رجوع» fires:
+    // their responses arrive after the user left the evaluation. They must neither show the
+    // evaluation again nor add it to the history (the intermittent shard-2 failure).
+    await browserContext.addInitScript(`(() => {
+      const held = []
+      window.__deferred = { held: 0, settled: 0 }
+      const open = XMLHttpRequest.prototype.open
+      const setHeader = XMLHttpRequest.prototype.setRequestHeader
+      const send = XMLHttpRequest.prototype.send
+      XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+        this.__url = String(url)
+        return open.call(this, method, url, ...rest)
+      }
+      XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+        if (name.toLowerCase() === 'x-inertia-partial-data') this.__partial = true
+        return setHeader.call(this, name, value)
+      }
+      XMLHttpRequest.prototype.send = function (...args) {
+        if (this.__partial && this.__url.includes('/resources/supplier_evaluations/')) {
+          const load = this.onload
+          this.onload = (event) => {
+            window.__deferred.held++
+            held.push(() => load.call(this, event))
+          }
+        }
+        return send.apply(this, args)
+      }
+      window.addEventListener('popstate', () => held.splice(0).forEach((deliver) => deliver()))
+      // A visit ends with one finish event, also when it is cancelled.
+      document.addEventListener('inertia:finish', (event) => {
+        if (event.detail.visit.deferredProps) window.__deferred.settled++
+      })
+    })()`)
+    await theme('light')
+    await browserContext.loginAs(evaluator.user)
+    const page = await visit(`/resources/suppliers/${supplierId}`)
+    const section = page.getByRole('region', { name: 'التقييمات', exact: true })
+    await section.waitFor()
+    // The supplier's own deferred props settle before the evaluation opens.
+    await page.waitForFunction(() => (globalThis as unknown as Probe).__deferred.settled >= 2)
+    const before = await page.evaluate(() => (globalThis as unknown as Probe).history.length)
+    await section.locator('tbody tr').first().getByRole('link').click()
+    await page.waitForURL(/\/resources\/supplier_evaluations\/\d+$/)
+    await page.waitForFunction(() => (globalThis as unknown as Probe).__deferred.held === 2)
+
+    await page.goBack()
+    // Both held responses are delivered by the popstate and their visits end.
+    await page.waitForFunction(() => (globalThis as unknown as Probe).__deferred.settled >= 4)
+    await section.waitFor()
+    assert.match(page.url(), new RegExp(`/resources/suppliers/${supplierId}$`))
+    assert.equal(await page.getByText(notes.at(-1)!, { exact: true }).count(), 0)
+    // No entry for the evaluation was pushed over the supplier's.
+    assert.equal(
+      await page.evaluate(() => (globalThis as unknown as Probe).history.length),
+      before + 1
+    )
   })
 
   test('«إضافة سجل» saves and returns to the supplier over its list', async ({

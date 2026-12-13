@@ -11,6 +11,70 @@
   `defineResource` keeps `list`/`show` as own fields and adds `listColumns`/`showColumns`;
   `describe()` marks the columns with `relatedColumn`.
 
+* Organization units carry a code (#250, ADR 057 §3). The kit migration adds `org_units.code`
+  (1–32 characters without spaces, compared without case) with a unique index for one code
+  per system. The organization module may declare `orgUnitCode: { unique: 'type' }` instead;
+  `node ace adula:resource:migration org_units` then writes the project migration that
+  replaces the index, refusing to run while units share a code in the new scope.
+  `OrgUnitsAdmin.setCode` sets or clears a code (`409 E_ORG_CODE_TAKEN`, `422 E_ORG_CODE`) and
+  logs `{ from, to }`; `create` accepts a code and a retype keeps codes unique per type.
+  `adula:doctor` adds `org.code_scope`. The tree, unit pickers and the structure screen show
+  the code; the screen gains «رمز الوحدة» (`POST /admin/org-units/:id/code`) and a code field
+  on creation. Systems created earlier copy the structure page, its controller and the route.
+* «رجوع» no longer brings back the record the user just left (#264). When a deferred-props
+  response arrived as the user went back, Inertia had already checked the page and swapped the
+  left record in again over the restored one, adding its address to the history.
+  `inertia/superseded_visits.ts`, registered in `inertia/app.tsx`, ends such a response as
+  cancelled once the address it reloaded is no longer the browser's. The application's
+  `@inertiajs/core` is now the 3.7.0 its `@inertiajs/react` runs on (it was 3.7.1, a second
+  copy the router never used), so the interceptor reaches the router. Systems created earlier
+  copy `inertia/superseded_visits.ts`, add its call to `setup` in `inertia/app.tsx`, and set
+  `@inertiajs/core` to the version their `@inertiajs/react` depends on.
+* The workspace shell is installed and upgraded through `adula:ui` (#245, ADR 007 addendum).
+  `node ace adula:ui add shell` writes the layouts and the shell components they import, each
+  a target in an explicit allow-list (`SHELL_FILES`, file by file, never a directory). It
+  records their hashes in `ui.lock.json` and refuses to overwrite a customized file until it is
+  reviewed with `--preview` and accepted with `--accept`. It also refuses a target outside the
+  list, a symbolic link and a path that resolves outside the application. `add all` stays the
+  components. `adula:install` records the shell of a system made by `create-adulajs`, and
+  `adula:doctor` reports a changed shell file. The shell reads the company name and logo from
+  the system's own `inertia/brand.ts`, so the creator no longer rewrites it, and the creator
+  no longer runs prettier on a file `adula:ui` recorded.
+  Upgrading a system made earlier: add `inertia/brand.ts` if it has none
+  (`export const brand = { company: '<name>', logo: null }`), preview with
+  `node ace adula:ui add shell --preview`, merge any shell change you made into the new
+  files (the company name the creator wrote into the old layouts now comes from
+  `inertia/brand.ts`), delete the old copies, and run `node ace adula:ui add shell`.
+  This replaces copying the shell files by hand from a new system.
+* Organization unit types are declared (#248, ADR 057 §1). The system's organization module
+  declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
+  the registry refuses a second declaring module, duplicate or malformed keys and unknown
+  parents. Creating or moving a unit refuses an undeclared type (`E_ORG_TYPE`) and a parent
+  the type does not allow (`E_ORG_TYPE_PARENT`). The new `OrgUnitsAdmin.retype` changes a type
+  when the parent and every child allow it (`409 E_ORG_TYPE_CONFLICT` names what blocks it)
+  and logs `{ from, to }`; `OrgUnitsAdmin.types()` lists the declared types for the screen.
+  `adula:doctor` adds `org.types` and `org.type_parents`. A system that declares no types
+  keeps free text, unchanged. The structure screen offers the allowed types as a list and
+  gains «تغيير النوع» (`POST /admin/org-units/:id/type`); systems created earlier copy
+  `inertia/pages/admin/org_units/index.tsx`, `app/controllers/admin/org_units_controller.ts`
+  and the route from a new system.
+
+* Browser tests switch users deterministically. `browserContext.loginAs` now returns only once
+  the session cookie is in the context and the session is stored: @adonisjs/auth 10.1.0 does
+  not await that write, so a following `visit()` could go out without the cookie and open as a
+  guest. `clearCookies` first closes the context's pages, so a previous user's background
+  request (the bell's realtime subscription, a deferred prop) cannot set a guest cookie over the
+  next user's. Both races appear in the traces of the intermittent shard-3 failures (the
+  overview task counter, dialog_urls). The plugin is `tests/helpers/browser_sessions.ts`, registered after
+  `authBrowserClient` in `tests/bootstrap.ts`. New systems get it; systems created earlier
+  can copy both files.
+
+* Search matches only the fields the current definition searches (#258). The generated
+  `search_vector` keeps the columns of the release that created the table, so a field that
+  later stopped being searchable (and was hidden) still matched, revealing which record held a
+  word. The stored vector still narrows the rows through its index; the same text over the
+  current searchable columns decides the match, and a searched list is counted rather than
+  estimated from the vector's statistics.
 * Sorting, filtering, searching and grouping refuse a field that a conditional field rule
   covers through a CASL pattern (#244): `fields: ['salary*']` or `['*']` now counts like the
   literal `['salary']`, so the order or membership of rows no longer reveals values the rule

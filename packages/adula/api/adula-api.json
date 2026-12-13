@@ -1382,7 +1382,7 @@
     },
     "Module": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; links?: readonly ModuleLink[] | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
+      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; links?: readonly ModuleLink[] | undefined; orgUnitTypes?: readonly OrgUnitType[] | undefined; orgUnitCode?: { unique: \"type\" | \"system\"; } | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
     },
     "ModuleLink": {
       "kind": "TypeAliasDeclaration",
@@ -1510,11 +1510,19 @@
     },
     "OrgUnitNode": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ id: number; parentId: number | null; name: string; type: string; path: string; depth: number; members: number; }"
+      "type": "{ id: number; parentId: number | null; name: string; type: string; code?: string | null | undefined; path: string; depth: number; members: number; }"
     },
     "OrgUnitsAdmin": {
       "kind": "ClassDeclaration",
       "type": "typeof OrgUnitsAdmin"
+    },
+    "OrgUnitType": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ key: string; label: Label; parents?: readonly (string | null)[] | undefined; }"
+    },
+    "OrgUnitTypeOption": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ key: string; label: string; parents?: (string | null)[] | undefined; }"
     },
     "outboundErrorCategory": {
       "kind": "FunctionDeclaration",
@@ -2554,7 +2562,7 @@
     },
     "Module": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; links?: readonly ModuleLink[] | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
+      "type": "{ name: string; reference?: boolean | undefined; label: Label; dependsOn: readonly string[]; resources: readonly Resource[]; pages?: readonly ModulePage[] | undefined; tabs?: readonly string[] | undefined; links?: readonly ModuleLink[] | undefined; orgUnitTypes?: readonly OrgUnitType[] | undefined; orgUnitCode?: { unique: \"type\" | \"system\"; } | undefined; workflows?: readonly WorkflowDefinition[] | undefined; lookups?: Readonly<Record<string, readonly ModuleLookup[]>> | undefined; defaultRoles?: readonly ModuleRole[] | undefined; }"
     },
     "ModuleLink": {
       "kind": "TypeAliasDeclaration",
@@ -2575,6 +2583,10 @@
     "NumberConstraints": {
       "kind": "TypeAliasDeclaration",
       "type": "{ min?: string | number | undefined; max?: string | number | undefined; }"
+    },
+    "OrgUnitType": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ key: string; label: Label; parents?: readonly (string | null)[] | undefined; }"
     },
     "PrintOrientation": {
       "kind": "TypeAliasDeclaration",

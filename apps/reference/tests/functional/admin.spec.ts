@@ -552,6 +552,117 @@ test.group('Core administration screens', (group) => {
     )
   })
 
+  test('org units take the declared types and change type under the parent rules (ADR 057)', async ({
+    client,
+    assert,
+  }) => {
+    // The fixture organization module declares root, department and region → facility → clinic.
+    const tree = await asPage(client.get('/admin/org-units').loginAs(admin))
+    assert.deepInclude(tree.body().props.types, {
+      key: 'clinic',
+      label: 'عيادة',
+      parents: ['facility'],
+    })
+    const undeclared = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: 'مطبخ',
+      type: 'kitchen',
+    })
+    undeclared.assertStatus(422)
+    assert.equal(undeclared.body().error.code, 'E_ORG_TYPE')
+    const region = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: 'منطقة الاختبار',
+      type: 'region',
+    })
+    region.assertStatus(200)
+    const regionId: number = region.body().data.id
+    const misplaced = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: regionId,
+      name: 'عيادة',
+      type: 'clinic',
+    })
+    misplaced.assertStatus(422)
+    assert.equal(misplaced.body().error.code, 'E_ORG_TYPE_PARENT')
+    const facility = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: regionId,
+      name: 'منشأة الاختبار',
+      type: 'facility',
+    })
+    const facilityId: number = facility.body().data.id
+    await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: facilityId,
+      name: 'عيادة الاختبار',
+      type: 'clinic',
+    })
+    // The clinic under it blocks turning the facility into a department.
+    const blocked = await asJson(
+      client.post(`/admin/org-units/${facilityId}/type`).loginAs(admin)
+    ).json({ type: 'department' })
+    blocked.assertStatus(409)
+    assert.equal(blocked.body().error.code, 'E_ORG_TYPE_CONFLICT')
+    assert.include(blocked.body().error.message, 'عيادة الاختبار')
+    const department = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: regionId,
+      name: 'قسم الاختبار',
+      type: 'department',
+    })
+    const departmentId: number = department.body().data.id
+    const retyped = await asJson(
+      client.post(`/admin/org-units/${departmentId}/type`).loginAs(admin)
+    ).json({ type: 'facility' })
+    retyped.assertStatus(200)
+    const row = await knex()('org_units').where('id', departmentId).first()
+    assert.equal(row.type, 'facility')
+    // Only administrators reach the structure, as before.
+    const refused = await asJson(
+      client.post(`/admin/org-units/${departmentId}/type`).loginAs(member)
+    ).json({ type: 'department' })
+    assert.include([403, 404], refused.status())
+  })
+
+  test('a unit code is unique in the system and shown with the unit (ADR 057 §3)', async ({
+    client,
+    assert,
+  }) => {
+    const code = `C${unique}`.slice(0, 32)
+    const first = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: 'وحدة مرمزة',
+      type: 'department',
+      code,
+    })
+    first.assertStatus(200)
+    const firstId: number = first.body().data.id
+    const second = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: 'وحدة ثانية',
+      type: 'department',
+    })
+    const secondId: number = second.body().data.id
+    const taken = await asJson(
+      client.post(`/admin/org-units/${secondId}/code`).loginAs(admin)
+    ).json({ code: code.toLowerCase() })
+    taken.assertStatus(409)
+    assert.equal(taken.body().error.code, 'E_ORG_CODE_TAKEN')
+    const invalid = await asJson(
+      client.post(`/admin/org-units/${secondId}/code`).loginAs(admin)
+    ).json({ code: 'A B' })
+    invalid.assertStatus(422)
+    const cleared = await asJson(
+      client.post(`/admin/org-units/${firstId}/code`).loginAs(admin)
+    ).json({ code: '' })
+    cleared.assertStatus(200)
+    const set = await asJson(client.post(`/admin/org-units/${secondId}/code`).loginAs(admin)).json({
+      code,
+    })
+    set.assertStatus(200)
+    const tree = await asJson(client.get('/admin/org-units').loginAs(admin))
+    const units = tree.body().data as { id: number; code: string | null }[]
+    assert.equal(units.find((unit) => unit.id === secondId)?.code, code)
+    assert.isNull(units.find((unit) => unit.id === firstId)?.code)
+  })
+
   test('users are searched, given roles and memberships, disabled and enabled', async ({
     client,
     assert,

@@ -54,6 +54,7 @@ for (const path of [
   'eslint.config.js',
   'database/schema_rules.ts',
   'tests/helpers/resource_contract.ts',
+  'tests/helpers/browser_sessions.ts',
   'tests/bootstrap.ts',
 ]) {
   files[path] = (await readFile(join(reference, path), 'utf8')).replaceAll('\r\n', '\n')

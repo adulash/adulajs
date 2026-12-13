@@ -210,6 +210,8 @@ const unbound = new Map(Object.entries({
   'pages/admin/print_templates/index.tsx open={historyOpen}': 'version history',
   // Small actions on a unit or a user, and the role rule editor kept by decision 30.
   'pages/admin/org_units/index.tsx open={renaming !== null}': 'one field (a unit name)',
+  'pages/admin/org_units/index.tsx open={retyping !== null}': 'one field (a unit type)',
+  'pages/admin/org_units/index.tsx open={coding !== null}': 'one field (a unit code)',
   'pages/admin/org_units/index.tsx open={deleting !== null}': 'confirmation with a target',
   'pages/admin/roles/show.tsx open': 'RuleEditor, kept without an address by decision 30',
   'pages/admin/users/show.tsx open={open}': 'action on the user (picture or impersonation)',
