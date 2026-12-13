@@ -641,3 +641,34 @@ export function diagnoseModulePages(
     },
   ]
 }
+
+/**
+ * Whether the project's `users` table can hold a person without sign-in (ADR 058 §8): the
+ * `sign_in_enabled` column exists and `email` and `password` accept no value. Until the
+ * starter migration `users_sign_in` is copied and run, every user keeps sign-in and
+ * persons without it cannot be added.
+ */
+export async function diagnosePersonSchema(db: Knex): Promise<Finding> {
+  const columns: { column_name: string; is_nullable: string }[] = await db(
+    'information_schema.columns'
+  )
+    .where('table_name', 'users')
+    .whereIn('column_name', ['sign_in_enabled', 'email', 'password'])
+    .whereRaw('table_schema = current_schema()')
+    .select('column_name', 'is_nullable')
+  const nullable = (name: string) =>
+    columns.find((column) => column.column_name === name)?.is_nullable === 'YES'
+  const missing = !columns.some((column) => column.column_name === 'sign_in_enabled')
+  const required = ['email', 'password'].filter((name) => !nullable(name))
+  if (!missing && !required.length)
+    return {
+      check: 'users.person',
+      status: 'pass',
+      message: 'The users table holds persons with or without sign-in',
+    }
+  return {
+    check: 'users.person',
+    status: 'warn',
+    message: `${missing ? 'users.sign_in_enabled is missing' : `users ${required.join(' and ')} still required`}: every user keeps sign-in and persons without it cannot be added. Copy the starter migration database/migrations/1790000004000_users_sign_in.ts from a new system, then run node ace migration:run`,
+  }
+}

@@ -18,6 +18,27 @@
   `inertia/brand.ts`), delete the old copies, and run `node ace adula:ui add shell`.
   This replaces copying the shell files by hand from a new system.
 
+* Sign-in is a property of the person (#246, ADR 058). The starter migration
+  `1790000004000_users_sign_in` adds `users.sign_in_enabled` (true for every existing user),
+  makes `email` and `password` optional and keeps both required for anyone who may sign in.
+  `canSignIn(user)` is exported, and every sign-in path refuses a person who cannot sign in:
+  password sign-in (the wrong-password answer), password reset, single sign-on («لم يُفعَّل
+  دخولك بعد. اطلب من المسؤول دعوة.», never linked, no second account), sessions, MCP, the
+  realtime stream, API tokens, impersonation and the second-factor challenge. Workflow and
+  assignment recipients, mentions, notification delivery, delegates and administrators skip
+  such a person; `RoleHoldersOptions.canSignIn` keeps only holders who can sign in, and the
+  workflow `{ manager }` target uses it. `UserSummary.signIn` reports the state and
+  `UserSummary.email` stays a string. `adula:doctor` adds `users.person`. Systems created
+  earlier copy the migration and the files listed in docs/authentication.md («Upgrading an
+  existing system»); until then every user keeps sign-in.
+* Related records in the record dialog (#241, ADR 060): a `belongsTo` field declared with
+  `related: { label }` shows the newest ten linked records of its resource in the target
+  record's dialog, through the actor's own list, with «عرض الكل» (the list filtered by
+  `?related[field]=id`, a removable chip) and «إضافة سجل» (the form linked to the record,
+  which returns to that record after saving).
+  `list()` takes `related: { field, id }`; a parent the actor cannot see answers exactly as a
+  missing one (404). `details()` and `record()` return `relatedRecords`. The export now keeps
+  the list's `related` filter.
 
 * Applications declare a public surface (#236, ADR 061). `app/modules/<app>/public.ts` holds
   what an application offers the others, and other applications import only that file: the new
@@ -39,6 +60,7 @@
   view permission (resource, field, linked resource, reason, actor id; no record values) and
   defaults to `console.warn`; new applications send it to the application logger. The domain
   architect checks that every role that writes a link can view the linked record (ADR 029).
+
 * Role rule conditions cross one `belongsTo` level (ADR 059): `{ 'plan.clinician': '$actor.id' }`
   or `{ 'employee.facility': 'KHN' }` grant records by a field of the linked record, so an
   application no longer copies that value into its own resource. SQL tests it with `EXISTS` over

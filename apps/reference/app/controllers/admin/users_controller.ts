@@ -241,6 +241,9 @@ export default class UsersController {
         const target = await service().get(id)
         if (target.disabledAt)
           throw new AdulaError(422, 'E_USER_DISABLED', 'لا يمكن انتحال حساب معطّل')
+        // Nothing of theirs to see, and it must not become a way to act as them (ADR 058).
+        if (target.signIn !== 'enabled')
+          throw new AdulaError(422, 'E_USER_NO_SIGN_IN', 'لا يمكن انتحال شخص لا يملك الدخول')
         // Acting as another administrator would hide one administrator behind another.
         if (await isAdministrator(id))
           throw new AdulaError(403, 'E_IMPERSONATE_ADMIN', 'لا يمكن انتحال حساب مسؤول آخر')
@@ -295,7 +298,7 @@ export default class UsersController {
         const state = original ? await service().get(impersonator) : null
         // A disabled administrator does not get a session back. A demoted one returns
         // to their own account, which no longer carries administration rights.
-        if (!original || state?.disabledAt) {
+        if (!original || state?.signIn !== 'enabled') {
           await ctx.auth.use('web').logout()
           await endSession(previous)
           if (original) await logImpersonationEnd(impersonation, 'revoked')
