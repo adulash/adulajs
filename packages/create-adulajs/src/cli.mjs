@@ -403,8 +403,13 @@ export async function main(argv = process.argv.slice(2)) {
     await run(process.execPath, ['ace', 'codegen'], options)
     await run(process.execPath, ['ace', 'migration:run', '--force'], options)
     await run(process.execPath, ['ace', 'adula:setup'], options)
+    // adula:ui recorded the files it delivered (the workspace shell among them, #245) by their
+    // digest; formatting them would make adula:doctor and the next upgrade see a customization.
+    const delivered = JSON.parse(await readFile(join(target, 'ui.lock.json'), 'utf8')).files ?? {}
     const sourceFiles = [
-      ...Object.keys(template.files).filter((path) => /\.(?:ts|tsx|js|json|css)$/.test(path)),
+      ...Object.keys(template.files).filter(
+        (path) => /\.(?:ts|tsx|js|json|css)$/.test(path) && !Object.hasOwn(delivered, path)
+      ),
       'inertia/brand.ts',
       'inertia/css/brand.css',
     ]

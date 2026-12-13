@@ -1138,6 +1138,182 @@
           "type": "registry:ui"
         }
       ]
+    },
+    {
+      "name": "shell",
+      "type": "registry:block",
+      "registryDependencies": [
+        "alert",
+        "badge",
+        "breadcrumb",
+        "button",
+        "calendar-date",
+        "dialog",
+        "dropdown-menu",
+        "input",
+        "label",
+        "long-dialog",
+        "messages",
+        "resource-surface",
+        "scroll-area",
+        "separator",
+        "sheet",
+        "sidebar",
+        "sonner",
+        "table",
+        "tabs",
+        "textarea",
+        "tooltip",
+        "ui-preferences",
+        "user-avatar"
+      ],
+      "dependencies": [
+        "axios@1.19.0",
+        "lucide-react@1.47.0",
+        "sonner@2.0.8"
+      ],
+      "files": [
+        {
+          "path": "registry/shell/components/account-menu.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/account-menu.tsx"
+        },
+        {
+          "path": "registry/shell/components/account/request.ts",
+          "type": "registry:file",
+          "target": "inertia/components/account/request.ts"
+        },
+        {
+          "path": "registry/shell/components/admin-nav.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/admin-nav.tsx"
+        },
+        {
+          "path": "registry/shell/components/admin_sections.ts",
+          "type": "registry:file",
+          "target": "inertia/components/admin_sections.ts"
+        },
+        {
+          "path": "registry/shell/components/app-tabs.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/app-tabs.tsx"
+        },
+        {
+          "path": "registry/shell/components/appearance.ts",
+          "type": "registry:file",
+          "target": "inertia/components/appearance.ts"
+        },
+        {
+          "path": "registry/shell/components/assistant/assistant-launcher.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/assistant/assistant-launcher.tsx"
+        },
+        {
+          "path": "registry/shell/components/assistant/notice.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/assistant/notice.tsx"
+        },
+        {
+          "path": "registry/shell/components/assistant/proposal-dialog.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/assistant/proposal-dialog.tsx"
+        },
+        {
+          "path": "registry/shell/components/backup-banner.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/backup-banner.tsx"
+        },
+        {
+          "path": "registry/shell/components/brand-mark.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/brand-mark.tsx"
+        },
+        {
+          "path": "registry/shell/components/flash-messages.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/flash-messages.tsx"
+        },
+        {
+          "path": "registry/shell/components/header_icon.ts",
+          "type": "registry:file",
+          "target": "inertia/components/header_icon.ts"
+        },
+        {
+          "path": "registry/shell/components/invite-user-dialog.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/invite-user-dialog.tsx"
+        },
+        {
+          "path": "registry/shell/components/module_icons.ts",
+          "type": "registry:file",
+          "target": "inertia/components/module_icons.ts"
+        },
+        {
+          "path": "registry/shell/components/nav-order-dialog.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/nav-order-dialog.tsx"
+        },
+        {
+          "path": "registry/shell/components/notification-bell.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/notification-bell.tsx"
+        },
+        {
+          "path": "registry/shell/components/occasion-banner.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/occasion-banner.tsx"
+        },
+        {
+          "path": "registry/shell/components/page-tabs.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/page-tabs.tsx"
+        },
+        {
+          "path": "registry/shell/components/page_icons.ts",
+          "type": "registry:file",
+          "target": "inertia/components/page_icons.ts"
+        },
+        {
+          "path": "registry/shell/components/preferences.ts",
+          "type": "registry:file",
+          "target": "inertia/components/preferences.ts"
+        },
+        {
+          "path": "registry/shell/components/rail-link.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/rail-link.tsx"
+        },
+        {
+          "path": "registry/shell/components/shell_navigation.ts",
+          "type": "registry:file",
+          "target": "inertia/components/shell_navigation.ts"
+        },
+        {
+          "path": "registry/shell/components/tasks-button.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/tasks-button.tsx"
+        },
+        {
+          "path": "registry/shell/components/theme.ts",
+          "type": "registry:file",
+          "target": "inertia/components/theme.ts"
+        },
+        {
+          "path": "registry/shell/components/top-navigation.tsx",
+          "type": "registry:file",
+          "target": "inertia/components/top-navigation.tsx"
+        },
+        {
+          "path": "registry/shell/layouts/default.tsx",
+          "type": "registry:file",
+          "target": "inertia/layouts/default.tsx"
+        },
+        {
+          "path": "registry/shell/layouts/workspace.tsx",
+          "type": "registry:file",
+          "target": "inertia/layouts/workspace.tsx"
+        }
+      ]
     }
   ]
 }

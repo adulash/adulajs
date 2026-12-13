@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+* The workspace shell is installed and upgraded through `adula:ui` (#245, ADR 007 addendum).
+  `node ace adula:ui add shell` writes the layouts and the shell components they import, each
+  a target in an explicit allow-list (`SHELL_FILES`, file by file, never a directory). It
+  records their hashes in `ui.lock.json` and refuses to overwrite a customized file until it is
+  reviewed with `--preview` and accepted with `--accept`. It also refuses a target outside the
+  list, a symbolic link and a path that resolves outside the application. `add all` stays the
+  components. `adula:install` records the shell of a system made by `create-adulajs`, and
+  `adula:doctor` reports a changed shell file. The shell reads the company name and logo from
+  the system's own `inertia/brand.ts`, so the creator no longer rewrites it, and the creator
+  no longer runs prettier on a file `adula:ui` recorded.
+  Upgrading a system made earlier: add `inertia/brand.ts` if it has none
+  (`export const brand = { company: '<name>', logo: null }`), preview with
+  `node ace adula:ui add shell --preview`, merge any shell change you made into the new
+  files (the company name the creator wrote into the old layouts now comes from
+  `inertia/brand.ts`), delete the old copies, and run `node ace adula:ui add shell`.
+  This replaces copying the shell files by hand from a new system.
 * Organization unit types are declared (#248, ADR 057 §1). The system's organization module
   declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
   the registry refuses a second declaring module, duplicate or malformed keys and unknown

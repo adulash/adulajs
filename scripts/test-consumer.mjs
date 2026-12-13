@@ -7,10 +7,11 @@ import {
   readFile,
   readdir,
   realpath,
+  rm,
   stat,
   writeFile,
 } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { prepareConsumer, repo, work } from './prepare-consumer.mjs'
 import { nonZero, pnpmCommand, run } from './lib/run.mjs'
 
@@ -226,10 +227,13 @@ for (const name of fixedComponents)
     registry.items.some((item) => item.name === name),
     `Fixed UI component missing from registry: ${name}`
   )
+// `add all` is the components; the workspace shell is asked for by name (#245).
 const registryItems = await Promise.all(
-  registry.items.map(async (item) =>
-    JSON.parse(await readFile(join(registryRoot, `${item.name}.json`), 'utf8'))
-  )
+  registry.items
+    .filter((item) => item.name !== 'shell')
+    .map(async (item) =>
+      JSON.parse(await readFile(join(registryRoot, `${item.name}.json`), 'utf8'))
+    )
 )
 const expectedFiles = [
   ...new Set(registryItems.flatMap((item) => item.files.map((file) => file.target))),
@@ -255,6 +259,32 @@ assert.equal(await digest(lockPath), lockHash, 'Rejected UI update changed its l
 await ace('ui-preview', ['adula:ui', 'add', 'button', '--preview'])
 assert.equal(await digest(button), buttonHash, 'UI preview modified customization')
 assert.equal(await digest(lockPath), lockHash, 'UI preview modified its lock')
+// The shell never replaces a layout the project wrote itself (#245).
+const consumerLayout = join(target, 'inertia/layouts/workspace.tsx')
+await mkdir(dirname(consumerLayout), { recursive: true })
+await writeFile(consumerLayout, 'export default function Workspace() { return null }\n')
+// The starter's own layouts/default.tsx is a project file too: whichever it meets first, the
+// command refuses before writing anything, and every project file keeps its content.
+const shellItem = JSON.parse(await readFile(join(registryRoot, 'shell.json'), 'utf8'))
+const projectShell = new Map()
+for (const file of shellItem.files)
+  if (await exists(join(target, file.target)))
+    projectShell.set(file.target, await digest(join(target, file.target)))
+assert(projectShell.has('inertia/layouts/workspace.tsx'))
+const shellRefused = await ace('ui-shell-protection', ['adula:ui', 'add', 'shell'], {
+  failure: true,
+})
+assert(
+  [...projectShell.keys()].some((file) => shellRefused.includes(`Project customized ${file}`)),
+  `Shell install failed for a reason other than customization protection:\n${shellRefused}`
+)
+for (const [file, hash] of projectShell)
+  assert.equal(await digest(join(target, file)), hash, `Shell install overwrote ${file}`)
+for (const file of shellItem.files)
+  if (!projectShell.has(file.target))
+    assert(!(await exists(join(target, file.target))), `Refused shell install wrote ${file.target}`)
+assert.equal(await digest(lockPath), lockHash, 'Rejected shell install changed the lock')
+await rm(consumerLayout)
 const agentPath = join(target, 'AGENTS.md')
 const designSkillPath = join(target, '.agents/skills/adula-frontend-design/SKILL.md')
 assert.equal(
