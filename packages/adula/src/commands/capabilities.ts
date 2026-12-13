@@ -181,6 +181,7 @@ export const EXTENSION_POINTS = [
   'Outgoing webhooks and the bearer-token /api/v1 API',
   'Typed API client of the bearer-token API: GET /api/v1/client.ts per token, or node ace adula:client into clients/<system>/',
   'Signed inbound webhooks raising inbound.<source>.<event> through the outbox',
+  'Application public surface: app/modules/<app>/public.ts declares what an application offers the others (values to read, checks); other applications import only that file (lint adula/no-cross-module-import), never query its tables (adula:doctor modules.boundaries), and list it in dependsOn',
 ]
 export const OUTSIDE_ADULAJS = [
   'Dynamic fields or a field editor screen',
@@ -191,7 +192,12 @@ export const OUTSIDE_ADULAJS = [
 
 /** The capability catalog read by idea-review: generated, never hand-edited. */
 export function capabilityCatalog(
-  options: { registry?: ResourceRegistry; commands?: string[] } = {}
+  options: {
+    registry?: ResourceRegistry
+    commands?: string[]
+    /** Each module's public.ts exports (#236), read from the project sources. */
+    surfaces?: Record<string, string[]>
+  } = {}
 ) {
   const lines = [
     `# AdulaJS capabilities (${ADULA_VERSION})`,
@@ -237,6 +243,16 @@ export function capabilityCatalog(
     for (const module of modules) {
       lines.push(`### ${module.name} — ${module.label.ar}`, '')
       if (module.dependsOn.length) lines.push(`Depends on: ${module.dependsOn.join(', ')}`, '')
+      const surface = options.surfaces?.[module.name]
+      if (surface)
+        lines.push(
+          `Public surface (app/modules/${module.name}/public.ts): ${
+            surface.length
+              ? surface.map((name) => `\`${name}\``).join(', ')
+              : 'nothing exported yet'
+          }`,
+          ''
+        )
       for (const resource of module.resources)
         lines.push(
           `- \`${resource.name}\` (${resource.label.ar}; ${resource.scoped ? 'scoped' : 'central'}${resource.submittable ? ', submittable' : ''}): ${Object.entries(
