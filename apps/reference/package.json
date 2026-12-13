@@ -90,7 +90,7 @@
     "@aws-sdk/client-s3": "3.1134.0",
     "@aws-sdk/s3-request-presigner": "3.1134.0",
     "@fontsource/ibm-plex-sans-arabic": "5.3.0",
-    "@inertiajs/core": "3.7.1",
+    "@inertiajs/core": "3.7.0",
     "@inertiajs/react": "3.7.0",
     "@jrmc/adonis-attachment": "5.2.1",
     "@jrmc/adonis-mcp": "2.0.0",
