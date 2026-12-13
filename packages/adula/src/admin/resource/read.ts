@@ -191,11 +191,23 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
   for (const { key, link, field } of relatedColumns(resource)) {
     if (!own.has(link)) continue
     const target = ctx.registry.get((resource.fields[link] as { resource: string }).resource)
-    const shown = { ...wireField(key, target.fields[field]) } as Record<string, unknown>
+    // Its definition only to a reader who may read that field at all; others get its label.
+    const readable =
+      target.actions.includes('view') &&
+      ability.can('view', target.name, field) &&
+      actor.permissionLevel >= fieldLevel(target, field)
+    const shown = (
+      readable
+        ? { ...wireField(key, target.fields[field]) }
+        : { type: 'string', label: target.fields[field].label }
+    ) as Record<string, unknown>
     // Display only: nothing of the target's storage, form or query behavior comes along.
     for (const prop of ['column', 'required', 'unique', 'visibleWhen', 'default', 'searchable'])
       delete shown[prop]
-    fields.push({
+    // Right after its link and any earlier column of the same link, as pages order by fields.
+    let at = fields.findIndex((entry) => entry.key === link) + 1
+    while (fields[at]?.relatedColumn?.link === link) at++
+    fields.splice(at, 0, {
       ...shown,
       key,
       sortable: false,
@@ -307,7 +319,8 @@ export async function preload(
     }
     if ((field.type !== 'belongsTo' && field.type !== 'manyToMany') || !records.length) continue
     const target = registry.get(field.resource)
-    if (!ability.can('view', target.name)) continue
+    // As titles(): a resource that offers no view lends no rows, whatever a broad rule grants.
+    if (!target.actions.includes('view') || !ability.can('view', target.name)) continue
     const ids = records
       .filter((record) => key in serialize(resource, record, ability, actor))
       // A manyToMany value is an array of ids; its related rows title every link.
@@ -571,10 +584,16 @@ async function childrenOf(
       ),
       ctx.attachments
     )
+    // Related rows are loaded when asked for, or when the child shows related columns (ADR 062).
+    const linked =
+      options.related || relatedColumns(child).length
+        ? await preload(ctx, child, hydrated, actor)
+        : undefined
+    const serialized = hydrated.map((row) => serialize(child, row, ability, actor))
     result[key] = {
-      rows: hydrated.map((row) => serialize(child, row, ability, actor)),
+      rows: linked ? withRelatedColumns(child, serialized, linked) : serialized,
       hasMore: rows.length > limit,
-      ...(options.related ? { related: await preload(ctx, child, hydrated, actor) } : {}),
+      ...(options.related ? { related: linked } : {}),
     }
   }
   return result

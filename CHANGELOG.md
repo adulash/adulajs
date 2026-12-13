@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Related columns (#262, ADR 062): `list` and `show` accept `'<belongsTo>.<field>'`, for
+  example `list: ['employee', 'employee.jobTitle']`, so an application shows a linked record's
+  field instead of copying it. The value shows only when the reader may view that record and
+  field under the linked resource's own rules, conditions and scope (owner, 2026-12-13);
+  otherwise «غير متاح», the same for a hidden and a missing record. Values load with the
+  related rows, one query per relation, and are display-only (no sort, filter or search).
+  `defineResource` keeps `list`/`show` as own fields and adds `listColumns`/`showColumns`;
+  `describe()` marks the columns with `relatedColumn`.
+
 * Sorting, filtering, searching and grouping refuse a field that a conditional field rule
   covers through a CASL pattern (#244): `fields: ['salary*']` or `['*']` now counts like the
   literal `['salary']`, so the order or membership of rows no longer reveals values the rule

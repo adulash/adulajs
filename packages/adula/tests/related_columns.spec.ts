@@ -46,12 +46,60 @@ const leave = defineResource({
   actions: ['view'],
   validator: { validate: async (data) => data as RecordData },
 })
+// Inline children may show related columns too: a project lists its assignments inline.
+const project = defineResource({
+  name: 'rc_projects',
+  label: { ar: 'المشاريع', en: 'Projects' },
+  model: BaseModel,
+  scoped: false,
+  fields: {
+    title: { type: 'string', label: { ar: 'العنوان', en: 'Title' } },
+    assignments: {
+      type: 'hasMany',
+      resource: 'rc_assignments',
+      foreignKey: 'project',
+      label: { ar: 'التكليفات', en: 'Assignments' },
+    },
+  },
+  list: ['title'],
+  form: ['title'],
+  show: ['title', 'assignments'],
+  actions: ['view'],
+  validator: { validate: async (data) => data as RecordData },
+})
+const assignment = defineResource({
+  name: 'rc_assignments',
+  label: { ar: 'التكليفات', en: 'Assignments' },
+  model: BaseModel,
+  scoped: false,
+  fields: {
+    project: {
+      type: 'belongsTo',
+      resource: 'rc_projects',
+      label: { ar: 'المشروع', en: 'Project' },
+    },
+    employee: {
+      type: 'belongsTo',
+      resource: 'rc_employees',
+      label: { ar: 'الموظف', en: 'Employee' },
+    },
+  },
+  list: ['employee', 'employee.jobTitle'],
+  form: ['employee'],
+  show: ['project', 'employee', 'employee.jobTitle'],
+  actions: ['view'],
+  validator: { validate: async (data) => data as RecordData },
+})
 const modules = (resources: unknown[]) =>
   [{ name: 'rc', label: { ar: 'أعمدة' }, dependsOn: [], resources }] as never
-const registry = new ResourceRegistry().register(modules([employee, leave]))
+const registry = new ResourceRegistry().register(modules([employee, leave, project, assignment]))
 const service = new ResourceService(db, registry)
 
 const leaves: Rule = { subject: 'rc_leaves', action: 'view' }
+const projects: Rule[] = [
+  { subject: 'rc_projects', action: 'view' },
+  { subject: 'rc_assignments', action: 'view' },
+]
 const employees: Rule = { subject: 'rc_employees', action: 'view' }
 const manager = (orgPaths: string[], rules: Rule[] = [leaves, employees]): Actor => ({
   id: 2,
@@ -94,6 +142,12 @@ test.group('Related columns across one belongsTo (ADR 062)', (group) => {
     for (const key of ['atFacility', 'atRegion', 'elsewhere', 'gone'])
       await db('rc_leaves').insert({ ...base, reason: key, employee: ids[key] })
     await db('rc_leaves').insert({ ...base, reason: 'unlinked', employee: null })
+    const [stored] = await db('rc_projects')
+      .insert({ ...base, title: 'p' })
+      .returning('id')
+    ids.project = Number(stored.id)
+    for (const key of ['atFacility', 'elsewhere'])
+      await db('rc_assignments').insert({ ...base, project: ids.project, employee: ids[key] })
   })
 
   test('definitions accept one belongsTo level to a field the target shows', ({ assert }) => {
@@ -182,7 +236,8 @@ test.group('Related columns across one belongsTo (ADR 062)', (group) => {
   test('details carry the declared columns, and the description marks them display-only', async ({
     assert,
   }) => {
-    const leaveId = Number((await db('rc_leaves').where('reason', 'atRegion').first('id')).id)
+    const stored = await db('rc_leaves').where('reason', 'atRegion').first('id')
+    const leaveId = Number(stored.id)
     const shown = await service.show('rc_leaves', leaveId, region)
     assert.equal(shown.data['employee.jobTitle'], 'title-atRegion')
     // The same value, formatted the same way, as the employee's own details show it.
@@ -194,6 +249,11 @@ test.group('Related columns across one belongsTo (ADR 062)', (group) => {
 
     const description = service.describe('rc_leaves', facility)
     assert.deepEqual(description.list, ['reason', 'employee', 'employee.jobTitle'])
+    // Pages order columns by fields: the related column follows its link.
+    assert.deepEqual(
+      description.fields.map((field) => field.key),
+      ['reason', 'employee', 'employee.jobTitle', 'employee.salary']
+    )
     const column = description.fields.find((field) => field.key === 'employee.jobTitle')!
     assert.deepEqual(column.relatedColumn, {
       link: 'employee',
@@ -228,5 +288,45 @@ test.group('Related columns across one belongsTo (ADR 062)', (group) => {
       statements.filter((sql) => /from "rc_employees"/.test(sql)),
       1
     )
+  })
+
+  test('exports and inline children show the same values, «غير متاح» included', async ({
+    assert,
+  }) => {
+    const csv = await service.export('rc_leaves', facility, { sort: 'id' })
+    const [header, ...lines] = csv.content.slice(1).trim().split(/\r\n/)
+    assert.include(header, 'المسمى الوظيفي')
+    assert.isTrue(lines.some((line) => line.includes('title-atFacility')))
+    assert.isTrue(lines.some((line) => line.includes('غير متاح')))
+    assert.isFalse(lines.some((line) => line.includes('title-elsewhere')))
+    const xlsx = await service.exportXlsx('rc_leaves', facility, { sort: 'id' })
+    assert.isAbove(xlsx.content.length, 0)
+
+    const children = await service.children(
+      'rc_projects',
+      ids.project,
+      manager(['1.2.4'], [...projects, employees])
+    )
+    assert.deepEqual(
+      children.assignments.rows.map((row) =>
+        'employee.jobTitle' in row ? row['employee.jobTitle'] : 'غير متاح'
+      ),
+      ['title-atFacility', 'غير متاح']
+    )
+  })
+
+  test('a reader who may not read the linked field gets only its label', ({ assert }) => {
+    const blind = manager(['1'], [leaves])
+    const column = service
+      .describe('rc_leaves', blind)
+      .fields.find((field) => field.key === 'employee.jobTitle')!
+    assert.deepEqual(Object.keys(column).sort(), [
+      'filterable',
+      'key',
+      'label',
+      'relatedColumn',
+      'sortable',
+      'type',
+    ])
   })
 })

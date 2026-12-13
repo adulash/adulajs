@@ -38,10 +38,18 @@ export type XlsxExport = {
 }
 
 /** The rows of one export, before they are written as CSV or xlsx. */
-type ExportCell = { field: Field; text: string; raw: JsonValue | undefined }
+type ExportCell = {
+  field: Field
+  text: string
+  raw: JsonValue | undefined
+  /** A related column the reader may not view (ADR 062): written as text, never empty. */
+  unavailable?: true
+}
 type CollectedExport = {
   resource: Resource
   keys: string[]
+  /** The header label of each column, related columns included (ADR 062). */
+  labels: string[]
   /** One entry per record: the field, its display text and its stored value per column. */
   rows: ExportCell[][]
   /** Records the export in the activity log with its format. */
@@ -64,8 +72,10 @@ async function collectExport(
   const readable = new Map(description.fields.map((field) => [field.key, field]))
   // Hidden fields are left out, not blanked; inline children have no single value.
   const keys = description.list.filter(
-    (key) => readable.has(key) && resource.fields[key].type !== 'hasMany'
+    (key) => readable.has(key) && readable.get(key)!.type !== 'hasMany'
   )
+  // A column's field: the resource's own, or the linked field a related column shows (ADR 062).
+  const fieldOf = (key: string) => (resource.fields[key] ?? readable.get(key)) as Field
   const query: ListOptions = {
     search: options.search,
     sort: options.sort,
@@ -103,7 +113,7 @@ async function collectExport(
   } while (cursor)
 
   const groups = keys.flatMap((key) => {
-    const field = resource.fields[key]
+    const field = fieldOf(key)
     return field.type === 'lookup' ? [field.group] : []
   })
   const lookupLabels = new Map<string, string>()
@@ -121,7 +131,10 @@ async function collectExport(
     })
   const rows = records.map((record) =>
     keys.map((key) => {
-      const field = resource.fields[key]
+      const field = fieldOf(key)
+      // A related value the reader may not view reads as on screen, not as an empty value.
+      if (readable.get(key)?.relatedColumn && !(key in record))
+        return { field, text: RELATED_UNAVAILABLE, raw: null, unavailable: true as const }
       return { field, text: display(key, field, record[key]), raw: record[key] }
     })
   )
@@ -149,8 +162,12 @@ async function collectExport(
       },
     })
   }
-  return { resource, keys, rows, audit }
+  const labels = keys.map((key) => labelText(fieldOf(key).label))
+  return { resource, keys, labels, rows, audit }
 }
+
+/** The cell of a related column the reader may not view (ADR 062), as pages show it. */
+const RELATED_UNAVAILABLE = 'غير متاح'
 
 /**
  * The currently filtered list as CSV; see ResourceService.export. The rows, limit and audit
@@ -162,9 +179,9 @@ export async function exportCsv(
   actor: Actor,
   options: ExportOptions = {}
 ): Promise<CsvExport> {
-  const { resource, keys, rows, audit } = await collectExport(ctx, name, actor, options)
+  const { resource, labels, rows, audit } = await collectExport(ctx, name, actor, options)
   const lines = [
-    keys.map((key) => csvCell(labelText(resource.fields[key].label), true)).join(','),
+    labels.map((label) => csvCell(label, true)).join(','),
     ...rows.map((row) => row.map((cell) => csvCell(cell.text, textual(cell.field))).join(',')),
   ]
   await audit('csv')
@@ -188,9 +205,9 @@ export async function exportXlsx(
   actor: Actor,
   options: ExportOptions = {}
 ): Promise<XlsxExport> {
-  const { resource, keys, rows, audit } = await collectExport(ctx, name, actor, options)
-  const header: Cell[] = keys.map((key) => ({
-    value: guardFormula(labelText(resource.fields[key].label)),
+  const { resource, labels, rows, audit } = await collectExport(ctx, name, actor, options)
+  const header: Cell[] = labels.map((label) => ({
+    value: guardFormula(label),
     fontWeight: 'bold',
   }))
   const data: SheetData = [header, ...rows.map((row) => row.map(xlsxCell))]
@@ -223,7 +240,8 @@ function sheetName(label: string) {
 const NUMERIC = new Set(['integer', 'decimal', 'percent'])
 
 /** One typed xlsx cell; anything that is not a safe number or date stays guarded text. */
-function xlsxCell({ field, text, raw }: ExportCell): Cell {
+function xlsxCell({ field, text, raw, unavailable }: ExportCell): Cell {
+  if (unavailable) return text
   if (raw === null || raw === undefined || raw === '') return null
   if (NUMERIC.has(field.type)) {
     const value = typeof raw === 'number' ? raw : Number(raw)

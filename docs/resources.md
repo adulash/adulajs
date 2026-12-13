@@ -166,6 +166,19 @@ records arrive as they were. An unchanged value is never re-checked, so a record
 linked to a target that no longer matches still saves, and its edit form keeps showing that
 target. List filters, reads and the target's own list are not limited.
 
+### Related columns
+
+`list` and `show` may name one field of a linked record across one `belongsTo`:
+`list: ['employee', 'employee.jobTitle']` (ADR 062). The value shows only when the reader may
+view that linked record and field under the linked resource's own rules, relation conditions
+and organization scope; otherwise the row carries no key and pages show «غير متاح», the same
+for a hidden record and a missing one. The values load with the related rows, one query per
+relation. The target field must be one the target itself shows (its `serialize`, or `list` and
+`show`) and of a type that displays without another lookup (string, text, email, phone, url,
+integer, decimal, money, percent, date, datetime, boolean or enum). Related columns cannot be
+sorted, filtered or searched. `resource.list` and `resource.show` keep the own field keys;
+the declared order is in `listColumns` and `showColumns`.
+
 ### Related records
 
 A `belongsTo` field may declare `related: { label }`: the target's record dialog then lists the
