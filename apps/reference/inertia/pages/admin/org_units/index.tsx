@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
+import { Link } from '@adonisjs/inertia/react'
 import { CornerDownLeft, Hash, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import type { OrgUnitNode, OrgUnitTypeOption } from 'adula'
 import Workspace from '~/layouts/workspace'
@@ -127,7 +128,9 @@ export default function OrgUnitsIndex({ units, types }: Props) {
           >
             <span className="min-w-48 flex-1">
               <strong className="block">
-                {unit.name}
+                <Link href={`/admin/org-units/${unit.id}`} className="hover:underline">
+                  {unit.name}
+                </Link>
                 {unit.code && (
                   <Badge variant="secondary" className="ms-2 font-mono" dir="ltr">
                     {unit.code}

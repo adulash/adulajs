@@ -274,6 +274,17 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
     }
   },
   // The next review may not be in the past (#115): a day well after today in any zone.
+  facility_profiles: async ({ orgUnitId, unique }) => {
+    const unit = await facilityUnder(orgUnitId, unique)
+    const values = { tradeName: `منشأة ${unique}`, beds: 20, licenseExpiry: '2027-06-30' }
+    return {
+      input: { ...values, orgUnitId: unit },
+      expected: values,
+      // The unit stays the one the profile was created for (E_PROFILE_UNIT_FIXED otherwise).
+      update: { ...values, beds: 25, orgUnitId: unit },
+      updated: { ...values, beds: 25 },
+    }
+  },
   supplier_evaluations: async ({ userId, orgUnitId, unique }) => {
     const runtime = adula()
     const actor = await runtime.actors.load(userId)
@@ -297,6 +308,26 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       updated: { ...values, notes: `تقييم محدث ${unique}` },
     }
   },
+}
+/**
+ * A unit profile holds one live record per unit of its types (ADR 057 §2): each contract
+ * record gets its own facility under the contract's unit, so the writer's scope covers it.
+ */
+async function facilityUnder(orgUnitId: number, unique: string) {
+  const knex = db.connection().getWriteClient()
+  const parent = await knex('org_units').where('id', orgUnitId).first('path')
+  const [unit] = await knex('org_units')
+    .insert({
+      name: `منشأة العقد ${unique}`,
+      type: 'facility',
+      parent_id: orgUnitId,
+      path: `${parent.path}.f${unique.replaceAll('-', '_')}`,
+    })
+    .returning('id')
+  await knex('org_units')
+    .where('id', unit.id)
+    .update({ path: `${parent.path}.${unit.id}` })
+  return Number(unit.id)
 }
 /** Supplier codes are unique per unit; the contract creates several in one unit. */
 let supplierCodes = Math.floor(Math.random() * 5000)

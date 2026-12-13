@@ -70,11 +70,15 @@ export function fieldSnapshot(field: Field): Field {
  * create-migration embeds it. Labels are kept so the migration stays readable.
  */
 export function resourceSnapshot(
-  resource: Pick<Resource, 'name' | 'scoped' | 'version' | 'submittable' | 'fields' | 'unique'>
+  resource: Pick<
+    Resource,
+    'name' | 'scoped' | 'version' | 'submittable' | 'fields' | 'unique' | 'orgUnitProfile'
+  >
 ) {
   return {
     name: resource.name,
     scoped: resource.scoped,
+    ...(resource.orgUnitProfile ? { orgUnitProfile: {} } : {}),
     ...(resource.version ? { version: true } : {}),
     ...(resource.submittable ? { submittable: true } : {}),
     ...(resource.unique?.length ? { unique: resource.unique.map((keys) => [...keys]) } : {}),
