@@ -135,6 +135,22 @@ export default class Install extends BaseCommand {
       const ui = await this.kernel.exec('adula:ui', ['add', 'all'])
       if (ui.exitCode)
         throw new Error('UI installation failed; existing project customizations require review')
+      // A system created from create-adulajs carries the workspace shell; recording it in
+      // ui.lock.json lets adula:ui upgrade it and adula:doctor see its changes (#245).
+      let shell = false
+      try {
+        await access(this.app.makePath('inertia/layouts/workspace.tsx'))
+        shell = true
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      if (shell) {
+        const installed = await this.kernel.exec('adula:ui', ['add', 'shell'])
+        if (installed.exitCode)
+          throw new Error(
+            'Shell installation failed; existing project customizations require review'
+          )
+      }
     }
     this.logger.success('Core installation complete. Run adula:doctor.')
   }

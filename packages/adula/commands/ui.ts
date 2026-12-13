@@ -1,10 +1,16 @@
 import { BaseCommand, args, flags } from '@adonisjs/core/ace'
 import { createRequire } from 'node:module'
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises'
-import { dirname, join, resolve, relative, isAbsolute } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { spawn } from 'node:child_process'
 import { digest } from '../src/commands/agent_assets.js'
 import { ensureAdulaCssEntry } from './ui_css.js'
+import {
+  SHELL_ITEM,
+  assertInstallTarget,
+  assertNoSourceDirectory,
+  assertRegistryItem,
+} from '../src/commands/ui_targets.js'
 
 type Item = {
   name: string
@@ -20,7 +26,8 @@ type Lock = {
 
 export default class Ui extends BaseCommand {
   static commandName = 'adula:ui'
-  static description = 'Install reviewed RTL components through the project-owned shadcn registry'
+  static description =
+    'Install reviewed RTL components, or the workspace shell, through the project-owned shadcn registry'
   @args.string() declare action: string
   @args.string() declare component: string
   @flags.boolean({ description: 'Show shadcn changes without modifying UI files' })
@@ -31,10 +38,11 @@ export default class Ui extends BaseCommand {
   declare accept: boolean
   async run() {
     if (this.action !== 'add')
-      throw new Error('Usage: adula:ui add <component|all> [--preview|--accept]')
+      throw new Error('Usage: adula:ui add <component|all|shell> [--preview|--accept]')
     if (this.preview && this.accept) throw new Error('Use either --preview or --accept, not both')
     if (this.app.inProduction) throw new Error('Install UI components in the source checkout')
     const root = this.app.makePath()
+    await assertNoSourceDirectory(root)
     const require = createRequire(this.app.makeURL('package.json'))
     const uiRoot = dirname(require.resolve('@adula/ui/package.json'))
     const manifest = JSON.parse(await readFile(join(uiRoot, 'build/manifest.json'), 'utf8'))
@@ -46,10 +54,16 @@ export default class Ui extends BaseCommand {
       if (collected.has(name)) return
       if (!available.has(name)) throw new Error(`Unreviewed registry dependency: ${name}`)
       const item: Item = JSON.parse(await readFile(join(uiRoot, 'build', `${name}.json`), 'utf8'))
+      assertRegistryItem(name, item, manifest.dependencies)
       collected.set(name, item)
       for (const dependency of item.registryDependencies ?? []) await load(dependency)
     }
-    for (const name of this.component === 'all' ? available : [this.component]) await load(name)
+    // `all` is the components; the shell replaces project layouts, so it is asked for by name.
+    const requested =
+      this.component === 'all'
+        ? [...available].filter((name) => name !== SHELL_ITEM)
+        : [this.component]
+    for (const name of requested) await load(name)
     let lock: Lock = {
       version: manifest.version,
       adulaCompatibility: manifest.adulaCompatibility,
@@ -63,17 +77,15 @@ export default class Ui extends BaseCommand {
     const customized = new Map<string, string>()
     for (const item of collected.values())
       for (const file of item.files) {
-        const path = resolve(root, file.target)
-        const local = relative(root, path)
-        if (
-          local.startsWith('..') ||
-          isAbsolute(local) ||
-          !file.target.startsWith('inertia/components/ui/')
-        )
-          throw new Error('Registry files must stay in inertia/components/ui')
+        const path = await assertInstallTarget(root, file)
         try {
           const current = await readFile(path, 'utf8')
-          if (digest(current) !== lock.files[file.target]?.hash) {
+          // A file equal to what the registry brings is not a customization: a system that
+          // already has the current shell records it without a review.
+          if (
+            digest(current) !== lock.files[file.target]?.hash &&
+            digest(current) !== digest(file.content)
+          ) {
             // --accept is the documented end of a review: the developer merged by hand,
             // so the file stays exactly as it is and only its recorded hash moves.
             if (this.accept) customized.set(file.target, current)

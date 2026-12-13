@@ -208,6 +208,47 @@ test.group('Doctor filesystem diagnostics', (group) => {
     assert.equal(result[0].check, 'ui.registry')
   })
 
+  test('the workspace shell in the lock is checked like the components (#245)', async ({
+    assert,
+  }) => {
+    await installUi()
+    const shell = 'inertia/layouts/workspace.tsx'
+    const layout = 'export default function Workspace() {}\n'
+    await put(shell, layout)
+    const lock = JSON.parse(await readFile(join(root, 'ui.lock.json'), 'utf8'))
+    lock.files[shell] = { hash: digest(layout), component: 'shell' }
+    await put('ui.lock.json', JSON.stringify(lock))
+    const status = async () => {
+      const findings = await diagnoseUi(root)
+      return Object.fromEntries(findings.map((finding) => [finding.check, finding]))
+    }
+    const clean = await status()
+    assert.equal(clean['ui.customizations'].status, 'pass')
+    // A project change to a shell file is a customization to review before an update.
+    await put(shell, layout + '// Project-owned customization\n')
+    const changed = await status()
+    assert.equal(changed['ui.customizations'].status, 'warn')
+    assert.include(changed['ui.pages'].message, shell)
+    // A lock entry for a project file the shell does not name is refused, not trusted.
+    for (const file of [
+      'inertia/layouts/other.tsx',
+      'inertia/pages/home.tsx',
+      'inertia/brand.ts',
+    ]) {
+      await put(file, layout)
+      const unsafe = JSON.parse(await readFile(join(root, 'ui.lock.json'), 'utf8'))
+      unsafe.files[file] = { hash: digest(layout), component: 'shell' }
+      await put('ui.lock.json', JSON.stringify(unsafe))
+      const result = await diagnoseUi(root)
+      assert.deepEqual(
+        result.map((finding) => finding.check),
+        ['ui.registry'],
+        file
+      )
+      await put('ui.lock.json', JSON.stringify(lock))
+    }
+  })
+
   test('does not read UI component contents through a directory linked outside the consumer', async ({
     assert,
   }) => {

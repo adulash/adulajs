@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { readFile, writeFile, mkdir, open, readdir, access } from 'node:fs/promises'
 import { dirname, join, resolve, delimiter } from 'node:path'
@@ -205,6 +206,22 @@ try {
     /company identity/i
   )
   assert.match(await readFile(join(target, 'inertia/components/ui/dialog.tsx'), 'utf8'), /Dialog/)
+  // The workspace shell is recorded like the components, so adula:ui can upgrade it and
+  // adula:doctor sees a change to it (#245); the creator left every shell file as delivered.
+  const uiLock = JSON.parse(await readFile(join(target, 'ui.lock.json'), 'utf8'))
+  const shellItem = JSON.parse(
+    await readFile(join(root, 'packages/ui/build/shell.json'), 'utf8')
+  )
+  for (const file of shellItem.files) {
+    const installed = await readFile(join(target, file.target), 'utf8')
+    assert.equal(uiLock.files[file.target]?.component, 'shell', file.target)
+    assert.equal(
+      uiLock.files[file.target].hash,
+      createHash('sha256').update(installed.replace(/\r\n/g, '\n')).digest('hex'),
+      `${file.target} changed after its hash was recorded`
+    )
+    assert.equal(installed, file.content, `${file.target} differs from the registry`)
+  }
   assert(
     !JSON.stringify(
       JSON.parse(await readFile(join(root, 'packages/create-adulajs/build/template.json'), 'utf8'))

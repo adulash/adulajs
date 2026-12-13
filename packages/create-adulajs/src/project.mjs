@@ -217,7 +217,7 @@ export async function renderProject(target, template, { name, identity, packageF
   if (files['inertia/components/brand-mark.tsx'] === undefined)
     throw new Error('The template has no inertia/components/brand-mark.tsx (the company mark)')
   // The shells declare names of their own (the saved appearance is a local `brand`), so the
-  // creator's identity enters under a name no template file uses.
+  // identity enters them, and app.tsx, under a name no template file uses.
   const alias = 'companyBrand'
   // Each rewrite must land: a template that lost an anchor would keep the reference brand.
   const rewrite = (path, source, anchor, replacement) => {
@@ -227,25 +227,16 @@ export async function renderProject(target, template, { name, identity, packageF
       ? source.replaceAll(anchor, replacement)
       : source.replace(anchor, replacement)
   }
+  // The shells read the identity from inertia/brand.ts (#245), so they stay byte for byte the
+  // registry's and adula:ui can upgrade them; a template whose shell lost that import would
+  // show the reference company, so it is refused.
   for (const path of [
     'inertia/layouts/default.tsx',
     'inertia/layouts/workspace.tsx',
     'inertia/components/brand-mark.tsx',
   ]) {
-    if (new RegExp(`\\b${alias}\\b`).test(files[path]))
-      throw new Error(`The template's ${path} already uses the name ${alias}`)
-    // The fallback name, shown while no appearance identity is saved; a saved one still wins.
-    files[path] =
-      `import { brand as ${alias} } from '~/brand'\n` +
-      (path === 'inertia/components/brand-mark.tsx'
-        ? // The company mark's letter, whatever its indentation (tests/brand-anchors.test.mjs).
-          rewrite(
-            path,
-            files[path],
-            /^([ \t]*)أ$/m,
-            `$1{${alias}.logo ? <img src={${alias}.logo} alt="" className="size-full object-contain" /> : ${alias}.company.charAt(0)}`
-          )
-        : rewrite(path, files[path], '>أدولا<', `>{${alias}.company}<`))
+    if (!files[path]?.startsWith(`import { brand as ${alias} } from '../brand'\n`))
+      throw new Error(`The template's ${path} has no brand anchor (an import of ../brand)`)
   }
   files['inertia/app.tsx'] =
     `import { brand as ${alias} } from './brand'\n` +
