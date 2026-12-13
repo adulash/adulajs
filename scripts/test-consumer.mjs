@@ -263,15 +263,26 @@ assert.equal(await digest(lockPath), lockHash, 'UI preview modified its lock')
 const consumerLayout = join(target, 'inertia/layouts/workspace.tsx')
 await mkdir(dirname(consumerLayout), { recursive: true })
 await writeFile(consumerLayout, 'export default function Workspace() { return null }\n')
-const layoutHash = await digest(consumerLayout)
+// The starter's own layouts/default.tsx is a project file too: whichever it meets first, the
+// command refuses before writing anything, and every project file keeps its content.
+const shellItem = JSON.parse(await readFile(join(registryRoot, 'shell.json'), 'utf8'))
+const projectShell = new Map()
+for (const file of shellItem.files)
+  if (await exists(join(target, file.target)))
+    projectShell.set(file.target, await digest(join(target, file.target)))
+assert(projectShell.has('inertia/layouts/workspace.tsx'))
 const shellRefused = await ace('ui-shell-protection', ['adula:ui', 'add', 'shell'], {
   failure: true,
 })
 assert(
-  shellRefused.includes('Project customized inertia/layouts/workspace.tsx'),
-  'Shell install failed for a reason other than customization protection'
+  [...projectShell.keys()].some((file) => shellRefused.includes(`Project customized ${file}`)),
+  `Shell install failed for a reason other than customization protection:\n${shellRefused}`
 )
-assert.equal(await digest(consumerLayout), layoutHash, 'Shell install overwrote a project layout')
+for (const [file, hash] of projectShell)
+  assert.equal(await digest(join(target, file)), hash, `Shell install overwrote ${file}`)
+for (const file of shellItem.files)
+  if (!projectShell.has(file.target))
+    assert(!(await exists(join(target, file.target))), `Refused shell install wrote ${file.target}`)
 assert.equal(await digest(lockPath), lockHash, 'Rejected shell install changed the lock')
 await rm(consumerLayout)
 const agentPath = join(target, 'AGENTS.md')
