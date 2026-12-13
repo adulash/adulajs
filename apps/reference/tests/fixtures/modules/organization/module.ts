@@ -1,7 +1,8 @@
 import type { Module } from 'adula'
 
 /**
- * The system's organization application: it declares the unit types (ADR 057 §1). `root` and
+ * The system's organization application: it declares the unit types (ADR 057 §1) and where a
+ * unit code is unique (§3). `root` and
  * `department` keep the units the other suites create valid; region → facility → clinic is
  * the ADR's example of allowed parents.
  */
@@ -18,4 +19,6 @@ export default {
     { key: 'facility', label: { ar: 'منشأة', en: 'Facility' }, parents: ['region'] },
     { key: 'clinic', label: { ar: 'عيادة', en: 'Clinic' }, parents: ['facility'] },
   ],
+  // One code names one unit in the whole system (ADR 057 §3), the kit index.
+  orgUnitCode: { unique: 'system' },
 } satisfies Module

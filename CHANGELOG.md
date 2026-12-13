@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* Organization units carry a code (#250, ADR 057 §3). The kit migration adds `org_units.code`
+  (1–32 characters without spaces, compared without case) with a unique index for one code
+  per system. The organization module may declare `orgUnitCode: { unique: 'type' }` instead;
+  `node ace adula:resource:migration org_units` then writes the project migration that
+  replaces the index, refusing to run while units share a code in the new scope.
+  `OrgUnitsAdmin.setCode` sets or clears a code (`409 E_ORG_CODE_TAKEN`, `422 E_ORG_CODE`) and
+  logs `{ from, to }`; `create` accepts a code and a retype keeps codes unique per type.
+  `adula:doctor` adds `org.code_scope`. The tree, unit pickers and the structure screen show
+  the code; the screen gains «رمز الوحدة» (`POST /admin/org-units/:id/code`) and a code field
+  on creation. Systems created earlier copy the structure page, its controller and the route.
 * Organization unit types are declared (#248, ADR 057 §1). The system's organization module
   declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
   the registry refuses a second declaring module, duplicate or malformed keys and unknown

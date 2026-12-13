@@ -535,6 +535,24 @@ test.group('Administration screens in the browser', (group) => {
     assert.equal(row.type, 'region')
   })
 
+  test('a unit code is set through its dialog and shown in the tree (ADR 057 §3)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const code = `B${unique}`
+    await browserContext.loginAs(admin)
+    const page = await visit('/admin/org-units')
+    await page.getByRole('button', { name: `رمز ${moving}`, exact: true }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.getByLabel('الرمز', { exact: true }).fill(code)
+    await page.getByRole('button', { name: 'حفظ', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await page.getByText(code, { exact: true }).waitFor()
+    const row = await knex()('org_units').where('id', movingId).first()
+    assert.equal(row.code, code)
+  })
+
   test('own administrator grant requires confirmation and cannot be removed', async ({
     browserContext,
     visit,

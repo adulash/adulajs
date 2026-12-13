@@ -11,6 +11,7 @@ import {
   resourceAddition,
   schemaDrift,
 } from '../src/database/schema_diff.js'
+import { orgUnitCodeIndexScope, orgUnitCodeMigrationSource } from '../src/database/org_unit_code.js'
 
 /**
  * Writes an additive migration with what the database lacks for a resource: new
@@ -22,12 +23,14 @@ export default class ResourceMigration extends BaseCommand {
   static description =
     'Write an additive migration for the columns, join tables and unique indexes a resource table lacks'
   static options = { startApp: true }
-  @args.string({ description: 'Resource name' }) declare name: string
+  @args.string({ description: 'Resource name, or org_units for the unit code index' })
+  declare name: string
   async run() {
     const { default: db } = await import('@adonisjs/lucid/services/db')
     const { registry } = (await this.app.import('#start/modules')) as {
       registry: ResourceRegistry
     }
+    if (this.name === 'org_units') return this.orgUnitCode(db, registry)
     let resource
     try {
       resource = registry.get(this.name)
@@ -85,6 +88,34 @@ export default class ResourceMigration extends BaseCommand {
       }
     )
     for (const line of describeDrift(drift)) this.logger.info(line)
+    this.logger.success(file)
+    this.logger.info('Review the migration, then run migration:run after the deployment backup.')
+  }
+
+  /**
+   * The unit code index in the declared scope (ADR 057 §3): writes a project migration under
+   * database/migrations when the live index differs from `orgUnitCode.unique`.
+   */
+  private async orgUnitCode(
+    db: typeof import('@adonisjs/lucid/services/db').default,
+    registry: ResourceRegistry
+  ) {
+    const scope = registry.orgUnitCodeScope()
+    const client = db.connection().getWriteClient()
+    const live = await orgUnitCodeIndexScope(client)
+    if (live === 'missing' && !(await client.schema.hasColumn('org_units', 'code'))) {
+      this.logger.error('org_units has no code column yet: run node ace migration:run first.')
+      this.exitCode = 1
+      return
+    }
+    if (live === scope) {
+      this.logger.info(`org_units: the code index is already unique per ${scope}.`)
+      return
+    }
+    const file = `database/migrations/${Date.now()}_org_unit_code_${scope}.ts`
+    await mkdir(this.app.makePath('database/migrations'), { recursive: true })
+    await writeFile(this.app.makePath(file), orgUnitCodeMigrationSource(scope), { flag: 'wx' })
+    this.logger.info(`org_units: the code index is ${live}; orgUnitCode.unique is '${scope}'.`)
     this.logger.success(file)
     this.logger.info('Review the migration, then run migration:run after the deployment backup.')
   }

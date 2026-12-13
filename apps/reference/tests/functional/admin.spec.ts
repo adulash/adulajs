@@ -621,6 +621,48 @@ test.group('Core administration screens', (group) => {
     assert.include([403, 404], refused.status())
   })
 
+  test('a unit code is unique in the system and shown with the unit (ADR 057 §3)', async ({
+    client,
+    assert,
+  }) => {
+    const code = `C${unique}`.slice(0, 32)
+    const first = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: 'وحدة مرمزة',
+      type: 'department',
+      code,
+    })
+    first.assertStatus(200)
+    const firstId: number = first.body().data.id
+    const second = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: 'وحدة ثانية',
+      type: 'department',
+    })
+    const secondId: number = second.body().data.id
+    const taken = await asJson(
+      client.post(`/admin/org-units/${secondId}/code`).loginAs(admin)
+    ).json({ code: code.toLowerCase() })
+    taken.assertStatus(409)
+    assert.equal(taken.body().error.code, 'E_ORG_CODE_TAKEN')
+    const invalid = await asJson(
+      client.post(`/admin/org-units/${secondId}/code`).loginAs(admin)
+    ).json({ code: 'A B' })
+    invalid.assertStatus(422)
+    const cleared = await asJson(
+      client.post(`/admin/org-units/${firstId}/code`).loginAs(admin)
+    ).json({ code: '' })
+    cleared.assertStatus(200)
+    const set = await asJson(client.post(`/admin/org-units/${secondId}/code`).loginAs(admin)).json({
+      code,
+    })
+    set.assertStatus(200)
+    const tree = await asJson(client.get('/admin/org-units').loginAs(admin))
+    const units = tree.body().data as { id: number; code: string | null }[]
+    assert.equal(units.find((unit) => unit.id === secondId)?.code, code)
+    assert.isNull(units.find((unit) => unit.id === firstId)?.code)
+  })
+
   test('users are searched, given roles and memberships, disabled and enabled', async ({
     client,
     assert,

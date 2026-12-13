@@ -565,6 +565,12 @@ export type Module = {
    * organization application, may declare them; without any, types stay free text.
    */
   orgUnitTypes?: readonly OrgUnitType[]
+  /**
+   * Where a unit code is unique (ADR 057 §3): `'system'`, one code names one unit in the whole
+   * system (the default), or `'type'`, one per unit type. Declared by the module that declares
+   * `orgUnitTypes`.
+   */
+  orgUnitCode?: { unique: 'system' | 'type' }
   /** Versioned workflows of this module's submittable resources (phase 4). */
   workflows?: readonly WorkflowDefinition[]
   /**

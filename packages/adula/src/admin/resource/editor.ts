@@ -28,6 +28,9 @@ import {
 import { describe, show, titler } from './read.js'
 import { list } from './query.js'
 
+/** A unit's code, read even before the kit migration that adds the column (ADR 057 §3). */
+const UNIT_CODE = "to_jsonb(org_units) ->> 'code' AS code"
+
 /** Options of relationOptions(). */
 export type RelationOptionsRequest = {
   id?: number
@@ -234,10 +237,12 @@ export async function editor(
           })
           .orderBy('path')
           .limit(100)
-          .select('id', 'name')
+          .select('id', 'name', db.raw(UNIT_CODE))
       : []
   if (record?.orgUnitId && !units.some((unit) => Number(unit.id) === Number(record.orgUnitId))) {
-    const current = await db('org_units').where('id', Number(record.orgUnitId)).first('id', 'name')
+    const current = await db('org_units')
+      .where('id', Number(record.orgUnitId))
+      .first('id', 'name', db.raw(UNIT_CODE))
     if (current) units.push(current)
   }
   const defaults: SerializedRecord = {}
@@ -333,7 +338,11 @@ export async function editor(
     inline,
     options,
     relationSearch,
-    orgUnits: units.map((row) => ({ value: String(row.id), label: String(row.name) })),
+    // The code follows the name, so a picker search finds a unit by either (ADR 057 §3).
+    orgUnits: units.map((row) => ({
+      value: String(row.id),
+      label: row.code ? `${String(row.name)} (${String(row.code)})` : String(row.name),
+    })),
     scoped: resource.scoped,
     /** The belongsTo field whose record decides the unit; the form shows no unit picker. */
     scopeFrom: resource.scope?.from ?? null,

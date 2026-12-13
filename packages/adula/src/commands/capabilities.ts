@@ -179,6 +179,7 @@ export const EXTENSION_POINTS = [
   'Page override: inertia/pages/<resource>/{index,form,show}.tsx replaces the generated page',
   'Application pages: Module.pages [{ key, label, route under /<module>, resource, action, icon }] are the first tabs of the application, before its resource lists (Module.tabs may interleave them); the sidebar shows one entry per application (ResourceService.applications, beside navigation)',
   'Organization unit types: the organization module alone declares Module.orgUnitTypes [{ key, label, parents? }] (ADR 057); creating, moving and OrgUnitsAdmin.retype check the declared type and its allowed parents, and adula:doctor reports org.types and org.type_parents; no application keeps a type or a hierarchy of its own',
+  'Organization unit codes: org_units.code, unique per system or per type (Module.orgUnitCode.unique, ADR 057); OrgUnitsAdmin.setCode, adula:resource:migration org_units for the index, adula:doctor org.code_scope',
   'Application shortcuts: Module.links [{ module, tab?, label? }] show at the end of the tab row of the application, each only to users who may open its target (resolved in ResourceService.applications)',
   'Create links with defaults: /resources/<resource>/create?defaults[field]=value',
   'Domain events <module>.<resource>.{created,updated,deleted,submitted,cancelled,amended} with idempotent listeners',
