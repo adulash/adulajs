@@ -519,6 +519,16 @@ export type ModuleLink = {
   /** The link text; the target tab's label, or the target application's, by default. */
   label?: Label
 }
+/**
+ * A declared organization unit type (ADR 057 §1). `key` is what `org_units.type` stores.
+ * `parents` lists the types a unit of this type may sit under, `null` for a root; omitted,
+ * any parent and the root are allowed.
+ */
+export type OrgUnitType = {
+  key: string
+  label: Label
+  parents?: readonly (string | null)[]
+}
 /** One application of a system, exported by `app/modules/<name>/module.ts`. */
 export type Module = {
   /** Module (application) name: its folder under app/modules. */
@@ -550,6 +560,11 @@ export type Module = {
    * shows at the end of the application's tab row when the user may open its target.
    */
   links?: readonly ModuleLink[]
+  /**
+   * The system's organization unit types (ADR 057 §1). Exactly one module, the system's
+   * organization application, may declare them; without any, types stay free text.
+   */
+  orgUnitTypes?: readonly OrgUnitType[]
   /** Versioned workflows of this module's submittable resources (phase 4). */
   workflows?: readonly WorkflowDefinition[]
   /**

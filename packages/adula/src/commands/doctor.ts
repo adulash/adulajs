@@ -6,7 +6,7 @@ import { agentAssets, managedRules, digest } from './agent_assets.js'
 import { columnName, joinTable } from '../resource/define_resource.js'
 import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 import type { Knex } from 'knex'
-import type { Field, Module, Resource } from '../resource/types.js'
+import type { Field, Module, OrgUnitType, Resource } from '../resource/types.js'
 import { FRAMEWORK_PATHS } from '../resource/registry.js'
 import type { Rule } from '../auth/ability.js'
 import { describeDrift, inSync, migratable, schemaDrift } from '../database/schema_diff.js'
@@ -671,4 +671,58 @@ export async function diagnosePersonSchema(db: Knex): Promise<Finding> {
     status: 'warn',
     message: `${missing ? 'users.sign_in_enabled is missing' : `users ${required.join(' and ')} still required`}: every user keeps sign-in and persons without it cannot be added. Copy the starter migration database/migrations/1790000004000_users_sign_in.ts from a new system, then run node ace migration:run`,
   }
+}
+
+/**
+ * The organization tree against the declared unit types (ADR 057 §1): `org.types` fails
+ * when a unit has a type no module declares, and `org.type_parents` when a unit sits under
+ * a parent its type does not allow. Without declared types both pass with a note, and the
+ * type stays free text. The remedy is `OrgUnitsAdmin.retype` (or a move); nothing is
+ * rewritten automatically.
+ */
+export async function diagnoseOrgUnitTypes(
+  db: Knex,
+  types: readonly OrgUnitType[] | undefined
+): Promise<Finding[]> {
+  if (!types)
+    return [
+      {
+        check: 'org.types',
+        status: 'pass',
+        message: 'No module declares orgUnitTypes; unit types are free text',
+      },
+      { check: 'org.type_parents', status: 'pass', message: 'No declared unit types to check' },
+    ]
+  const units: { id: number; name: string; type: string; parent_type: string | null }[] = await db(
+    'org_units as o'
+  )
+    .leftJoin('org_units as p', 'p.id', 'o.parent_id')
+    .orderBy('o.path')
+    .select('o.id', 'o.name', 'o.type', 'p.type as parent_type')
+  const declared = new Map(types.map((type) => [type.key, type]))
+  const named = (unit: (typeof units)[number]) => `${unit.name} (#${unit.id}, ${unit.type})`
+  const undeclared = units.filter((unit) => !declared.has(unit.type))
+  const misplaced = units.filter((unit) => {
+    const parents = declared.get(unit.type)?.parents
+    return parents !== undefined && !parents.includes(unit.parent_type ?? null)
+  })
+  return [
+    {
+      check: 'org.types',
+      status: undeclared.length ? 'fail' : 'pass',
+      message: undeclared.length
+        ? `Units with an undeclared type: ${undeclared.slice(0, 20).map(named).join(', ')}${undeclared.length > 20 ? ` and ${undeclared.length - 20} more` : ''}. Change each to a declared type with OrgUnitsAdmin.retype (the structure screen's «تغيير النوع»)`
+        : 'Every unit has a declared type',
+    },
+    {
+      check: 'org.type_parents',
+      status: misplaced.length ? 'fail' : 'pass',
+      message: misplaced.length
+        ? `Units under a parent their type does not allow: ${misplaced
+            .slice(0, 20)
+            .map((unit) => `${named(unit)} under ${unit.parent_type ?? 'the root'}`)
+            .join(', ')}. Move them or change their type`
+        : 'Every unit sits under a parent its type allows',
+    },
+  ]
 }

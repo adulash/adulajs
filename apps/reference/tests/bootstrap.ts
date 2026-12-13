@@ -7,6 +7,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { browserClient } from '@japa/browser-client'
 import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client'
 import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client'
+import { deterministicBrowserSessions } from '#tests/helpers/browser_sessions'
 import { apiClient } from '@japa/api-client'
 import { authApiClient } from '@adonisjs/auth/plugins/api_client'
 import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
@@ -44,6 +45,8 @@ export const plugins: Config['plugins'] = [
   }),
   sessionBrowserClient(app),
   authBrowserClient(app),
+  // After authBrowserClient: awaited sign-in and no stray page when switching users.
+  deterministicBrowserSessions(app),
   apiClient(),
   sessionApiClient(app),
   authApiClient(app),

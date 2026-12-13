@@ -20,6 +20,42 @@ Every application in a system uses the same:
   the administration screens `/admin/lookups` and `/admin/sequences`.
 - **Audit.** Every change lands in the same activity log.
 
+### Organization unit types
+
+The system's organization application declares the unit types once (ADR 057 §1); no other
+application keeps a type, a kind or a second hierarchy of its own:
+
+```ts
+export default {
+  name: 'organization',
+  label: { ar: 'الهيكل التنظيمي' },
+  dependsOn: [],
+  resources: [],
+  orgUnitTypes: [
+    { key: 'region', label: { ar: 'منطقة' }, parents: [null] },
+    { key: 'facility', label: { ar: 'منشأة' }, parents: ['region'] },
+    { key: 'clinic', label: { ar: 'عيادة' }, parents: ['facility'] },
+  ],
+} satisfies Module
+```
+
+- `key` (`/^[a-z][a-z0-9_]{0,39}$/`) is what `org_units.type` stores; `label` needs Arabic.
+- `parents` lists the types a unit may sit under, `null` for a root. Omitted, the type may
+  sit anywhere, so a system can declare types before it declares parents.
+- Only one module may declare `orgUnitTypes`; the registry refuses a second one, duplicate
+  or malformed keys and unknown parents at boot. An application that needs a new type asks
+  the domain architect, who adds it there.
+- Creating a unit refuses an undeclared type (`422 E_ORG_TYPE`) and a parent the type does
+  not allow (`422 E_ORG_TYPE_PARENT`); a move checks the new parent the same way. The
+  structure screen offers the allowed types as a list.
+- `OrgUnitsAdmin.retype(actorId, id, type)` (the screen's «تغيير النوع») changes a type when
+  the parent allows the new one and the new one allows every child; otherwise
+  `409 E_ORG_TYPE_CONFLICT` names what blocks it. It logs `retype` with `{ from, to }`.
+- A system that declares no types keeps free text, unchanged. Once types are declared,
+  existing units of an undeclared type keep working; `adula:doctor` fails `org.types` for
+  them and `org.type_parents` for units under a parent their type does not allow, and the
+  administrator fixes each with «تغيير النوع» or a move. Nothing is rewritten automatically.
+
 ## Decide before adding: the domain model
 
 Applications in one system integrate; they never duplicate each other. Before a new

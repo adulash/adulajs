@@ -509,6 +509,32 @@ test.group('Administration screens in the browser', (group) => {
     assert.equal(row.parent_id, targetId)
   })
 
+  test('a unit changes type through the declared types its parent allows (ADR 057)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const name = `قسم النوع ${unique}`
+    const [unit] = await knex()('org_units')
+      .insert({ name, type: 'department', parent_id: rootId, path: `${rootPath}.tmp3${unique}` })
+      .returning('id')
+    await knex()('org_units')
+      .where('id', unit.id)
+      .update({ path: `${rootPath}.${unit.id}` })
+    await browserContext.loginAs(admin)
+    const page = await visit('/admin/org-units')
+    await page.getByRole('button', { name: `تغيير نوع ${name}`, exact: true }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.getByRole('combobox', { name: 'النوع الجديد', exact: true }).click()
+    // Under a root unit only the types it allows are offered: a clinic is not.
+    await page.assertNotExists(page.getByRole('option', { name: 'عيادة', exact: true }))
+    await page.getByRole('option', { name: 'منطقة', exact: true }).click()
+    await page.getByRole('button', { name: 'حفظ', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    const row = await knex()('org_units').where('id', unit.id).first()
+    assert.equal(row.type, 'region')
+  })
+
   test('own administrator grant requires confirmation and cannot be removed', async ({
     browserContext,
     visit,

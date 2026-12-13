@@ -239,6 +239,7 @@ One application of a system, exported by `app/modules/<name>/module.ts`.
 | `pages` | `readonly ModulePage[]` | — | Designed pages, shown as the application's first tabs in this order, before the lists of its resources (#217). Each route lies under `/<name>`. |
 | `tabs` | `readonly string[]` | — | The order of the application's tabs, by page key and resource name, so pages and resource lists may interleave (#217). Tabs it does not name follow in the default order: pages, then resource lists. |
 | `links` | `readonly ModuleLink[]` | — | Shortcuts to other applications, declared by the application that benefits (#239). Each shows at the end of the application's tab row when the user may open its target. |
+| `orgUnitTypes` | `readonly OrgUnitType[]` | — | The system's organization unit types (ADR 057 §1). Exactly one module, the system's organization application, may declare them; without any, types stay free text. |
 | `workflows` | `readonly WorkflowDefinition[]` | — | Versioned workflows of this module's submittable resources (phase 4). |
 | `lookups` | `Readonly<Record<string, readonly ModuleLookup[]>>` | — | Lookup rows by group. adula:install inserts missing rows and never changes or removes existing ones, so administrator edits survive upgrades. |
 | `defaultRoles` | `readonly ModuleRole[]` | — | Roles created by adula:install when no role has their key yet. An existing role is never modified, so administrators own every role after installation. |

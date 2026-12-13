@@ -8,8 +8,10 @@ const service = () => new OrgUnitsAdmin(knex(), adula().registry)
 export default class OrgUnitsController {
   async index(ctx: HttpContext) {
     const units = await service().tree()
-    if (wantsJson(ctx)) return { data: units }
-    return ctx.inertia.render('admin/org_units/index', { units })
+    // Declared unit types (ADR 057 §1); without them the type stays free text.
+    const types = service().types() ?? null
+    if (wantsJson(ctx)) return { data: units, types }
+    return ctx.inertia.render('admin/org_units/index', { units, types })
   }
 
   async store(ctx: HttpContext) {
@@ -30,6 +32,14 @@ export default class OrgUnitsController {
       ctx,
       () => service().rename(actorId(ctx), positiveId(ctx.params.id), ctx.request.input('name')),
       'تمت إعادة التسمية'
+    )
+  }
+
+  async retype(ctx: HttpContext) {
+    return mutate(
+      ctx,
+      () => service().retype(actorId(ctx), positiveId(ctx.params.id), ctx.request.input('type')),
+      'تم تغيير النوع'
     )
   }
 

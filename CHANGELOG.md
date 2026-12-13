@@ -17,6 +17,34 @@
   files (the company name the creator wrote into the old layouts now comes from
   `inertia/brand.ts`), delete the old copies, and run `node ace adula:ui add shell`.
   This replaces copying the shell files by hand from a new system.
+* Organization unit types are declared (#248, ADR 057 §1). The system's organization module
+  declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
+  the registry refuses a second declaring module, duplicate or malformed keys and unknown
+  parents. Creating or moving a unit refuses an undeclared type (`E_ORG_TYPE`) and a parent
+  the type does not allow (`E_ORG_TYPE_PARENT`). The new `OrgUnitsAdmin.retype` changes a type
+  when the parent and every child allow it (`409 E_ORG_TYPE_CONFLICT` names what blocks it)
+  and logs `{ from, to }`; `OrgUnitsAdmin.types()` lists the declared types for the screen.
+  `adula:doctor` adds `org.types` and `org.type_parents`. A system that declares no types
+  keeps free text, unchanged. The structure screen offers the allowed types as a list and
+  gains «تغيير النوع» (`POST /admin/org-units/:id/type`); systems created earlier copy
+  `inertia/pages/admin/org_units/index.tsx`, `app/controllers/admin/org_units_controller.ts`
+  and the route from a new system.
+* Browser tests switch users deterministically. `browserContext.loginAs` now returns only once
+  the session cookie is in the context and the session is stored: @adonisjs/auth 10.1.0 does
+  not await that write, so a following `visit()` could go out without the cookie and open as a
+  guest. `clearCookies` first closes the context's pages, so a previous user's background
+  request (the bell's realtime subscription, a deferred prop) cannot set a guest cookie over the
+  next user's. Both races appear in the traces of the intermittent shard-3 failures (the
+  overview task counter, dialog_urls). The plugin is `tests/helpers/browser_sessions.ts`, registered after
+  `authBrowserClient` in `tests/bootstrap.ts`. New systems get it; systems created earlier
+  can copy both files.
+
+* Search matches only the fields the current definition searches (#258). The generated
+  `search_vector` keeps the columns of the release that created the table, so a field that
+  later stopped being searchable (and was hidden) still matched, revealing which record held a
+  word. The stored vector still narrows the rows through its index; the same text over the
+  current searchable columns decides the match, and a searched list is counted rather than
+  estimated from the vector's statistics.
 * Sorting, filtering, searching and grouping refuse a field that a conditional field rule
   covers through a CASL pattern (#244): `fields: ['salary*']` or `['*']` now counts like the
   literal `['salary']`, so the order or membership of rows no longer reveals values the rule
