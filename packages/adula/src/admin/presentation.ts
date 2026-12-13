@@ -1,4 +1,4 @@
-import type { Action, Field, Label, Scalar } from '../resource/types.js'
+import type { Action, Field, Label, Scalar, SerializedRecord } from '../resource/types.js'
 
 /** A field as it is sent to pages: its key, and a default only when it is a value. */
 type WireField<F> = F extends unknown ? Omit<F, 'default'> & { default?: Scalar | string[] } : never
@@ -9,6 +9,29 @@ type WireField<F> = F extends unknown ? Omit<F, 'default'> & { default?: Scalar 
 export type ResourceField = WireField<Field> & { key: string }
 /** Per-record permissions; `restore` appears on rows of a trashed list (ADR 046). */
 export type RecordPermissions = Partial<Record<Action | 'restore', boolean>>
+/**
+ * Records of another resource linking to a record through a belongsTo field that declares
+ * `related` (ADR 060): one section of the record dialog.
+ */
+export type RelatedSection = {
+  /** `<resource>.<field>`, unique per record. */
+  key: string
+  /** The dependent resource the rows belong to. */
+  resource: string
+  /** Its belongsTo field linking to the record; `?related[field]=id` lists them all. */
+  field: string
+  label: Label
+  /** Newest first, at most RELATED_SECTION_LIMIT, each with `_title`. */
+  rows: SerializedRecord[]
+  /** Per row id, like list(). */
+  permissions: Record<string, RecordPermissions>
+  /** Display rows of the users and records the rows reference, like list(). */
+  related: Record<string, SerializedRecord[]>
+  /** More rows than the section shows. */
+  hasMore: boolean
+  /** The actor may create a dependent record with the link preset (`?defaults[field]=id`). */
+  canCreate: boolean
+}
 export type ResourceDescription = {
   name: string
   label: string

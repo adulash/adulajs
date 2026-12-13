@@ -259,3 +259,29 @@ export function foldedFilter(value: string, search: string, keywords: string[] =
   if (!wanted) return 1
   return [value, ...keywords].some((text) => foldArabic(text).includes(wanted)) ? 1 : 0
 }
+
+/**
+ * Where a create form opened from a record's related section returns after saving (ADR 060):
+ * that record, over its list. The address carries only the fixed token `return=related`
+ * beside one `defaults[field]=`; the target is the field's own `related` belongsTo resource
+ * and the id is the default the server authorized. No path is ever read from the address.
+ */
+export function relatedReturn(
+  fields: readonly Pick<ResourceField, 'key' | 'type'>[],
+  defaults: Record<string, unknown> | undefined,
+  search: string
+): { resource: string; id: number } | null {
+  const query = new URLSearchParams(search)
+  if (query.getAll('return').join() !== 'related') return null
+  const linked = [...new Set(query.keys())]
+    .map((key) => /^defaults\[([^\]]+)\]$/.exec(key)?.[1])
+    .filter((key): key is string => key !== undefined)
+  if (linked.length !== 1) return null
+  const field = fields.find((entry) => entry.key === linked[0]) as
+    { type: string; resource?: unknown; related?: unknown } | undefined
+  if (field?.type !== 'belongsTo' || !field.related) return null
+  if (typeof field.resource !== 'string' || !/^[a-z][a-z0-9_]*$/.test(field.resource)) return null
+  const id = Number(defaults?.[linked[0]])
+  if (!Number.isSafeInteger(id) || id <= 0) return null
+  return { resource: field.resource, id }
+}

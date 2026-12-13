@@ -7,6 +7,15 @@
   literal `['salary']`, so the order or membership of rows no longer reveals values the rule
   hides. `canQueryField` matches fields with the ability's own `fieldPatternMatcher`.
 
+* Related records in the record dialog (#241, ADR 060): a `belongsTo` field declared with
+  `related: { label }` shows the newest ten linked records of its resource in the target
+  record's dialog, through the actor's own list, with «عرض الكل» (the list filtered by
+  `?related[field]=id`, a removable chip) and «إضافة سجل» (the form linked to the record,
+  which returns to that record after saving).
+  `list()` takes `related: { field, id }`; a parent the actor cannot see answers exactly as a
+  missing one (404). `details()` and `record()` return `relatedRecords`. The export now keeps
+  the list's `related` filter.
+
 * Applications declare a public surface (#236, ADR 061). `app/modules/<app>/public.ts` holds
   what an application offers the others, and other applications import only that file: the new
   ESLint rule `adula/no-cross-module-import` refuses any other import of another module (alias,
@@ -27,6 +36,7 @@
   view permission (resource, field, linked resource, reason, actor id; no record values) and
   defaults to `console.warn`; new applications send it to the application logger. The domain
   architect checks that every role that writes a link can view the linked record (ADR 029).
+
 * Role rule conditions cross one `belongsTo` level (ADR 059): `{ 'plan.clinician': '$actor.id' }`
   or `{ 'employee.facility': 'KHN' }` grant records by a field of the linked record, so an
   application no longer copies that value into its own resource. SQL tests it with `EXISTS` over

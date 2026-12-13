@@ -5,6 +5,7 @@ import { Plus, Save } from 'lucide-react'
 import type {
   RecordPermissions,
   ResourceActivity,
+  RelatedSection,
   ResourceChildren,
   ResourceDescription,
   ResourceEditor,
@@ -59,12 +60,15 @@ export type ResourceView =
       result: Show
       lookups: ResourceLookups
       childResources: Record<string, ResourceDescription>
+      /** Descriptions of the resources whose records the related sections list (ADR 060). */
+      relatedResources?: Record<string, ResourceDescription>
     }
 export type ResourcePageProps = {
   view: ResourceView
   /** Index pages receive the list as a top-level `inertia.scroll` prop so pages merge into `result.data`. */
   result?: ResourceList
   childrenData?: ResourceChildren
+  relatedData?: RelatedSection[]
   activity?: ResourceActivity
   /** Set to page only when the user requests a non-modal form/detail override. */
   presentation?: ResourcePresentation
@@ -223,6 +227,7 @@ function RecordSkeleton() {
 function RecordBody({
   view,
   childrenData,
+  relatedData,
   activity,
   onSaved,
   onCancel,
@@ -231,6 +236,7 @@ function RecordBody({
 }: {
   view: RecordView
   childrenData?: ResourceChildren
+  relatedData?: RelatedSection[]
   activity?: ResourceActivity
   onSaved?: (id: number) => void
   onCancel?: () => void
@@ -254,6 +260,8 @@ function RecordBody({
       lookups={view.lookups}
       childResources={view.childResources}
       childrenData={childrenData}
+      relatedResources={view.relatedResources}
+      relatedData={relatedData}
       activity={activity}
       onEdit={onEdit}
       onAction={onAction}
@@ -273,12 +281,13 @@ export function RecordOverlayDialog({ resource }: { resource?: ResourceDescripti
   const props = usePage<{
     overlay?: RecordOverlay
     childrenData?: ResourceChildren
+    relatedData?: RelatedSection[]
     activity?: ResourceActivity
   }>().props
   // The click shows the dialog from the shell before the page carries it (useOverlayShell).
   const shell = useOverlayShell()
   const overlay = props.overlay ?? shell ?? undefined
-  const { childrenData, activity } = props
+  const { childrenData, relatedData, activity } = props
   useOverlayView(props.overlay)
   // What closing does next: after a create, the list with the new row pinned first.
   const next = useRef<(() => void) | null>(null)
@@ -316,6 +325,7 @@ export function RecordOverlayDialog({ resource }: { resource?: ResourceDescripti
           <RecordBody
             view={view}
             childrenData={childrenData}
+            relatedData={relatedData}
             activity={activity}
             onSaved={(saved) => {
               if (view.mode === 'form' && view.editor.mode === 'create') {
@@ -353,6 +363,7 @@ export function ResourcePage({
   view,
   result,
   childrenData,
+  relatedData,
   activity,
   presentation,
 }: ResourcePageProps) {
@@ -448,7 +459,12 @@ export function ResourcePage({
           backHref={`/resources/${name}`}
           presentation={presentation}
         >
-          <RecordBody view={view} childrenData={childrenData} activity={activity} />
+          <RecordBody
+            view={view}
+            childrenData={childrenData}
+            relatedData={relatedData}
+            activity={activity}
+          />
         </ResourceSurface>
       )}
     </>

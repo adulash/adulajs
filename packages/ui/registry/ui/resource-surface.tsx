@@ -305,6 +305,7 @@ const here = () => window.location.pathname + window.location.search
 type ViewData = {
   view: unknown
   childrenData?: unknown
+  relatedData?: unknown
   activity?: unknown
   presentation?: ResourcePresentation
 }
@@ -424,6 +425,7 @@ async function loadOverlay(
     props: (page: OverlayPage) => ({
       ...page,
       childrenData: data.childrenData,
+      relatedData: data.relatedData,
       activity: data.activity,
       overlay: {
         view: data.view,
@@ -548,9 +550,15 @@ function showOverlay(
   clientVisit('push', {
     url: href,
     props: (page: OverlayPage) => {
-      const { childrenData: _children, activity: _activity, ...rest } = page
+      const { childrenData: _children, relatedData: _related, activity: _activity, ...rest } = page
       return data
-        ? { ...rest, overlay, childrenData: data.childrenData, activity: data.activity }
+        ? {
+            ...rest,
+            overlay,
+            childrenData: data.childrenData,
+            relatedData: data.relatedData,
+            activity: data.activity,
+          }
         : { ...rest, overlay }
     },
     preserveState: true,
@@ -652,7 +660,13 @@ export async function closeCreated(
   clientVisit('replace', {
     url: overlay.list,
     props: (page: OverlayPage) => {
-      const { overlay: _closed, childrenData: _children, activity: _activity, ...rest } = page
+      const {
+        overlay: _closed,
+        childrenData: _children,
+        relatedData: _related,
+        activity: _activity,
+        ...rest
+      } = page
       const result = rest.result as ListRows | undefined
       return result ? { ...rest, result: pinRow(result, loaded, key), created: key } : rest
     },
@@ -706,7 +720,13 @@ export function closeRecord(overlay: RecordOverlay) {
   clientVisit('replace', {
     url: overlay.list,
     props: (current: OverlayPage) => {
-      const { overlay: _closed, childrenData: _children, activity: _activity, ...rest } = current
+      const {
+        overlay: _closed,
+        childrenData: _children,
+        relatedData: _related,
+        activity: _activity,
+        ...rest
+      } = current
       return rest
     },
     preserveState: true,

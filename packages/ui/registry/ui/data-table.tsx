@@ -80,6 +80,7 @@ import {
   type LookupOptions,
   type Option,
 } from '~/components/ui/resource-value'
+import { relationText } from '~/components/ui/field_values'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import {
   FilterControl,
@@ -346,6 +347,12 @@ export function DataTable({
     filterable.map((field) => field.key)
   )
   const activeFilters = filterable.filter((field) => filters[field.key])
+  // «عرض الكل» from a record's related section (ADR 060): only that record's rows, removable.
+  const relatedKey = [...query.keys()].find((key) => /^related\[[^\]]+\]$/.test(key))
+  const relatedField = relatedKey
+    ? resource.fields.find((field) => `related[${field.key}]` === relatedKey)
+    : undefined
+  const relatedId = relatedKey ? (query.get(relatedKey) ?? '') : ''
   const table = useTable({
     features,
     data: result.data,
@@ -461,6 +468,7 @@ export function DataTable({
   const clearFilters = () => {
     const next = new URLSearchParams(query)
     for (const field of activeFilters) clearFilter(next, field.key)
+    if (relatedKey) next.delete(relatedKey)
     go(next)
   }
   const sort = query.get('sort')
@@ -633,53 +641,86 @@ export function DataTable({
           onFailure={setFailure}
         />
       )}
-      {(resource.searchable || filterable.length > 0) && (
+      {(resource.searchable || filterable.length > 0 || relatedField) && (
         <div className="grid gap-3 border-b px-5 py-4">
-          <div className="flex flex-wrap items-center gap-3">
-            {resource.searchable && (
-              <form
-                role="search"
-                className="relative w-full max-w-sm"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  navigate({ search })
-                }}
-              >
-                <Search
-                  className="pointer-events-none absolute start-3 top-2.5 text-muted-foreground"
-                  size={16}
+          {(resource.searchable || filterable.length > 0) && (
+            <div className="flex flex-wrap items-center gap-3">
+              {resource.searchable && (
+                <form
+                  role="search"
+                  className="relative w-full max-w-sm"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    navigate({ search })
+                  }}
+                >
+                  <Search
+                    className="pointer-events-none absolute start-3 top-2.5 text-muted-foreground"
+                    size={16}
+                  />
+                  <Input
+                    aria-label={t('البحث في {field}', { field: resource.label })}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={t('ابحث في السجلات...')}
+                    className="h-9 bg-background/60 ps-10 text-xs"
+                  />
+                </form>
+              )}
+              {filterable.length > 0 && (
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <SlidersHorizontal size={15} />
+                  {t('تصفية')}
+                </span>
+              )}
+              {filterable.map((field) => (
+                <FilterControl
+                  key={field.key}
+                  resource={resource.name}
+                  field={field}
+                  filter={filters[field.key]}
+                  options={lookups[field.key]}
+                  related={related[field.key]}
+                  labels={labels.current[field.key]}
+                  onRemember={remember(field.key)}
+                  onApply={(filter) => applyFilter(field.key, filter)}
                 />
-                <Input
-                  aria-label={t('البحث في {field}', { field: resource.label })}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t('ابحث في السجلات...')}
-                  className="h-9 bg-background/60 ps-10 text-xs"
-                />
-              </form>
-            )}
-            {filterable.length > 0 && (
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                <SlidersHorizontal size={15} />
-                {t('تصفية')}
-              </span>
-            )}
-            {filterable.map((field) => (
-              <FilterControl
-                key={field.key}
-                resource={resource.name}
-                field={field}
-                filter={filters[field.key]}
-                options={lookups[field.key]}
-                related={related[field.key]}
-                labels={labels.current[field.key]}
-                onRemember={remember(field.key)}
-                onApply={(filter) => applyFilter(field.key, filter)}
-              />
-            ))}
-          </div>
-          {activeFilters.length > 0 && (
+              ))}
+            </div>
+          )}
+          {(activeFilters.length > 0 || relatedField) && (
             <ul aria-label={t('التصفية المطبقة')} className="flex flex-wrap items-center gap-2">
+              {relatedField && relatedKey && (
+                <li>
+                  <Badge
+                    variant="secondary"
+                    className="h-7 gap-1.5 ps-3 pe-1.5 text-xs font-normal"
+                  >
+                    <span className="font-medium">{label(relatedField.label)}:</span>
+                    <span className="max-w-[260px] truncate">
+                      {relationText(
+                        related[relatedField.key]?.find((row) => String(row.id) === relatedId),
+                        relatedId,
+                        `#${relatedId}`
+                      )}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t('إزالة تصفية {field}', { field: label(relatedField.label) })}
+                      className="rounded-full text-muted-foreground"
+                      onClick={() => {
+                        const next = new URLSearchParams(query)
+                        next.delete(relatedKey)
+                        go(next)
+                      }}
+                    >
+                      <X size={13} />
+                    </Button>
+                  </Badge>
+                </li>
+              )}
               {activeFilters.map((field) => (
                 <li key={field.key}>
                   <Badge
