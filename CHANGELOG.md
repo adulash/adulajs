@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* Organization unit types are declared (#248, ADR 057 §1). The system's organization module
+  declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
+  the registry refuses a second declaring module, duplicate or malformed keys and unknown
+  parents. Creating or moving a unit refuses an undeclared type (`E_ORG_TYPE`) and a parent
+  the type does not allow (`E_ORG_TYPE_PARENT`). The new `OrgUnitsAdmin.retype` changes a type
+  when the parent and every child allow it (`409 E_ORG_TYPE_CONFLICT` names what blocks it)
+  and logs `{ from, to }`; `OrgUnitsAdmin.types()` lists the declared types for the screen.
+  `adula:doctor` adds `org.types` and `org.type_parents`. A system that declares no types
+  keeps free text, unchanged. The structure screen offers the allowed types as a list and
+  gains «تغيير النوع» (`POST /admin/org-units/:id/type`); systems created earlier copy
+  `inertia/pages/admin/org_units/index.tsx`, `app/controllers/admin/org_units_controller.ts`
+  and the route from a new system.
 * Sign-in is a property of the person (#246, ADR 058). The starter migration
   `1790000004000_users_sign_in` adds `users.sign_in_enabled` (true for every existing user),
   makes `email` and `password` optional and keeps both required for anyone who may sign in.

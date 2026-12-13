@@ -5,6 +5,7 @@ import {
   diagnoseResourceSnapshots,
   diagnoseResourceSchemas,
   diagnoseOutbox,
+  diagnoseOrgUnitTypes,
   diagnosePersonSchema,
   diagnoseWorkflowRoles,
   diagnoseScopeParentRoles,
@@ -125,6 +126,10 @@ export default class Doctor extends BaseCommand {
       )
       findings.push(...diagnoseModulePages(registry.modules(), routes))
     }
+    if (registry)
+      findings.push(
+        ...(await diagnoseOrgUnitTypes(db.connection().getWriteClient(), registry.orgUnitTypes()))
+      )
     // Tables of resources whose create-migration is still pending are reported missing.
     if (registry)
       findings.push(await diagnoseResourceSchemas(db.connection().getWriteClient(), registry.all()))

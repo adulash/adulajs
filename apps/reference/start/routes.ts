@@ -398,6 +398,7 @@ router
     router.post('org-units', [AdminOrgUnitsController, 'store'])
     router.patch('org-units/:id', [AdminOrgUnitsController, 'update'])
     router.post('org-units/:id/move', [AdminOrgUnitsController, 'move'])
+    router.post('org-units/:id/type', [AdminOrgUnitsController, 'retype'])
     router.delete('org-units/:id', [AdminOrgUnitsController, 'destroy'])
     router.get('activity', [AdminActivityController, 'index'])
     router.get('jobs', [AdminJobsController, 'index'])
