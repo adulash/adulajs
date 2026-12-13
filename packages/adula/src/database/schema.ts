@@ -621,7 +621,7 @@ async function hasDocStatus(db: Knex, table: string) {
  * the new unique indexes (excluding cancelled documents on a submittable table). It never
  * tightens a constraint or drops data, so released migrations replay unchanged. The
  * generated search_vector is not changed: making a field searchable needs a hand-written
- * migration.
+ * migration; search itself always follows the current definition (#258).
  */
 export async function alterResourceTable(db: Knex, name: string, addition: ResourceAddition) {
   const table = identifier(name)

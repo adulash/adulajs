@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Search matches only the fields the current definition searches (#258). The generated
+  `search_vector` keeps the columns of the release that created the table, so a field that
+  later stopped being searchable (and was hidden) still matched, revealing which record held a
+  word. The stored vector still narrows the rows through its index; the same text over the
+  current searchable columns decides the match, and a searched list is counted rather than
+  estimated from the vector's statistics.
+
 * Related records in the record dialog (#241, ADR 060): a `belongsTo` field declared with
   `related: { label }` shows the newest ten linked records of its resource in the target
   record's dialog, through the actor's own list, with «عرض الكل» (the list filtered by
