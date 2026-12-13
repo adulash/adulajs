@@ -211,7 +211,7 @@ test('the build refuses a registry file outside the allowed targets', () => {
   )
 })
 
-test('the shell imports only its own files, the registry components it declares and ~/brand', async () => {
+test('the shell imports only its own files, the registry components it declares and ../brand', async () => {
   const registry = JSON.parse(await readFile(new URL('../registry.json', import.meta.url), 'utf8'))
   const itemOf = new Map(
     registry.items.flatMap((item) => item.files.map((file) => [basename(file.path).replace(/\.tsx?$/, ''), item.name]))
@@ -223,10 +223,14 @@ test('the shell imports only its own files, the registry components it declares 
     for (const [, spec] of code.matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) {
       if (spec.startsWith('~/components/ui/')) components.add(itemOf.get(spec.slice('~/components/ui/'.length)))
       else if (spec.startsWith('~/') || spec.startsWith('.')) {
-        if (spec === '~/brand') continue
+        // shadcn rewrites a ~/ import outside the components.json aliases against the root
+        // tsconfig (~/brand became ~/inertia/brand and a created system failed to typecheck),
+        // so the shell reaches the project's own inertia/brand.ts relatively.
+        assert.ok(!spec.startsWith('~/') || spec.startsWith('~/components/'), `${target} imports ${spec}`)
         const base = spec.startsWith('~/')
           ? `inertia/${spec.slice(2)}`
           : join(target, '..', spec).replaceAll('\\', '/')
+        if (base === 'inertia/brand') continue
         assert.ok(
           SHELL_FILES.some((file) => file.replace(/\.tsx?$/, '') === base),
           `${target} imports ${spec}, which the shell does not deliver`

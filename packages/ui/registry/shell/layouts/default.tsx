@@ -1,4 +1,4 @@
-import { brand as companyBrand } from '~/brand'
+import { brand as companyBrand } from '../brand'
 import { type Data } from '@generated/data'
 import { toast, Toaster } from 'sonner'
 import { usePage } from '@inertiajs/react'

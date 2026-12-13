@@ -36,7 +36,7 @@ test('the company identity reaches every brand spot of the workspace and guest s
     // of their own (the saved appearance is a local `brand`), so an imported name the file
     // also declares would be shadowed and the created system would not typecheck.
     const imported = (path, contents) => {
-      const found = contents.match(/^import \{ brand(?: as (\w+))? \} from '(?:~|\.)\/brand'\n/)
+      const found = contents.match(/^import \{ brand(?: as (\w+))? \} from '\.{1,2}\/brand'\n/)
       assert.ok(found, `${path} imports the company identity first`)
       const local = found[1] ?? 'brand'
       // A declaration, a destructuring or a parameter of that name anywhere in the template
@@ -76,7 +76,7 @@ test('the company identity reaches every brand spot of the workspace and guest s
     assert.ok(guest.includes(`{brand?.company ?? ${guestCompany}.company}`))
     // Home takes its title suffix from app.tsx, so it needs no brand import of its own.
     const home = await read('inertia/pages/home.tsx')
-    assert.doesNotMatch(home, /AdulaJS|from '~\/brand'/)
+    assert.doesNotMatch(home, /AdulaJS|from '(?:~|\.\.)\/brand'/)
     const app = await read('inertia/app.tsx')
     const appCompany = imported('inertia/app.tsx', app)
     assert.ok(app.includes(`const appName = ${appCompany}.company`))
@@ -116,12 +116,12 @@ test('a template without the shared company mark is refused, not rendered with t
 test('a template whose shell lost a brand anchor is refused, not rendered with the reference brand', async () => {
   const target = await mkdtemp(join(tmpdir(), 'adula-brand-'))
   try {
+    const guest = await source('inertia/layouts/default.tsx')
+    const anchor = "import { brand as companyBrand } from '../brand'\n"
+    assert.ok(guest.startsWith(anchor), 'the guest shell opens with its brand import')
     const files = {
       'package.json': JSON.stringify({ name: 'reference', dependencies: {} }),
-      'inertia/layouts/default.tsx': (await source('inertia/layouts/default.tsx')).replace(
-        /^import \{ brand as companyBrand \} from '~\/brand'\n/,
-        ''
-      ),
+      'inertia/layouts/default.tsx': guest.slice(anchor.length),
       'inertia/layouts/workspace.tsx': await source('inertia/layouts/workspace.tsx'),
       'inertia/components/brand-mark.tsx': await source('inertia/components/brand-mark.tsx'),
       'inertia/app.tsx': await source('inertia/app.tsx'),

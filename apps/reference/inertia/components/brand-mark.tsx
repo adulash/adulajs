@@ -1,4 +1,4 @@
-import { brand as companyBrand } from '~/brand'
+import { brand as companyBrand } from '../brand'
 /**
  * The company mark: the logo of the system's own `inertia/brand.ts` (written by the project
  * creator), else the first letter of its company name. A logo set in «المظهر والهوية»

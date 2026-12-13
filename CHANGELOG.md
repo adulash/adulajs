@@ -10,7 +10,8 @@
   list, a symbolic link and a path that resolves outside the application. `add all` stays the
   components. `adula:install` records the shell of a system made by `create-adulajs`, and
   `adula:doctor` reports a changed shell file. The shell reads the company name and logo from
-  the system's own `inertia/brand.ts`, so the creator no longer rewrites it.
+  the system's own `inertia/brand.ts`, so the creator no longer rewrites it, and the creator
+  no longer runs prettier on a file `adula:ui` recorded.
   Upgrading a system made earlier: add `inertia/brand.ts` if it has none
   (`export const brand = { company: '<name>', logo: null }`), preview with
   `node ace adula:ui add shell --preview`, merge any shell change you made into the new

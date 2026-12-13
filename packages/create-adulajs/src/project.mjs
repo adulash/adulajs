@@ -235,8 +235,8 @@ export async function renderProject(target, template, { name, identity, packageF
     'inertia/layouts/workspace.tsx',
     'inertia/components/brand-mark.tsx',
   ]) {
-    if (!files[path]?.startsWith(`import { brand as ${alias} } from '~/brand'\n`))
-      throw new Error(`The template's ${path} has no brand anchor (an import of ~/brand)`)
+    if (!files[path]?.startsWith(`import { brand as ${alias} } from '../brand'\n`))
+      throw new Error(`The template's ${path} has no brand anchor (an import of ../brand)`)
   }
   files['inertia/app.tsx'] =
     `import { brand as ${alias} } from './brand'\n` +

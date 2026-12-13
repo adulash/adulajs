@@ -1,4 +1,4 @@
-import { brand as companyBrand } from '~/brand'
+import { brand as companyBrand } from '../brand'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
