@@ -186,6 +186,23 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
       sortable: Boolean(field.sortable && canQueryField(resource, actor, ability, key)),
       filterable: Boolean(field.filterable && canQueryField(resource, actor, ability, key)),
     }))
+  const own = new Set(fields.map((field) => field.key))
+  // Related columns follow their link's visibility; the values follow the linked resource.
+  for (const { key, link, field } of relatedColumns(resource)) {
+    if (!own.has(link)) continue
+    const target = ctx.registry.get((resource.fields[link] as { resource: string }).resource)
+    const shown = { ...wireField(key, target.fields[field]) } as Record<string, unknown>
+    // Display only: nothing of the target's storage, form or query behavior comes along.
+    for (const prop of ['column', 'required', 'unique', 'visibleWhen', 'default', 'searchable'])
+      delete shown[prop]
+    fields.push({
+      ...shown,
+      key,
+      sortable: false,
+      filterable: false,
+      relatedColumn: { link, field, resource: target.name },
+    } as (typeof fields)[number])
+  }
   const visible = new Set(fields.map((field) => field.key))
   const searchable = Object.entries(resource.fields).filter(([, field]) => field.searchable)
   return {
@@ -194,8 +211,8 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
     recordLabel: resource.recordLabel?.ar ?? null,
     createLabel: resource.createLabel?.ar ?? null,
     fields,
-    list: resource.list.filter((key) => visible.has(key)),
-    show: resource.show.filter((key) => visible.has(key)),
+    list: (resource.listColumns ?? resource.list).filter((key) => visible.has(key)),
+    show: (resource.showColumns ?? resource.show).filter((key) => visible.has(key)),
     searchable:
       searchable.length > 0 &&
       searchable.every(([key]) => canQueryField(resource, actor, ability, key)),
@@ -327,6 +344,49 @@ export async function preload(
   return related
 }
 
+/**
+ * The related columns (`'<belongsTo>.<field>'`, ADR 062) of a resource's list and details.
+ */
+export function relatedColumns(resource: Resource) {
+  const keys = new Set([...(resource.listColumns ?? []), ...(resource.showColumns ?? [])])
+  return [...keys]
+    .filter((key) => key.includes('.'))
+    .map((key) => {
+      const [link, field] = key.split('.')
+      return { key, link, field }
+    })
+}
+
+/**
+ * Copies related column values (ADR 062) into serialized rows from the related rows preload()
+ * loaded: one batched query per relation, under the linked resource's own rules, relation
+ * conditions, scope and field rules. A value appears only when the actor may view the linked
+ * record and that field; a hidden linked record and a missing one both leave the key out
+ * (clients show «غير متاح»). An empty link shows an empty value.
+ */
+export function withRelatedColumns(
+  resource: Resource,
+  rows: SerializedRecord[],
+  related: Record<string, SerializedRecord[]>
+) {
+  const paths = relatedColumns(resource)
+  if (!paths.length) return rows
+  return rows.map((row) => {
+    const values: SerializedRecord = { ...row }
+    for (const { key, link, field } of paths) {
+      if (!(link in row)) continue
+      const id = row[link]
+      if (id === null || id === undefined) {
+        values[key] = null
+        continue
+      }
+      const linked = related[link]?.find((entry) => String(entry.id) === String(id))
+      if (linked && field in linked) values[key] = linked[field]
+    }
+    return values
+  })
+}
+
 /** Formats record titles of one resource, loading the labels of its title lookups once. */
 export async function titler(ctx: ResourceContext, resource: Resource) {
   const groups = titleFields(resource).flatMap((key) => {
@@ -413,8 +473,13 @@ async function presented(
         { id: Number(unit.id), name: String(unit.name), _title: String(unit.name) },
       ]
   }
+  const [data] = withRelatedColumns(
+    resource,
+    [serialize(resource, hydrated, ability, actor)],
+    related
+  )
   return {
-    data: serialize(resource, hydrated, ability, actor),
+    data,
     permissions: permissions(resource, record, actor, ability),
     related,
   }

@@ -312,10 +312,13 @@ export function defineResource<const F extends Record<string, Field>>(
     assertLabel(field.label, `${key}: label`)
     assertFieldProps(input.name, key, field, input.fields)
   }
+  for (const keys of [input.list, input.show])
+    for (const key of keys)
+      if (key.includes('.')) assertRelatedColumn(input.name, key, input.fields)
   for (const keys of [
-    input.list,
+    input.list.filter((key) => !key.includes('.')),
     input.form,
-    input.show,
+    input.show.filter((key) => !key.includes('.')),
     input.hidden ?? [],
     input.serialize ?? [],
   ]) {
@@ -373,5 +376,40 @@ export function defineResource<const F extends Record<string, Field>>(
         throw new Error(`${input.name}: cancel.reasonField must name a string or text field`)
     }
   }
-  return Object.freeze({ ...input, version: input.version ?? input.submittable ?? false })
+  return Object.freeze({
+    ...input,
+    // Related columns (ADR 062) stay in listColumns/showColumns: every reader of list and show
+    // (serialization, exports, print, OpenAPI) keeps seeing the resource's own fields only.
+    list: input.list.filter((key) => !key.includes('.')),
+    show: input.show.filter((key) => !key.includes('.')),
+    listColumns: [...input.list],
+    showColumns: [...input.show],
+    version: input.version ?? input.submittable ?? false,
+  })
+}
+
+/** Field types a related column may show (ADR 062): values that display without another lookup. */
+export const RELATED_COLUMN_TYPES: readonly string[] = [
+  'string',
+  'text',
+  'email',
+  'phone',
+  'url',
+  'integer',
+  'decimal',
+  'money',
+  'percent',
+  'date',
+  'datetime',
+  'boolean',
+  'enum',
+]
+
+/** `'<belongsTo>.<field>'` crosses exactly one belongsTo of this resource (ADR 062). */
+function assertRelatedColumn(name: string, key: string, fields: Record<string, Field>) {
+  const [link, field, ...rest] = key.split('.')
+  if (rest.length || !link || !field || !/^[A-Za-z]\w*$/.test(field))
+    throw new Error(`${name}: related column ${key} must be '<belongsTo>.<field>', one level`)
+  if (fields[link]?.type !== 'belongsTo')
+    throw new Error(`${name}: related column ${key} must start with a belongsTo field`)
 }

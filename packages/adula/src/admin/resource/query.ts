@@ -33,7 +33,7 @@ import {
   withLinks,
   loadRelated,
 } from './shared.js'
-import { access, preload, titler } from './read.js'
+import { access, preload, titler, withRelatedColumns } from './read.js'
 
 /** Per-process cache of planner row estimates for identical list queries. */
 const estimates = new Map<string, { rows: number; at: number }>()
@@ -592,12 +592,17 @@ export async function list(
   }
   const hydrated = await hydrate(ctx.db, resource, records, ctx.attachments)
   const title = await titler(ctx, resource)
+  const linkedRows = await preload(ctx, resource, records, actor)
   return {
-    data: hydrated.map((record): SerializedRecord => {
-      const row = serialize(resource, record, ability, actor)
-      // Like related rows, list rows carry the title formatted from the visible values (#110).
-      return { ...row, _title: title(row) }
-    }),
+    data: withRelatedColumns(
+      resource,
+      hydrated.map((record): SerializedRecord => {
+        const row = serialize(resource, record, ability, actor)
+        // Like related rows, list rows carry the title formatted from the visible values (#110).
+        return { ...row, _title: title(row) }
+      }),
+      linkedRows
+    ),
     permissions: Object.fromEntries(
       records.map((record) => [
         String(record.id),
@@ -621,7 +626,7 @@ export async function list(
             ).toString('base64url')
           : null,
     },
-    related: await preload(ctx, resource, records, actor),
+    related: linkedRows,
   }
 }
 

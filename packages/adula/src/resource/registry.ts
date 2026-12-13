@@ -1,5 +1,5 @@
 import type { Module, Resource } from './types.js'
-import { assertLabel, identifier, joinTable } from './define_resource.js'
+import { RELATED_COLUMN_TYPES, assertLabel, identifier, joinTable } from './define_resource.js'
 import { assertPrintTemplateColumns } from '../integrations/print_templates.js'
 import { choiceSql, conditionSql } from '../auth/sql.js'
 import {
@@ -118,6 +118,26 @@ export class ResourceRegistry {
           throw new Error(
             `${resource.name}.${key}: related repeats the inline ${field.resource} list of these records`
           )
+      // A related column (ADR 062) shows a field the target itself serializes, of a type that
+      // displays without another lookup; the target's rules decide who sees it.
+      for (const key of new Set([
+        ...(resource.listColumns ?? []),
+        ...(resource.showColumns ?? []),
+      ])) {
+        if (!key.includes('.')) continue
+        const [link, name] = key.split('.')
+        const target = next.get((resource.fields[link] as { resource: string }).resource)
+        const shown = target.fields[name]
+        const serialized = target.serialize ?? [...target.list, ...target.show]
+        if (!shown || !serialized.includes(name))
+          throw new Error(
+            `${resource.name}: related column ${key} names a field ${target.name} does not show`
+          )
+        if (!RELATED_COLUMN_TYPES.includes(shown.type))
+          throw new Error(
+            `${resource.name}: related column ${key} cannot show a ${shown.type} field`
+          )
+      }
       for (const [key, field] of Object.entries(resource.fields))
         if (field.type === 'belongsTo' && field.choices)
           try {

@@ -360,8 +360,13 @@ export type Resource = {
   version?: boolean
   /** The fields by key (camelCase; the column is the snake_case key unless `column` is set). */
   fields: Record<string, Field>
-  /** Field keys shown as list columns, in order. */
+  /** Field keys shown as list columns, in order (the resource's own fields only). */
   list: readonly string[]
+  /**
+   * The list columns as declared, in order, including related columns `'<belongsTo>.<field>'`
+   * (ADR 062). Set by defineResource; `list` keeps only the resource's own field keys.
+   */
+  listColumns?: readonly string[]
   /**
    * The list's order when the user has chosen none: a sortable field (or `id`) and its
    * direction (ascending unless given). Ties are broken by id in the same direction.
@@ -370,8 +375,10 @@ export type Resource = {
   defaultSort?: { field: string; direction?: 'asc' | 'desc' }
   /** Field keys of the create and edit form, in order. */
   form: readonly string[]
-  /** Field keys of the record details view, in order. */
+  /** Field keys of the record details view, in order (the resource's own fields only). */
   show: readonly string[]
+  /** The details fields as declared, related columns included (ADR 062); see `listColumns`. */
+  showColumns?: readonly string[]
   /**
    * Field keys returned by reads and the API.
    * @default the keys of `list` and `show`
@@ -569,9 +576,10 @@ export type ResourceInput<F extends Record<string, Field>> = Omit<
 > & {
   fields: F
   unique?: readonly (readonly ((keyof F & string) | 'orgUnitId')[])[]
-  list: readonly (keyof F & string)[]
+  /** Own field keys, or related columns `'<belongsTo>.<field>'` (ADR 062). */
+  list: readonly ((keyof F & string) | `${keyof F & string}.${string}`)[]
   form: readonly (keyof F & string)[]
-  show: readonly (keyof F & string)[]
+  show: readonly ((keyof F & string) | `${keyof F & string}.${string}`)[]
   hidden?: readonly (keyof F & string)[]
   serialize?: readonly (keyof F & string)[]
   title?: readonly (keyof F & string)[]
