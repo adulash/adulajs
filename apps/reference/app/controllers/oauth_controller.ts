@@ -186,6 +186,8 @@ export default class OauthController {
     )
     if (resolved.refused) {
       if (resolved.refused === 'disabled') return fail('هذا الحساب معطّل. تواصل مع مدير النظام.')
+      if (resolved.refused === 'no-sign-in')
+        return fail('لم يُفعَّل دخولك بعد. اطلب من المسؤول دعوة.')
       if (open && resolved.refused === 'unverified')
         return fail(
           'يوجد حساب بهذا البريد لم يُثبت امتلاكه بعد. سجّل الدخول بكلمة المرور، أو استعد كلمة المرور من رابط البريد ثم أعد المحاولة.'

@@ -32,6 +32,54 @@ the second factor.
   4. When the code passes, the session user is created and the activity records which
      second factor was used.
 
+## Persons and sign-in (ADR 058)
+
+A user row is a person. Sign-in is a property of that person: `users.sign_in_enabled`
+(default true) says whether they may sign in, and `disabled_at` keeps its meaning (the
+person is inactive in the organization). `canSignIn(user)`, exported by `adula`, is the one
+predicate: not disabled and sign-in enabled.
+
+A person without sign-in belongs to units, holds roles and is chosen in `user` fields like
+anyone. They are skipped wherever someone must act: workflow and assignment recipients,
+mention suggestions, notification delivery (mail and channels), delegates and
+administrators. `RoleHolders.at` and `RoleHolders.of` return them unless
+`{ canSignIn: true }` is passed; the workflow `{ manager: roleKey }` target passes it, so
+the step goes to the next level, or escalates as with no holder.
+
+Every sign-in path refuses a person who cannot sign in:
+
+| Path | Answer |
+|---|---|
+| Password sign-in | The wrong-password message; the model's `findForAuth` finds only people who can sign in |
+| Password reset | No link is sent; the answer stays the neutral one |
+| Single sign-on | «لم يُفعَّل دخولك بعد. اطلب من المسؤول دعوة.»; the identity is never linked and no second account is created for the address |
+| Session, MCP and the realtime stream | The session ends on the next request (`ensureSessionActive`) |
+| API tokens | `401 E_SIGN_IN_DISABLED` |
+| Impersonation | `422 E_USER_NO_SIGN_IN` |
+| Second-factor challenge | Refused like a disabled user |
+
+`UserSummary.email` stays a string: it is empty for a person stored without an e-mail.
+`UserSummary.signIn` is `enabled`, `none`, `invited` or `disabled`.
+
+### Upgrading an existing system
+
+The project owns `users`, so the column arrives with a starter migration:
+
+1. Copy `database/migrations/1790000004000_users_sign_in.ts` from a new system and run
+   `node ace migration:run`. It adds `sign_in_enabled` (true for every existing user),
+   makes `email` and `password` optional, and adds the `users_sign_in_credentials` check that
+   keeps both required for anyone who may sign in. No row is rewritten.
+2. Copy the sign-in paths from a new system: `app/models/user.ts` (with its `email` and
+   `password` declarations and `findForAuth`), `database/schema.ts` (the `UserSchema` class),
+   `app/services/{sessions,social_accounts,cloud_backups}.ts`,
+   `app/middleware/{auth,api_auth}_middleware.ts`,
+   `app/controllers/{session,oauth,password_reset,two_factor_challenge}_controller.ts` and
+   `app/controllers/admin/users_controller.ts`.
+3. Run `node ace adula:doctor`: `users.person` passes once the column exists and `email` and
+   `password` are optional.
+
+Until the migration runs, every user keeps sign-in exactly as before.
+
 ## External providers (SSO)
 
 A provider appears on the login page only when two things are true. Its credentials

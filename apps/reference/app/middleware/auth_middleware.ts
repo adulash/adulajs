@@ -30,7 +30,9 @@ export default class AuthMiddleware {
       const message =
         state.reason === 'disabled'
           ? 'هذا الحساب معطّل. تواصل مع مدير النظام.'
-          : 'أُنهيت هذه الجلسة. سجّل الدخول مجدداً.'
+          : state.reason === 'sign-in'
+            ? 'أُوقف الدخول لهذا الحساب. تواصل مع مدير النظام.'
+            : 'أُنهيت هذه الجلسة. سجّل الدخول مجدداً.'
       if (ctx.request.accepts(['html', 'json']) === 'json')
         return ctx.response.unauthorized({ errors: [{ message }] })
       ctx.session.flash('error', message)

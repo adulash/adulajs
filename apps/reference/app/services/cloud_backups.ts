@@ -12,6 +12,7 @@ import {
 } from 'adula'
 import env from '#start/env'
 import { createSnapshot } from '#services/backup_snapshot'
+import { canSignIn } from 'adula'
 
 /**
  * The run records only a failure category and a fixed Arabic message; the cause (a missing
@@ -63,7 +64,7 @@ export function backupProviders(): CloudBackupsOptions['providers'] {
 /** An enabled user who holds the strongest administration permission (manage all). */
 export async function activeAdministrator(userId: number) {
   const user = await db.connection().getWriteClient()('users').where({ id: userId }).first()
-  if (!user || user.disabled_at) return false
+  if (!canSignIn(user)) return false
   const { isAdministrator } = await import('#middleware/admin_middleware')
   return isAdministrator(userId)
 }

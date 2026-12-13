@@ -9,6 +9,19 @@
   current searchable columns decides the match, and a searched list is counted rather than
   estimated from the vector's statistics.
 
+* Sign-in is a property of the person (#246, ADR 058). The starter migration
+  `1790000004000_users_sign_in` adds `users.sign_in_enabled` (true for every existing user),
+  makes `email` and `password` optional and keeps both required for anyone who may sign in.
+  `canSignIn(user)` is exported, and every sign-in path refuses a person who cannot sign in:
+  password sign-in (the wrong-password answer), password reset, single sign-on («لم يُفعَّل
+  دخولك بعد. اطلب من المسؤول دعوة.», never linked, no second account), sessions, MCP, the
+  realtime stream, API tokens, impersonation and the second-factor challenge. Workflow and
+  assignment recipients, mentions, notification delivery, delegates and administrators skip
+  such a person; `RoleHoldersOptions.canSignIn` keeps only holders who can sign in, and the
+  workflow `{ manager }` target uses it. `UserSummary.signIn` reports the state and
+  `UserSummary.email` stays a string. `adula:doctor` adds `users.person`. Systems created
+  earlier copy the migration and the files listed in docs/authentication.md («Upgrading an
+  existing system»); until then every user keeps sign-in.
 * Related records in the record dialog (#241, ADR 060): a `belongsTo` field declared with
   `related: { label }` shows the newest ten linked records of its resource in the target
   record's dialog, through the actor's own list, with «عرض الكل» (the list filtered by

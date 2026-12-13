@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import { avatarUrlFor, avatarVersionColumn } from 'adula'
 import type { HttpContext } from '@adonisjs/core/http'
 import { logAuthActivity, requestContext } from '#services/auth_activity'
+import { canSignIn } from 'adula'
 
 /** A signed-in browser session as shown to users and administrators. */
 export type UserSession = {
@@ -152,7 +153,8 @@ export async function endSuccessor(sessionId: string) {
   return successor
 }
 
-export type SessionState = { active: true } | { active: false; reason: 'disabled' | 'revoked' }
+export type SessionState =
+  { active: true } | { active: false; reason: 'disabled' | 'revoked' | 'sign-in' }
 
 /** The silent and strict auth middleware both check; one query per request is enough. */
 const checked = new WeakMap<HttpContext, Promise<SessionState>>()
@@ -176,6 +178,8 @@ async function checkSession(ctx: HttpContext): Promise<SessionState> {
   const user = ctx.auth.user
   if (!user) return { active: true }
   if (user.disabledAt) return { active: false, reason: 'disabled' }
+  // Stopping sign-in ends every session of the person on the next request (ADR 058).
+  if (!canSignIn(user)) return { active: false, reason: 'sign-in' }
   const sessionId = ctx.session.sessionId
   const row = await knex()('user_sessions').where({ id: sessionId }).first()
   if (!row) {
