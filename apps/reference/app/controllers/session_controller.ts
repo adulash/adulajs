@@ -13,6 +13,7 @@ import {
   lockoutMinutes,
 } from '#start/limiter'
 import { activeImpersonation, endImpersonation, logImpersonationEnd } from '#services/impersonation'
+import { canSignIn } from 'adula'
 
 export default class SessionController {
   async create({ inertia }: HttpContext) {
@@ -76,6 +77,9 @@ export default class SessionController {
       })
       return this.refuse(ctx, 'هذا الحساب معطّل. تواصل مع مدير النظام.')
     }
+    // findForAuth already skips a person who cannot sign in; this keeps the rule if it
+    // changes. Same answer as a wrong password, so the state is not disclosed (ADR 058).
+    if (!canSignIn(user)) return this.refuse(ctx, 'البريد الإلكتروني أو كلمة المرور غير صحيحة')
 
     if ((await completeSignIn(ctx, user, { method: 'password' })) === 'challenge')
       return response.redirect().toRoute('two_factor.challenge')

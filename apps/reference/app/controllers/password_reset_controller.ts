@@ -11,6 +11,7 @@ import { logAuthActivity, requestContext } from '#services/auth_activity'
 import { revokeUserSessions } from '#services/sessions'
 import { revokeUserTokens } from '#services/access_tokens'
 import { loginAccountKey, loginAccountLimiter, loginLockoutLimiter } from '#start/limiter'
+import { canSignIn } from 'adula'
 
 /** Recovery links expire after one hour and can be used once. */
 const TOKEN_TTL_MS = 60 * 60 * 1000
@@ -37,7 +38,8 @@ export default class PasswordResetController {
     const { request, response, session } = ctx
     const { email } = await request.validateUsing(forgotPasswordValidator)
     const user = await User.query().whereRaw('lower(email) = lower(?)', [email]).first()
-    if (user && !user.disabledAt) {
+    // A person who cannot sign in receives no link; the answer stays the same (ADR 058).
+    if (user && canSignIn(user)) {
       const token = randomBytes(32).toString('base64url')
       await knex()('password_reset_tokens')
         .where({ user_id: user.id })
@@ -92,7 +94,7 @@ export default class PasswordResetController {
           .whereNull('used_at')
           .update({ used_at: knex().fn.now() })
       : 0
-    if (!row || !user || user.disabledAt || !consumed) {
+    if (!row || !user || !canSignIn(user) || !consumed) {
       session.flash('error', 'رابط إعادة التعيين غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً.')
       return response.redirect().toRoute('password_reset.forgot')
     }

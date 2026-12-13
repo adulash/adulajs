@@ -27,6 +27,7 @@ import {
 
 import { slaState, type SlaEvaluation, type WorkflowSlaStatus } from './sla.js'
 import { avatarUrlFor, avatarVersionColumn } from '../core/user_avatars.js'
+import { signInEnabledSql } from '../core/sign_in.js'
 
 export { slaState } from './sla.js'
 export type { SlaEvaluation, SlaState, WorkflowSlaStatus } from './sla.js'
@@ -1107,6 +1108,7 @@ export class WorkflowEngine {
               .join('users as u', 'u.id', 'ur.user_id')
               .where('ur.role_id', roleId)
               .whereNull('u.disabled_at')
+              .whereRaw(signInEnabledSql('u'))
               .distinct('ur.user_id')
       ids = members.map((row) => Number(row.user_id))
     }
@@ -1243,7 +1245,9 @@ export class WorkflowEngine {
       .join('org_units as ou', 'ou.id', 'm.org_unit_id')
       .where('m.user_id', approver)
       .pluck('ou.path')
-    return nearestRoleHolders(trx, role, units.map(String), [approver])
+    // Only managers who can sign in receive the task; otherwise the next level does, or the
+    // step escalates as with no holder (ADR 058 §3).
+    return nearestRoleHolders(trx, role, units.map(String), [approver], { canSignIn: true })
   }
 
   /**

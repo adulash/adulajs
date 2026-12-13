@@ -20,6 +20,7 @@ import {
   twoFactorAttemptLimiter,
   twoFactorLockoutKey,
 } from '#start/limiter'
+import { canSignIn } from 'adula'
 
 const CHALLENGE_PATH = '/login/two-factor'
 const LOGIN_PATH = '/login'
@@ -58,7 +59,7 @@ export default class TwoFactorChallengeController {
       return this.refuse(ctx, EXPIRED, LOGIN_PATH)
     }
     const user = await User.find(pending.userId)
-    if (!user || user.disabledAt) {
+    if (!user || !canSignIn(user)) {
       clearChallenge(ctx)
       if (user)
         await logAuthActivity({

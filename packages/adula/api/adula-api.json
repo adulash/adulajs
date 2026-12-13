@@ -198,7 +198,7 @@
     },
     "AssistantSettingsInput": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ model?: string | undefined; maxOutputTokens?: number | undefined; dailyTokenBudget?: number | undefined; requestsPerMinute?: number | undefined; maxToolIterations?: number | undefined; timeoutSeconds?: number | undefined; enabled?: boolean | undefined; baseUrl?: string | undefined; systemPrompt?: string | undefined; allowWriteProposals?: boolean | undefined; }"
+      "type": "{ model?: string | undefined; enabled?: boolean | undefined; maxOutputTokens?: number | undefined; dailyTokenBudget?: number | undefined; requestsPerMinute?: number | undefined; maxToolIterations?: number | undefined; timeoutSeconds?: number | undefined; baseUrl?: string | undefined; systemPrompt?: string | undefined; allowWriteProposals?: boolean | undefined; }"
     },
     "AssistantSettingsView": {
       "kind": "TypeAliasDeclaration",
@@ -427,6 +427,10 @@
     "canRecord": {
       "kind": "FunctionDeclaration",
       "type": "(ability: AdulaAbility, actor: Actor, resource: Resource, action: string, record: RecordData, field?: string | undefined) => boolean"
+    },
+    "canSignIn": {
+      "kind": "FunctionDeclaration",
+      "type": "(user: SignInState | null | undefined) => boolean"
     },
     "CAPABILITY_SERVICES": {
       "kind": "VariableDeclaration",
@@ -1318,7 +1322,7 @@
     },
     "MailSecurity": {
       "kind": "TypeAliasDeclaration",
-      "type": "\"tls\" | \"starttls\" | \"none\""
+      "type": "\"tls\" | \"none\" | \"starttls\""
     },
     "MailSender": {
       "kind": "TypeAliasDeclaration",
@@ -1950,7 +1954,7 @@
     },
     "RoleHoldersOptions": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ db?: Knex<any, any[]> | undefined; }"
+      "type": "{ db?: Knex<any, any[]> | undefined; canSignIn?: boolean | undefined; }"
     },
     "RoleHolding": {
       "kind": "TypeAliasDeclaration",
@@ -2091,6 +2095,14 @@
     "SetupCheck": {
       "kind": "TypeAliasDeclaration",
       "type": "{ status: \"failed\" | \"checking\" | \"passed\"; checkedAt: string; fingerprint: string; attempt: string; }"
+    },
+    "SignInState": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ disabled_at?: unknown; disabledAt?: unknown; sign_in_enabled?: unknown; signInEnabled?: unknown; }"
+    },
+    "SignInStatus": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"enabled\" | \"none\" | \"invited\" | \"disabled\""
     },
     "signWebhook": {
       "kind": "FunctionDeclaration",
@@ -2334,7 +2346,7 @@
     },
     "UserSummary": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ id: number; fullName: string | null; avatarUrl?: string | null | undefined; email: string; disabledAt: string | null; roles: UserRoleAssignment[]; orgUnits: UserOrgUnit[]; }"
+      "type": "{ id: number; fullName: string | null; avatarUrl?: string | null | undefined; email: string; disabledAt: string | null; signIn?: SignInStatus | undefined; roles: UserRoleAssignment[]; orgUnits: UserOrgUnit[]; }"
     },
     "validateUiPreferences": {
       "kind": "FunctionDeclaration",

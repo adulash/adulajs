@@ -459,6 +459,8 @@ export type {
   MatrixField,
 } from './src/core/roles.js'
 export { UsersAdmin } from './src/core/users.js'
+export { canSignIn } from './src/core/sign_in.js'
+export type { SignInState } from './src/core/sign_in.js'
 export {
   UserAvatars,
   avatarUrl,
@@ -470,7 +472,13 @@ export type { AvatarRecord, RemovedAvatarFile } from './src/core/user_avatars.js
 export { prepareAvatarImage, AVATAR_LIMITS } from './src/core/avatar_image.js'
 export type { AvatarImage } from './src/core/avatar_image.js'
 export { UserInvitations, type InvitationDelivery } from './src/core/user_invitations.js'
-export type { UserSummary, UserPage, UserRoleAssignment, UserOrgUnit } from './src/core/users.js'
+export type {
+  SignInStatus,
+  UserSummary,
+  UserPage,
+  UserRoleAssignment,
+  UserOrgUnit,
+} from './src/core/users.js'
 export { OrgUnitsAdmin } from './src/core/org_units.js'
 export type { OrgUnitNode } from './src/core/org_units.js'
 export { SavedViews } from './src/core/saved_views.js'

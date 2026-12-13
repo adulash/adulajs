@@ -16,6 +16,7 @@ import {
   type OutboundOptions,
 } from '../integrations/outbound.js'
 import type { NotificationTarget } from '../services/settings.js'
+import { canSignIn, signInEnabledSql } from './sign_in.js'
 
 export { IN_APP_CHANNEL, MAIL_CHANNEL }
 
@@ -532,6 +533,7 @@ export class NotificationChannels {
           'u.email',
           'u.full_name',
           'u.disabled_at',
+          trx.raw(`${signInEnabledSql('u')} as sign_in_enabled`),
           'p.enabled',
           'p.address',
           'p.confirmed_at'
@@ -566,12 +568,20 @@ export class NotificationChannels {
           ]),
         })
       if (!renewed) continue
-      // The user may have turned the channel off, or been disabled, since it was queued;
-      // an unconfirmed number never receives messages.
-      if (row.disabled_at || !row.enabled || !row.address || !row.confirmed_at) {
+      // The user may have turned the channel off, been disabled or lost sign-in (ADR 058)
+      // since it was queued; an unconfirmed number never receives messages.
+      const reachable = canSignIn(row)
+      if (!reachable || !row.enabled || !row.address || !row.confirmed_at) {
         await held()
           .where('id', row.id)
-          .update({ state: 'skipped', error_category: row.disabled_at ? 'user-disabled' : null })
+          .update({
+            state: 'skipped',
+            error_category: row.disabled_at
+              ? 'user-disabled'
+              : reachable
+                ? null
+                : 'user-without-sign-in',
+          })
         result.skipped++
         continue
       }

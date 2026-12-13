@@ -586,6 +586,7 @@ export class UserSchema extends BaseModel {
     'id',
     'language',
     'password',
+    'signInEnabled',
     'updatedAt',
   ] as const
   $columns = UserSchema.$columns
@@ -594,7 +595,7 @@ export class UserSchema extends BaseModel {
   @column.dateTime()
   declare disabledAt: DateTime | null
   @column()
-  declare email: string
+  declare email: string | null
   @column.dateTime()
   declare emailVerifiedAt: DateTime | null
   @column()
@@ -604,7 +605,9 @@ export class UserSchema extends BaseModel {
   @column()
   declare language: string
   @column({ serializeAs: null })
-  declare password: string
+  declare password: string | null
+  @column()
+  declare signInEnabled: boolean
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }
