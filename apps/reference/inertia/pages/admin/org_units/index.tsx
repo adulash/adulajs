@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
-import { CornerDownLeft, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { CornerDownLeft, Hash, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import type { OrgUnitNode, OrgUnitTypeOption } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
@@ -22,7 +22,7 @@ import { useDialogParam } from '~/components/ui/dialog_param'
 
 /** `types` is null when the system declares no unit types and the type is free text. */
 type Props = { units: OrgUnitNode[]; types: OrgUnitTypeOption[] | null }
-type Draft = { parentId: number | null; name: string; type: string }
+type Draft = { parentId: number | null; name: string; type: string; code: string }
 /** Indents nested units in a flat list so the hierarchy stays readable. */
 const unitOption = (unit: OrgUnitNode) => ({
   value: String(unit.id),
@@ -42,6 +42,7 @@ export default function OrgUnitsIndex({ units, types }: Props) {
   const draftFor = (parentId: number | null): Draft => ({
     parentId,
     name: '',
+    code: '',
     type: types ? (allowedUnder(parentId)[0]?.key ?? '') : 'department',
   })
   // `?new=1` opens the create dialog (decision 30); a sub-unit's parent comes with the opening.
@@ -52,6 +53,8 @@ export default function OrgUnitsIndex({ units, types }: Props) {
       onOpen: (_open, _value, parentId) => setCreating(draftFor(parentId ?? null)),
     }
   )
+  const [coding, setCoding] = useState<OrgUnitNode | null>(null)
+  const [codeTo, setCodeTo] = useState('')
   const [retyping, setRetyping] = useState<OrgUnitNode | null>(null)
   const [retypeTo, setRetypeTo] = useState('')
   const [renaming, setRenaming] = useState<OrgUnitNode | null>(null)
@@ -75,6 +78,16 @@ export default function OrgUnitsIndex({ units, types }: Props) {
       `/admin/org-units/${renaming.id}`,
       { name: renameTo },
       { ...options, onSuccess: () => setRenaming(null) }
+    )
+  }
+  const submitCode = (event: FormEvent) => {
+    event.preventDefault()
+    if (!coding) return
+    router.post(
+      `/admin/org-units/${coding.id}/code`,
+      { code: codeTo },
+      // A taken code returns with the reason; the dialog stays open.
+      { ...options, onSuccess: (page) => !page.flash?.error && setCoding(null) }
     )
   }
   const submitRetype = (event: FormEvent) => {
@@ -113,7 +126,14 @@ export default function OrgUnitsIndex({ units, types }: Props) {
             style={{ marginInlineStart: `${(unit.depth - 1) * 24}px` }}
           >
             <span className="min-w-48 flex-1">
-              <strong className="block">{unit.name}</strong>
+              <strong className="block">
+                {unit.name}
+                {unit.code && (
+                  <Badge variant="secondary" className="ms-2 font-mono" dir="ltr">
+                    {unit.code}
+                  </Badge>
+                )}
+              </strong>
               <span className="text-xs text-muted-foreground">
                 {typeLabel(unit.type)}
                 <span className="mx-2">·</span>
@@ -159,6 +179,17 @@ export default function OrgUnitsIndex({ units, types }: Props) {
                 }}
               >
                 <Pencil size={15} />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`رمز ${unit.name}`}
+                onClick={() => {
+                  setCoding(unit)
+                  setCodeTo(unit.code ?? '')
+                }}
+              >
+                <Hash size={15} />
               </Button>
               <Button
                 size="icon-sm"
@@ -251,6 +282,18 @@ export default function OrgUnitsIndex({ units, types }: Props) {
                 />
               )}
             </div>
+            <div className="space-y-1">
+              <Label htmlFor="unit-code">الرمز (اختياري)</Label>
+              <Input
+                id="unit-code"
+                dir="ltr"
+                maxLength={32}
+                value={creating?.code ?? ''}
+                onChange={(event) =>
+                  setCreating((draft) => (draft ? { ...draft, code: event.target.value } : draft))
+                }
+              />
+            </div>
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline">
@@ -258,6 +301,36 @@ export default function OrgUnitsIndex({ units, types }: Props) {
                 </Button>
               </DialogClose>
               <Button type="submit">إضافة</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={coding !== null} onOpenChange={(open) => !open && setCoding(null)}>
+        <DialogContent>
+          <form onSubmit={submitCode} className="space-y-5">
+            <DialogHeader>
+              <DialogTitle>رمز {coding?.name}</DialogTitle>
+              <DialogDescription>
+                حتى 32 حرفًا بلا مسافات، لا يتكرر بين الوحدات. اتركه فارغًا لإزالة الرمز.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1">
+              <Label htmlFor="code-unit">الرمز</Label>
+              <Input
+                id="code-unit"
+                dir="ltr"
+                maxLength={32}
+                value={codeTo}
+                onChange={(event) => setCodeTo(event.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  إلغاء
+                </Button>
+              </DialogClose>
+              <Button type="submit">حفظ</Button>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -56,6 +56,27 @@ export default {
   them and `org.type_parents` for units under a parent their type does not allow, and the
   administrator fixes each with «تغيير النوع» or a move. Nothing is rewritten automatically.
 
+### Unit codes
+
+A unit may carry a short code (ADR 057 §3), stored in `org_units.code`: trimmed, 1–32
+characters without spaces, compared without letter case; empty means none, and units without
+a code never collide. Integrations and imports identify a unit by it.
+
+- The organization module declares where a code is unique: `orgUnitCode: { unique: 'system' }`
+  (one code names one unit in the whole system, the default) or `{ unique: 'type' }` (a network
+  and a sector may both be `KHN`).
+- `OrgUnitsAdmin.setCode(actorId, id, code | null)` (the screen's «رمز الوحدة») sets or clears
+  it and logs `code` with `{ from, to }`; `create` accepts an optional `code`. A code another
+  unit holds in the scope is `409 E_ORG_CODE_TAKEN`; a malformed one is `422 E_ORG_CODE`.
+  Rename, move and delete never touch it, and a retype that would make two units of one type
+  share a code is refused.
+- A unique index enforces the scope. The kit migration creates it for `'system'`; after
+  declaring `'type'` (or switching back), run `node ace adula:resource:migration org_units`,
+  which writes a project migration that replaces the index and refuses to run while units
+  share a code in the new scope, naming them. `adula:doctor` fails `org.code_scope` while the
+  index and the declaration differ or such duplicates exist.
+- Pickers of organization units show the code after the name, so a search finds either.
+
 ## Decide before adding: the domain model
 
 Applications in one system integrate; they never duplicate each other. Before a new

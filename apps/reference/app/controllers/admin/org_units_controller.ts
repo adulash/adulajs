@@ -22,6 +22,7 @@ export default class OrgUnitsController {
           parentId: optionalId(ctx.request.input('parentId')),
           name: ctx.request.input('name'),
           type: ctx.request.input('type'),
+          code: ctx.request.input('code') ?? null,
         }),
       'تمت إضافة الوحدة'
     )
@@ -40,6 +41,19 @@ export default class OrgUnitsController {
       ctx,
       () => service().retype(actorId(ctx), positiveId(ctx.params.id), ctx.request.input('type')),
       'تم تغيير النوع'
+    )
+  }
+
+  async code(ctx: HttpContext) {
+    return mutate(
+      ctx,
+      () =>
+        service().setCode(
+          actorId(ctx),
+          positiveId(ctx.params.id),
+          ctx.request.input('code') ?? null
+        ),
+      'تم حفظ الرمز'
     )
   }
 

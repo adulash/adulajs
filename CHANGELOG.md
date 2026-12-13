@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* Organization units carry a code (#250, ADR 057 §3). The kit migration adds `org_units.code`
+  (1–32 characters without spaces, compared without case) with a unique index for one code
+  per system. The organization module may declare `orgUnitCode: { unique: 'type' }` instead;
+  `node ace adula:resource:migration org_units` then writes the project migration that
+  replaces the index, refusing to run while units share a code in the new scope.
+  `OrgUnitsAdmin.setCode` sets or clears a code (`409 E_ORG_CODE_TAKEN`, `422 E_ORG_CODE`) and
+  logs `{ from, to }`; `create` accepts a code and a retype keeps codes unique per type.
+  `adula:doctor` adds `org.code_scope`. The tree, unit pickers and the structure screen show
+  the code; the screen gains «رمز الوحدة» (`POST /admin/org-units/:id/code`) and a code field
+  on creation. Systems created earlier copy the structure page, its controller and the route.
 * «رجوع» no longer brings back the record the user just left (#264). When a deferred-props
   response arrived as the user went back, Inertia had already checked the page and swapped the
   left record in again over the restored one, adding its address to the history.
@@ -39,6 +49,7 @@
   gains «تغيير النوع» (`POST /admin/org-units/:id/type`); systems created earlier copy
   `inertia/pages/admin/org_units/index.tsx`, `app/controllers/admin/org_units_controller.ts`
   and the route from a new system.
+
 * Browser tests switch users deterministically. `browserContext.loginAs` now returns only once
   the session cookie is in the context and the session is stored: @adonisjs/auth 10.1.0 does
   not await that write, so a following `visit()` could go out without the cookie and open as a

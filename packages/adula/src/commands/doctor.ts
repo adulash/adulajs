@@ -14,6 +14,11 @@ import type { WorkflowDefinition } from '../workflows/define_workflow.js'
 import type { RuntimeHealth } from '../core/health.js'
 import { staticDefault } from '../resource/dynamic.js'
 import { deferredAddition, withDeferred } from './snapshot.js'
+import {
+  orgUnitCodeDuplicates,
+  orgUnitCodeIndexScope,
+  type OrgUnitCodeScope,
+} from '../database/org_unit_code.js'
 import { isUiTarget } from './ui_targets.js'
 
 export type Finding = {
@@ -725,4 +730,37 @@ export async function diagnoseOrgUnitTypes(
         : 'Every unit sits under a parent its type allows',
     },
   ]
+}
+
+/**
+ * `org.code_scope` (ADR 057 §3): the unit code index must enforce the declared scope
+ * (`orgUnitCode.unique`, `'system'` by default) and no two units may share a code in it.
+ */
+export async function diagnoseOrgUnitCode(db: Knex, scope: OrgUnitCodeScope): Promise<Finding> {
+  const live = await orgUnitCodeIndexScope(db)
+  if (live === 'missing' && !(await db.schema.hasColumn('org_units', 'code'))) {
+    return {
+      check: 'org.code_scope',
+      status: 'fail',
+      message: 'Unit codes: org_units has no code column yet; run node ace migration:run',
+    }
+  }
+  const duplicates = await orgUnitCodeDuplicates(db, scope)
+  const problems = [
+    ...(live === scope
+      ? []
+      : [
+          `the code index is ${live}, orgUnitCode.unique is '${scope}': run node ace adula:resource:migration org_units, then migration:run`,
+        ]),
+    ...(duplicates.length
+      ? [`units share the codes ${duplicates.join(', ')} in that scope; change them first`]
+      : []),
+  ]
+  return {
+    check: 'org.code_scope',
+    status: problems.length ? 'fail' : 'pass',
+    message: problems.length
+      ? `Unit codes: ${problems.join('; ')}`
+      : `Unit codes are unique per ${scope}`,
+  }
 }

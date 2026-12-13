@@ -182,6 +182,10 @@ export class ResourceRegistry {
   orgUnitTypes(): readonly OrgUnitType[] | undefined {
     return this.modules().find((module) => module.orgUnitTypes)?.orgUnitTypes
   }
+  /** Where a unit code is unique (ADR 057 §3); `'system'` unless a module declares `'type'`. */
+  orgUnitCodeScope(): 'system' | 'type' {
+    return this.modules().find((module) => module.orgUnitCode)?.orgUnitCode?.unique ?? 'system'
+  }
   /** Workflow definitions declared by registered modules, validated against their resources. */
   workflows() {
     return this.modules().flatMap((module) => {
@@ -326,18 +330,27 @@ function assertModuleLinks(registry: ResourceRegistry, module: Module) {
 const ORG_UNIT_TYPE_KEY = /^[a-z][a-z0-9_]{0,39}$/
 
 /**
- * Validates `Module.orgUnitTypes` (ADR 057 §1): one declaring module, well-formed unique
- * keys with an Arabic label, and `parents` naming declared keys or `null`.
+ * Validates `Module.orgUnitTypes` and `Module.orgUnitCode` (ADR 057 §1, §3): one declaring
+ * module, well-formed unique keys with an Arabic label, `parents` naming declared keys or
+ * `null`, and a code scope of `'system'` or `'type'`.
  */
 function assertOrgUnitTypes(modules: readonly Module[]) {
-  const declaring = modules.filter((module) => module.orgUnitTypes !== undefined)
+  const declaring = modules.filter(
+    (module) => module.orgUnitTypes !== undefined || module.orgUnitCode !== undefined
+  )
   if (declaring.length > 1)
     throw new Error(
-      `orgUnitTypes is declared by ${declaring.map((module) => module.name).join(' and ')}; only the organization application declares it`
+      `orgUnitTypes or orgUnitCode is declared by ${declaring.map((module) => module.name).join(' and ')}; only the organization application declares them`
     )
   const [module] = declaring
   if (!module) return
-  const types = module.orgUnitTypes!
+  if (
+    module.orgUnitCode !== undefined &&
+    !['system', 'type'].includes(module.orgUnitCode?.unique as string)
+  )
+    throw new Error(`Module ${module.name}: orgUnitCode.unique must be 'system' or 'type'`)
+  if (module.orgUnitTypes === undefined) return
+  const types = module.orgUnitTypes
   if (!Array.isArray(types) || !types.length)
     throw new Error(`Module ${module.name}: orgUnitTypes needs at least one type`)
   const keys = new Set<string>()
