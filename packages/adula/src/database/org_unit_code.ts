@@ -26,14 +26,21 @@ export async function orgUnitCodeIndexScope(
   return 'other'
 }
 
-/** Codes several units share in `scope` (at most five), which block that index. */
+/**
+ * Codes several units share in `scope` (at most five), which block that index. Each is named
+ * as the earliest unit (lowest id) wrote it, so the answer does not depend on the database
+ * collation (min(code) differs between C and en_US).
+ */
 export async function orgUnitCodeDuplicates(db: Knex, scope: OrgUnitCodeScope) {
   const rows: { code: string; type: string | null }[] = await db('org_units')
     .whereNotNull('code')
     .groupByRaw(scope === 'type' ? 'type, lower(code)' : 'lower(code)')
     .havingRaw('count(*) > 1')
-    .select(db.raw('min(code) AS code'), db.raw(scope === 'type' ? 'type AS type' : 'NULL AS type'))
-    .orderByRaw('1')
+    .select(
+      db.raw('(array_agg(code ORDER BY id))[1] AS code'),
+      db.raw(scope === 'type' ? 'type AS type' : 'NULL AS type')
+    )
+    .orderByRaw('min(id)')
     .limit(5)
   return rows.map((row) => (row.type ? `${row.code} (${row.type})` : row.code))
 }
@@ -54,7 +61,7 @@ export default class extends BaseSchema {
   async up() {
     this.defer(async (db) => {
       const duplicates = await db.rawQuery(
-        'SELECT min(code) AS code FROM org_units WHERE code IS NOT NULL GROUP BY ${group} HAVING count(*) > 1 LIMIT 5'
+        'SELECT (array_agg(code ORDER BY id))[1] AS code FROM org_units WHERE code IS NOT NULL GROUP BY ${group} HAVING count(*) > 1 ORDER BY min(id) LIMIT 5'
       )
       if (duplicates.rows.length)
         throw new Error(
