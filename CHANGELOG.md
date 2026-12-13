@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* Browser tests switch users deterministically. `browserContext.loginAs` now returns only once
+  the session cookie is in the context and the session is stored: @adonisjs/auth 10.1.0 does
+  not await that write, so a following `visit()` could go out without the cookie and open as a
+  guest. `clearCookies` first closes the context's pages, so a previous user's background
+  request (the bell's realtime subscription, a deferred prop) cannot set a guest cookie over the
+  next user's. Both races appear in the traces of the intermittent shard-3 failures (the
+  overview task counter, dialog_urls). The plugin is `tests/helpers/browser_sessions.ts`, registered after
+  `authBrowserClient` in `tests/bootstrap.ts`. New systems get it; systems created earlier
+  can copy both files.
+
 * Search matches only the fields the current definition searches (#258). The generated
   `search_vector` keeps the columns of the release that created the table, so a field that
   later stopped being searchable (and was hidden) still matched, revealing which record held a
