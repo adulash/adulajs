@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { AdulaError } from 'adula'
 import { adula, requestActor } from '#services/adula'
 import { positiveId } from '#controllers/admin/support'
-import { childDescriptions, pageFor } from '#controllers/resources_controller'
+import { childDescriptions, pageFor, relatedDescriptions } from '#controllers/resources_controller'
 import { localizeResource, requestLanguage } from '#services/languages'
 
 /**
@@ -110,7 +110,7 @@ export default class RecordViewsController {
           },
         }
       }
-      const { children, activity, ...result } = await runtime.resources.record(
+      const { children, relatedRecords, activity, ...result } = await runtime.resources.record(
         resource.name,
         id,
         actor
@@ -127,8 +127,10 @@ export default class RecordViewsController {
           result,
           lookups: await runtime.resources.lookups(resource.name, actor),
           childResources: childDescriptions(description, actor, language),
+          relatedResources: relatedDescriptions(resource.name, actor, language),
         },
         childrenData: children,
+        relatedData: relatedRecords,
         activity,
       }
     } catch (error) {

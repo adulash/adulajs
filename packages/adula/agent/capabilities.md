@@ -68,6 +68,7 @@ Workflow steps: condition, update, notify, approval, decision, delay, http, end.
 - Outgoing webhooks and the bearer-token /api/v1 API
 - Typed API client of the bearer-token API: GET /api/v1/client.ts per token, or node ace adula:client into clients/<system>/
 - Signed inbound webhooks raising inbound.<source>.<event> through the outbox
+- Application public surface: app/modules/<app>/public.ts declares what an application offers the others (values to read, checks); other applications import only that file (lint adula/no-cross-module-import), never query its tables (adula:doctor modules.boundaries), and list it in dependsOn
 
 ## Outside AdulaJS
 

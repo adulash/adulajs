@@ -22,8 +22,8 @@ Keep `docs/domain-model.md` current; `node ace adula:doctor` reads its tables:
   own the same concept; core concepts (`users`, `org_units`) belong to `core`.
 - Resources: every registered resource, once, with its application, its concept, its record
   features and its decision rung with the reason.
-- Application interfaces: what each application offers the others. Another application reads
-  only what is listed there.
+- Application interfaces: what each application offers the others, declared in its
+  `app/modules/<app>/public.ts`. Another application reads only what is listed there.
 - Planned pages and applications: what is decided but not built. Never add a disabled or
   «قريبًا» navigation title; every title shown opens a working page.
 - Decisions: owner decisions with their source, and proposals.

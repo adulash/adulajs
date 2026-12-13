@@ -688,7 +688,7 @@ test.group('Generic resource browser acceptance', (group) => {
     await page.getByRole('dialog', { name: 'تفاصيل · عينات الواجهة' }).waitFor()
     await page.getByRole('region', { name: 'سجل النشاط' }).waitFor()
     await page.waitForLoadState('networkidle')
-    assert.sameMembers(partials, ['page', 'childrenData,activity', 'openTasks'])
+    assert.sameMembers(partials, ['page', 'childrenData,relatedData,activity', 'openTasks'])
     assert.deepEqual(recordRequests, [record, record, record])
   })
 

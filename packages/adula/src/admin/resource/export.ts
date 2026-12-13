@@ -73,6 +73,7 @@ async function collectExport(
     filters: options.filters,
     tag: options.tag,
     trashed: options.trashed,
+    related: options.related,
   }
   // One bounded count first: an oversized export costs a single query, not 50 pages.
   if ((await countUpTo(ctx, name, actor, query, EXPORT_ROW_LIMIT)) > EXPORT_ROW_LIMIT)

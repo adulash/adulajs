@@ -10,6 +10,7 @@ import {
   foldArabic,
   foldedFilter,
   hiddenFields,
+  relatedReturn,
   toLatinDigits,
   listInput,
   listValue,
@@ -192,4 +193,45 @@ test('a relation the reader cannot view is labelled neutrally, never by its id',
   assert.equal(relationText({ id: 42, _title: null }, 42), '#42')
   assert.equal(relationText({ id: 7, fullName: 'سلمى' }, 7), 'سلمى')
   assert.equal(relationText({ id: 7, version: 'x' }, 7), '#7')
+})
+
+test('a related create returns to the record the framework names, never to an address', () => {
+  const fields = [
+    { key: 'supplierId', type: 'belongsTo', resource: 'suppliers', related: { label: 'التقييمات' } },
+    { key: 'ownerId', type: 'belongsTo', resource: 'users' },
+    { key: 'notes', type: 'text' },
+  ]
+  const defaults = { supplierId: 5, ownerId: 7 }
+  const search = (query) => `?${query}`
+  assert.deepEqual(
+    relatedReturn(fields, defaults, search('defaults%5BsupplierId%5D=5&return=related')),
+    { resource: 'suppliers', id: 5 }
+  )
+  // The id is the authorized default, not the address: a refused default returns nowhere.
+  assert.equal(
+    relatedReturn(fields, {}, search('defaults%5BsupplierId%5D=5&return=related')),
+    null
+  )
+  for (const rejected of [
+    'defaults%5BsupplierId%5D=5&return=https%3A%2F%2Fevil.example',
+    'defaults%5BsupplierId%5D=5&return=%2F%2Fevil.example',
+    'defaults%5BsupplierId%5D=5&return=javascript%3Aalert(1)',
+    'defaults%5BsupplierId%5D=5&return=%2Fresources%2Fsuppliers',
+    'defaults%5BsupplierId%5D=5&return=related&return=%2F%2Fevil.example',
+    'defaults%5BsupplierId%5D=5',
+    // A link without `related`, a non-link field, or two defaults name no section.
+    'defaults%5BownerId%5D=7&return=related',
+    'defaults%5Bnotes%5D=5&return=related',
+    'defaults%5BsupplierId%5D=5&defaults%5BownerId%5D=7&return=related',
+  ])
+    assert.equal(relatedReturn(fields, defaults, search(rejected)), null, rejected)
+  // A target name outside the definition's identifier shape is never used as a path.
+  assert.equal(
+    relatedReturn(
+      [{ key: 'x', type: 'belongsTo', resource: '../admin', related: { label: 'x' } }],
+      { x: 1 },
+      search('defaults%5Bx%5D=1&return=related')
+    ),
+    null
+  )
 })
