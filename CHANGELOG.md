@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* «رجوع» no longer brings back the record the user just left (#264). When a deferred-props
+  response arrived as the user went back, Inertia had already checked the page and swapped the
+  left record in again over the restored one, adding its address to the history.
+  `inertia/superseded_visits.ts`, registered in `inertia/app.tsx`, ends such a response as
+  cancelled once the address it reloaded is no longer the browser's. The application's
+  `@inertiajs/core` is now the 3.7.0 its `@inertiajs/react` runs on (it was 3.7.1, a second
+  copy the router never used), so the interceptor reaches the router. Systems created earlier
+  copy `inertia/superseded_visits.ts`, add its call to `setup` in `inertia/app.tsx`, and set
+  `@inertiajs/core` to the version their `@inertiajs/react` depends on.
 * Organization unit types are declared (#248, ADR 057 §1). The system's organization module
   declares `orgUnitTypes` (key, Arabic label, optional allowed `parents`, `null` for a root);
   the registry refuses a second declaring module, duplicate or malformed keys and unknown
