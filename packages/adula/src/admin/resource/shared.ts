@@ -1,4 +1,4 @@
-import { subject } from '@casl/ability'
+import { fieldPatternMatcher, subject } from '@casl/ability'
 import type { Knex } from 'knex'
 import type { ResourceRegistry } from '../../resource/registry.js'
 import type { Action, RecordData, Resource } from '../../resource/types.js'
@@ -139,7 +139,8 @@ export function canQueryField(
     !ability.rules.some(
       (rule) =>
         rule.conditions &&
-        (!rule.fields || rule.fields.includes(key)) &&
+        // The ability's own matcher: `salary*` or `*` covers `salary` as it does for reads (#244).
+        (!rule.fields || fieldPatternMatcher([rule.fields].flat())(key)) &&
         (rule.subject === resource.name || rule.subject === 'all')
     )
   )
