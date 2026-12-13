@@ -14,6 +14,7 @@ import type { WorkflowDefinition } from '../workflows/define_workflow.js'
 import type { RuntimeHealth } from '../core/health.js'
 import { staticDefault } from '../resource/dynamic.js'
 import { deferredAddition, withDeferred } from './snapshot.js'
+import { isUiTarget } from './ui_targets.js'
 
 export type Finding = {
   check: string
@@ -154,7 +155,8 @@ export async function diagnoseUi(root: string): Promise<Finding[]> {
     const customized: string[] = []
     for (const [file, entry] of Object.entries(lock.files) as [string, { hash: string }][]) {
       if (
-        !/^inertia\/components\/ui\/[a-z][a-z0-9_-]*\.tsx?$/.test(file) ||
+        // Registry components and the named shell files only (#245), as adula:ui writes them.
+        !isUiTarget(file) ||
         !entry ||
         typeof entry.hash !== 'string' ||
         !/^[a-f0-9]{64}$/.test(entry.hash)
