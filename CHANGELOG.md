@@ -12,6 +12,15 @@
   `adula:doctor` adds `org.code_scope`. The tree, unit pickers and the structure screen show
   the code; the screen gains «رمز الوحدة» (`POST /admin/org-units/:id/code`) and a code field
   on creation. Systems created earlier copy the structure page, its controller and the route.
+* «رجوع» no longer brings back the record the user just left (#264). When a deferred-props
+  response arrived as the user went back, Inertia had already checked the page and swapped the
+  left record in again over the restored one, adding its address to the history.
+  `inertia/superseded_visits.ts`, registered in `inertia/app.tsx`, ends such a response as
+  cancelled once the address it reloaded is no longer the browser's. The application's
+  `@inertiajs/core` is now the 3.7.0 its `@inertiajs/react` runs on (it was 3.7.1, a second
+  copy the router never used), so the interceptor reaches the router. Systems created earlier
+  copy `inertia/superseded_visits.ts`, add its call to `setup` in `inertia/app.tsx`, and set
+  `@inertiajs/core` to the version their `@inertiajs/react` depends on.
 * The workspace shell is installed and upgraded through `adula:ui` (#245, ADR 007 addendum).
   `node ace adula:ui add shell` writes the layouts and the shell components they import, each
   a target in an explicit allow-list (`SHELL_FILES`, file by file, never a directory). It
