@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { isAdministrator } from '#middleware/admin_middleware'
 import { refuseTwoFactorRequired, twoFactorRequirementUnmet } from '#services/two_factor'
+import { canSignIn } from 'adula'
 
 /**
  * Authenticates /api/v1 requests with a personal bearer token only. Disabled
@@ -16,6 +17,10 @@ export default class ApiAuthMiddleware {
     if (user.disabledAt)
       return ctx.response.unauthorized({
         error: { code: 'E_ACCOUNT_DISABLED', message: 'هذا الحساب معطّل' },
+      })
+    if (!canSignIn(user))
+      return ctx.response.unauthorized({
+        error: { code: 'E_SIGN_IN_DISABLED', message: 'الدخول غير مفعّل لهذا الحساب' },
       })
     if (!(await isAdministrator(user.id)))
       return ctx.response.forbidden({

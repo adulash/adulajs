@@ -1,4 +1,5 @@
 import type { Knex } from 'knex'
+import { signInEnabledSql } from './sign_in.js'
 
 /** One role a user holds at a unit; see RoleHolders.of. */
 export type RoleHolding = {
@@ -17,6 +18,12 @@ export type RoleHolding = {
 export type RoleHoldersOptions = {
   /** Read on this connection or transaction instead of the service's. */
   db?: Knex
+  /**
+   * Keep only holders who can sign in and act (ADR 058): a person without sign-in holds
+   * roles like anyone, and is returned unless this is set. With it, `at` moves on to the
+   * nearest level that has such a holder.
+   */
+  canSignIn?: boolean
 }
 
 // ltree labels (letters, digits, _ and -); the kit's own paths are id chains like 1.2.4.
@@ -46,7 +53,8 @@ export async function nearestRoleHolders(
   db: Knex,
   role: string,
   paths: readonly string[],
-  exclude: readonly number[] = []
+  exclude: readonly number[] = [],
+  options: { canSignIn?: boolean } = {}
 ): Promise<number[]> {
   if (!paths.length) return []
   const roleId = await roleIdOf(db, role)
@@ -57,6 +65,7 @@ export async function nearestRoleHolders(
     .where('ur.role_id', roleId)
     .whereNotIn('ur.user_id', [...exclude])
     .whereNull('u.disabled_at')
+    .whereRaw(options.canSignIn ? signInEnabledSql('u') : 'true')
     .whereRaw('o.path @> ANY (?::ltree[])', [paths.map(validPath)])
     .select('ur.user_id', db.raw('nlevel(o.path) AS depth'))
   const nearest = Math.max(...rows.map((row) => Number(row.depth)))
@@ -84,7 +93,9 @@ export class RoleHolders {
    * with the holders of 1.2. A malformed path throws. Sorted ids.
    */
   at(unitPath: string, role: string, options: RoleHoldersOptions = {}): Promise<number[]> {
-    return nearestRoleHolders(options.db ?? this.db, role, [unitPath])
+    return nearestRoleHolders(options.db ?? this.db, role, [unitPath], [], {
+      canSignIn: options.canSignIn,
+    })
   }
 
   /**
@@ -104,6 +115,7 @@ export class RoleHolders {
       .leftJoin('org_units as o', 'o.id', 'ur.org_unit_id')
       .where('ur.user_id', userId)
       .whereNull('u.disabled_at')
+      .whereRaw(options.canSignIn ? signInEnabledSql('u') : 'true')
       .where((scope) => scope.whereNull('ur.org_unit_id').orWhereRaw('o.path @> ?::ltree', [path]))
       .orderByRaw('nlevel(o.path) DESC NULLS LAST')
       .orderBy('r.id')

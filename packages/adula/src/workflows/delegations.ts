@@ -5,6 +5,7 @@ import { notifyWithTemplate } from '../core/message_templates.js'
 import { escapeLike } from '../core/like.js'
 import { assertTimeZone, calendarDate } from './calendar.js'
 import { avatarUrlFor, avatarVersionColumn } from '../core/user_avatars.js'
+import { canSignIn, signInEnabledSql } from '../core/sign_in.js'
 
 /** A user's approvals routed to a delegate for an inclusive date range (ADR 044). */
 export type WorkflowDelegation = {
@@ -182,6 +183,7 @@ export class WorkflowDelegations {
     if (text.length < 2) return []
     const rows = await this.db('users as u')
       .whereNull('u.disabled_at')
+      .whereRaw(signInEnabledSql('u'))
       .whereNot('u.id', exceptId)
       .modify((q) => {
         if (exceptId > 0) q.whereExists(sharesOrgPath(this.db, exceptId))
@@ -269,7 +271,7 @@ export class WorkflowDelegations {
       // rule; the same answer as an unknown user, so ids cannot be probed for names.
       if (
         !delegate ||
-        delegate.disabled_at ||
+        !canSignIn(delegate) ||
         (createdBy === delegatorId &&
           !(await trx('users as u')
             .where('u.id', delegateId)

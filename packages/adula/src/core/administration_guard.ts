@@ -2,6 +2,7 @@ import type { Knex } from 'knex'
 import { buildAbility, type Rule } from '../auth/ability.js'
 import { resolveActorConditions } from '../auth/conditions.js'
 import { AdulaError } from '../admin/errors.js'
+import { signInEnabledSql } from './sign_in.js'
 
 /** Same CASL decision as the admin middleware, with fresh rows inside the transaction. */
 async function administrators(db: Knex): Promise<Set<number>> {
@@ -9,6 +10,8 @@ async function administrators(db: Knex): Promise<Set<number>> {
     .join('users as u', 'u.id', 'ur.user_id')
     .join('role_rules as rr', 'rr.role_id', 'ur.role_id')
     .whereNull('u.disabled_at')
+    // A person without sign-in is never an administrator (ADR 058 §3).
+    .whereRaw(signInEnabledSql('u'))
     .whereNull('ur.org_unit_id')
     .where('rr.subject', 'all')
     .select('ur.user_id', 'rr.subject', 'rr.action', 'rr.inverted', 'rr.conditions', 'rr.fields')

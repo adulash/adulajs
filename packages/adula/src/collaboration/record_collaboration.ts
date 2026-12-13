@@ -20,6 +20,7 @@ import {
 import { escapeLike } from '../core/like.js'
 import { canView, resourceLabel, type ActorLoader } from './shared.js'
 import { avatarUrlFor, avatarVersionColumn } from '../core/user_avatars.js'
+import { signInEnabledSql } from '../core/sign_in.js'
 
 export type { ActorLoader } from './shared.js'
 
@@ -464,6 +465,7 @@ export class RecordCollaboration {
       const query = this.db('users')
         .whereNot('id', actor.id)
         .whereNull('disabled_at')
+        .whereRaw(signInEnabledSql('users'))
         .orderBy([{ column: 'full_name' }, { column: 'id' }])
         .offset(offset)
         .limit(page)

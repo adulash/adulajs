@@ -4,6 +4,7 @@ import { logActivity, pageLimit } from './activity.js'
 import { administrationGuard } from './administration_guard.js'
 import { escapeLike } from './like.js'
 import { avatarUrlFor, avatarVersionColumn } from './user_avatars.js'
+import { canSignIn, signInEnabledSql } from './sign_in.js'
 
 export type UserRoleAssignment = {
   id: number
@@ -13,19 +14,43 @@ export type UserRoleAssignment = {
   orgUnit: string | null
 }
 export type UserOrgUnit = { id: number; name: string; path: string }
+/**
+ * Whether a person can sign in (ADR 058): `enabled`; `none`, a person without sign-in;
+ * `invited`, without sign-in and with a pending invitation; `disabled`, inactive in the
+ * organization whatever their sign-in.
+ */
+export type SignInStatus = 'enabled' | 'none' | 'invited' | 'disabled'
 export type UserSummary = {
   id: number
   fullName: string | null
   /** The user's versioned picture URL, or null without one (ADR 050). */
   avatarUrl?: string | null
+  /** The sign-in e-mail; empty for a person stored without one (ADR 058). */
   email: string
   disabledAt: string | null
+  /**
+   * Whether the person can sign in (ADR 058). UsersAdmin always sets it; optional so code
+   * that builds a summary itself keeps compiling.
+   */
+  signIn?: SignInStatus
   roles: UserRoleAssignment[]
   orgUnits: UserOrgUnit[]
 }
 export type UserPage = { data: UserSummary[]; nextCursor: number | null }
 
 const RESOURCE = 'core.users'
+
+/** The users columns a summary reads; `sign_in_enabled` reads true before its migration. */
+function summaryColumns(db: Knex) {
+  return [
+    'id',
+    'email',
+    'full_name',
+    'disabled_at',
+    db.raw(`${signInEnabledSql('users')} as sign_in_enabled`),
+    avatarVersionColumn(db, 'users.id'),
+  ]
+}
 
 /** Host applications own the users table; AdulaJS expects id, email, full_name and disabled_at. */
 export class UsersAdmin {
@@ -36,7 +61,7 @@ export class UsersAdmin {
   ): Promise<UserPage> {
     const limit = pageLimit(options.limit)
     const query = this.db('users')
-      .select('id', 'email', 'full_name', 'disabled_at', avatarVersionColumn(this.db, 'users.id'))
+      .select(...summaryColumns(this.db))
       .orderBy('id')
       .limit(limit + 1)
     const search = options.search?.trim()
@@ -171,7 +196,7 @@ export class UsersAdmin {
 
   private async find(db: Knex, id: number) {
     const user = await db('users')
-      .select('id', 'email', 'full_name', 'disabled_at', avatarVersionColumn(db, 'users.id'))
+      .select(...summaryColumns(db))
       .where('id', id)
       .first()
     if (!user) throw new AdulaError(404, 'E_USER_NOT_FOUND', 'المستخدم غير موجود')
@@ -203,8 +228,9 @@ export class UsersAdmin {
       id: row.id as number,
       fullName: (row.full_name as string | null) ?? null,
       avatarUrl: avatarUrlFor(row.id, row.avatar_version),
-      email: row.email as string,
+      email: (row.email as string | null) ?? '',
       disabledAt: row.disabled_at ? new Date(row.disabled_at as string).toISOString() : null,
+      signIn: row.disabled_at ? 'disabled' : canSignIn(row) ? 'enabled' : 'none',
       roles: roles
         .filter((role) => role.user_id === row.id)
         .map((role) => ({
