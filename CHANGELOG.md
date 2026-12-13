@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Sorting, filtering, searching and grouping refuse a field that a conditional field rule
+  covers through a CASL pattern (#244): `fields: ['salary*']` or `['*']` now counts like the
+  literal `['salary']`, so the order or membership of rows no longer reveals values the rule
+  hides. `canQueryField` matches fields with the ability's own `fieldPatternMatcher`.
+
 * Sign-in is a property of the person (#246, ADR 058). The starter migration
   `1790000004000_users_sign_in` adds `users.sign_in_enabled` (true for every existing user),
   makes `email` and `password` optional and keeps both required for anyone who may sign in.
