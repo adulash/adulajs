@@ -8,7 +8,7 @@ import { canQueryField } from '../admin/resource/shared.js'
 import { AdulaError, notFound } from '../admin/errors.js'
 import { labelText, translate } from '../languages/catalog.js'
 import { cellText } from '../admin/resource/export.js'
-import { unitTitles } from '../admin/resource/read.js'
+import { unitTitles } from '../org/unit_titles.js'
 
 export type DashboardMeasure = 'count' | { sum: string }
 export type DashboardWidgetDefinition = {

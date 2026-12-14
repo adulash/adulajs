@@ -1,3 +1,4 @@
+import { unitTitles } from '../../org/unit_titles.js'
 import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
 import type { Action, Label, RecordData, Resource, SerializedRecord } from '../../resource/types.js'
@@ -263,19 +264,6 @@ export async function permits(
     if (error instanceof AdulaError && [403, 404].includes(error.status)) return false
     throw error
   }
-}
-
-/** Display rows of organization units: name, code and the title «name (CODE)». */
-export async function unitTitles(db: ResourceContext['db'], ids: readonly number[]) {
-  const units = await db('org_units')
-    .whereIn('id', [...new Set(ids)])
-    .select('id', 'name', db.raw("to_jsonb(org_units) ->> 'code' AS code"))
-  return units.map((unit) => ({
-    id: Number(unit.id),
-    name: String(unit.name),
-    code: unit.code ?? null,
-    _title: unit.code ? `${unit.name} (${unit.code})` : String(unit.name),
-  }))
 }
 
 /** Display rows of the users and related records referenced by the given records. */
