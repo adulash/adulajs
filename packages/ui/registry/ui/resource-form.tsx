@@ -118,7 +118,9 @@ export function ResourceForm({
     )
   )
   const [unit, setUnit] = useState(
-    String(editor.record?.orgUnitId ?? editor.orgUnits[0]?.value ?? '')
+    String(
+      editor.record?.orgUnitId ?? editor.defaults.orgUnitId ?? editor.orgUnits[0]?.value ?? ''
+    )
   )
   const [failure, setFailure] = useState<Failure | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -384,7 +386,8 @@ export function ResourceForm({
                 id="orgUnitId"
                 required
                 value={unit}
-                disabled={busy}
+                // A unit profile keeps the unit it was created for (ADR 057 §2).
+                disabled={busy || (editor.orgUnitFixed && editor.record !== null)}
                 onChange={setUnit}
                 options={editor.orgUnits}
               />

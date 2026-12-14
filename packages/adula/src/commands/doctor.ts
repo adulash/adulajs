@@ -3,7 +3,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import type { Settings } from '../services/settings.js'
 import { ADULA_VERSION } from '../version.js'
 import { agentAssets, managedRules, digest } from './agent_assets.js'
-import { columnName, joinTable } from '../resource/define_resource.js'
+import { columnName, identifier, joinTable } from '../resource/define_resource.js'
 import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 import type { Knex } from 'knex'
 import type { Field, Module, OrgUnitType, Resource } from '../resource/types.js'
@@ -309,7 +309,10 @@ export async function diagnose(
   return findings
 }
 
-type TableShape = Pick<Resource, 'name' | 'scoped' | 'version' | 'submittable' | 'unique'> & {
+type TableShape = Pick<
+  Resource,
+  'name' | 'scoped' | 'version' | 'submittable' | 'unique' | 'orgUnitProfile'
+> & {
   fields: Record<
     string,
     Pick<
@@ -330,6 +333,7 @@ function tableShape(resource: TableShape) {
   const shape = new Map<string, string>()
   for (const flag of ['scoped', 'version', 'submittable'] as const)
     if (resource[flag]) shape.set(flag, flag)
+  if (resource.orgUnitProfile) shape.set('unique orgUnitId', 'unique (orgUnitId) as a unit profile')
   for (const [key, field] of Object.entries(resource.fields)) {
     if (field.type === 'hasMany') continue
     const column =
@@ -601,7 +605,13 @@ export function diagnoseModulePages(
   )
   const hidden = modules.flatMap((module) =>
     module.resources
-      .filter((resource) => resource.nav === false && !shown.has(resource.name))
+      // A unit profile is shown on its unit's page (ADR 057 §2), not through a module page.
+      .filter(
+        (resource) =>
+          resource.nav === false &&
+          !shown.has(resource.name) &&
+          resource.orgUnitProfile === undefined
+      )
       .map((resource) => `${module.name}.${resource.name}`)
   )
   const failures = [
@@ -762,5 +772,67 @@ export async function diagnoseOrgUnitCode(db: Knex, scope: OrgUnitCodeScope): Pr
     message: problems.length
       ? `Unit codes: ${problems.join('; ')}`
       : `Unit codes are unique per ${scope}`,
+  }
+}
+
+/**
+ * `org.profiles` (ADR 057 §2): a live unit profile must belong to a unit of one of its
+ * `types`, and no unit may hold two live profiles of one resource (possible only while the
+ * unique index is missing; `adula:resource:migration <resource>` adds it once they are
+ * resolved). Tables not created yet are left to `resources.schema`.
+ */
+export async function diagnoseOrgUnitProfiles(
+  db: Knex,
+  profiles: readonly Resource[]
+): Promise<Finding> {
+  if (!profiles.length)
+    return { check: 'org.profiles', status: 'pass', message: 'No unit profile resources' }
+  const problems: string[] = []
+  for (const resource of profiles) {
+    const table = identifier(resource.name)
+    if (!(await db.schema.hasTable(table))) continue
+    const types = resource.orgUnitProfile?.types
+    if (types) {
+      const wrong: { id: number; unit: string; type: string }[] = await db(`${table} as p`)
+        .join('org_units as o', 'o.id', 'p.org_unit_id')
+        .whereNull('p.deleted_at')
+        // A cancelled document no longer counts, as in the unique index.
+        .where((query) => {
+          if (resource.submittable) query.whereNot('p.doc_status', 2)
+        })
+        .whereNotIn('o.type', [...types])
+        .orderBy('p.id')
+        .limit(20)
+        .select('p.id', 'o.name as unit', 'o.type')
+      if (wrong.length)
+        problems.push(
+          `${resource.name} profiles of units outside its types (${types.join(', ')}): ${wrong
+            .map((row) => `#${row.id} for ${row.unit} (${row.type})`)
+            .join(', ')}`
+        )
+    }
+    const shared: { org_unit_id: number; count: string }[] = await db(table)
+      .whereNull('deleted_at')
+      .where((query) => {
+        if (resource.submittable) query.whereNot('doc_status', 2)
+      })
+      .groupBy('org_unit_id')
+      .havingRaw('count(*) > 1')
+      .orderBy('org_unit_id')
+      .limit(20)
+      .select('org_unit_id', db.raw('count(*) AS count'))
+    if (shared.length)
+      problems.push(
+        `${resource.name} has more than one live profile for the units ${shared
+          .map((row) => `#${row.org_unit_id}`)
+          .join(', ')}; keep one each, then run node ace adula:resource:migration ${resource.name}`
+      )
+  }
+  return {
+    check: 'org.profiles',
+    status: problems.length ? 'fail' : 'pass',
+    message: problems.length
+      ? `Unit profiles: ${problems.join('; ')}`
+      : `Each unit has at most one live profile of ${profiles.map((resource) => resource.name).join(', ')}, of an allowed type`,
   }
 }

@@ -1,17 +1,18 @@
 import type { Module } from 'adula'
+import facilityProfiles from './resources/facility_profiles.js'
 
 /**
  * The system's organization application: it declares the unit types (ADR 057 §1) and where a
  * unit code is unique (§3). `root` and
  * `department` keep the units the other suites create valid; region → facility → clinic is
- * the ADR's example of allowed parents.
+ * the ADR's example of allowed parents. A facility has the profile of §2.
  */
 export default {
   name: 'organization',
   reference: true,
   label: { ar: 'الهيكل التنظيمي', en: 'Organization' },
   dependsOn: [],
-  resources: [],
+  resources: [facilityProfiles],
   orgUnitTypes: [
     { key: 'root', label: { ar: 'الجذر', en: 'Root' }, parents: [null] },
     { key: 'department', label: { ar: 'قسم', en: 'Department' } },

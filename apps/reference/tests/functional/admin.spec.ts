@@ -663,6 +663,65 @@ test.group('Core administration screens', (group) => {
     assert.isNull(units.find((unit) => unit.id === firstId)?.code)
   })
 
+  test('a facility has one profile, shown on its unit page, its unit fixed (ADR 057 §2)', async ({
+    client,
+    assert,
+  }) => {
+    const region = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: rootId,
+      name: `منطقة الملفات ${unique}`,
+      type: 'region',
+    })
+    const regionId: number = region.body().data.id
+    const facility = await asJson(client.post('/admin/org-units').loginAs(admin)).json({
+      parentId: regionId,
+      name: `منشأة الملفات ${unique}`,
+      type: 'facility',
+    })
+    const facilityId: number = facility.body().data.id
+    const before = await asPage(client.get(`/admin/org-units/${facilityId}`).loginAs(admin))
+    before.assertStatus(200)
+    assert.equal(before.body().component, 'admin/org_units/show')
+    const [empty] = before.body().props.profiles
+    assert.equal(empty.resource, 'facility_profiles')
+    assert.isNull(empty.profile)
+    assert.isTrue(empty.canCreate)
+    const created = await asJson(client.post('/resources/facility_profiles').loginAs(admin)).json({
+      orgUnitId: facilityId,
+      tradeName: 'مستشفى الملفات',
+      beds: 30,
+    })
+    created.assertStatus(201)
+    const profileId: number = created.body().data.id
+    const second = await asJson(client.post('/resources/facility_profiles').loginAs(admin)).json({
+      orgUnitId: facilityId,
+      tradeName: 'ثانٍ',
+    })
+    second.assertStatus(409)
+    // A region is not a facility; the unit never changes once the profile exists.
+    const wrongType = await asJson(client.post('/resources/facility_profiles').loginAs(admin)).json(
+      { orgUnitId: regionId, tradeName: 'منطقة' }
+    )
+    wrongType.assertStatus(422)
+    assert.equal(wrongType.body().error.code, 'E_PROFILE_TYPE')
+    const moved = await asJson(
+      client.patch(`/resources/facility_profiles/${profileId}`).loginAs(admin)
+    ).json({ orgUnitId: regionId })
+    moved.assertStatus(422)
+    assert.equal(moved.body().error.code, 'E_PROFILE_UNIT_FIXED')
+    const after = await asPage(client.get(`/admin/org-units/${facilityId}`).loginAs(admin))
+    const [shown] = after.body().props.profiles
+    assert.equal(shown.profile.data.beds, 30)
+    assert.isFalse(shown.canCreate)
+    // The unit holding a profile is not deleted with it.
+    const deleted = await asJson(client.delete(`/admin/org-units/${facilityId}`).loginAs(admin))
+    deleted.assertStatus(409)
+    assert.include(deleted.body().error.message, 'ملف المنشأة')
+    // The unit page belongs to the administration, like the structure screen.
+    const refused = await asPage(client.get(`/admin/org-units/${facilityId}`).loginAs(member))
+    assert.include([403, 404], refused.status())
+  })
+
   test('users are searched, given roles and memberships, disabled and enabled', async ({
     client,
     assert,

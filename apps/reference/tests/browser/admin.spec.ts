@@ -438,9 +438,9 @@ test.group('Administration screens in the browser', (group) => {
         .first()
     )
     // all, core.users and core.ai (ADR 052), then one row per registered resource subject;
-    // the suppliers fixture adds three (ADR 045, #115) and the order_documents fixture one
-    // (ADR 047).
-    await page.assertElementsCount('tbody tr', 3 + 8 + 1 + 1 + 3 + 1)
+    // the suppliers fixture adds three (ADR 045, #115), the order_documents fixture one
+    // (ADR 047) and the organization fixture its facility profile (ADR 057 §2).
+    await page.assertElementsCount('tbody tr', 3 + 8 + 1 + 1 + 3 + 1 + 1)
     await allow.click()
     await page.getByRole('button', { name: 'تأكيد حذف الصلاحية', exact: true }).click()
     await page.locator('button[aria-label="سماح: المهام / عرض"][aria-pressed="false"]').waitFor()
@@ -551,6 +551,36 @@ test.group('Administration screens in the browser', (group) => {
     await page.getByText(code, { exact: true }).waitFor()
     const row = await knex()('org_units').where('id', movingId).first()
     assert.equal(row.code, code)
+  })
+
+  test('a facility profile is created in a dialog on the unit page (ADR 057 §2)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const name = `منشأة الملف ${unique}`
+    const [unit] = await knex()('org_units')
+      .insert({ name, type: 'facility', parent_id: rootId, path: `${rootPath}.tmp4${unique}` })
+      .returning('id')
+    await knex()('org_units')
+      .where('id', unit.id)
+      .update({ path: `${rootPath}.${unit.id}` })
+    await browserContext.loginAs(admin)
+    const tree = await visit('/admin/org-units')
+    await tree.getByRole('link', { name, exact: true }).click()
+    await tree.getByRole('tab', { name: 'ملف المنشأة', exact: true }).waitFor()
+    await tree.getByText('لم يُنشأ ملف لهذه الوحدة بعد.').waitFor()
+    await tree.getByRole('button', { name: 'إنشاء الملف', exact: true }).click()
+    const dialog = tree.getByRole('dialog')
+    await dialog.waitFor()
+    await dialog.getByLabel('الاسم التجاري').fill('مستشفى المتصفح')
+    await dialog.getByLabel('عدد الأسرّة').fill('12')
+    await dialog.getByRole('button', { name: 'حفظ السجل', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await tree.getByText('مستشفى المتصفح', { exact: true }).waitFor()
+    const row = await knex()('facility_profiles').where('org_unit_id', unit.id).first()
+    assert.equal(row.trade_name, 'مستشفى المتصفح')
+    assert.equal(row.beds, 12)
   })
 
   test('own administrator grant requires confirmation and cannot be removed', async ({
