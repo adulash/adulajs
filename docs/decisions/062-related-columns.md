@@ -37,6 +37,10 @@ beyond it.
    So a related column reveals nothing that the `related` payload did not already carry. A
    hidden linked record, a deleted one and a field the reader may not read all leave the row's
    key absent, and clients show «غير متاح». An empty link shows an empty value.
+
+   Inline children, exports, and the record a create, update or amend returns carry the same
+   values through the same path, read with the writer's own rules, so a saved record matches
+   its details.
 4. **Loading.** One query per relation per page, the query that loads `related`. There is no
    per-row query.
 5. **Not a query key.** Related columns are display-only in this release: no sort, filter or

@@ -43,7 +43,7 @@ const leave = defineResource({
   list: ['reason', 'employee', 'employee.jobTitle'],
   form: ['reason', 'employee'],
   show: ['reason', 'employee', 'employee.jobTitle', 'employee.salary'],
-  actions: ['view'],
+  actions: ['view', 'create'],
   validator: { validate: async (data) => data as RecordData },
 })
 // Inline children may show related columns too: a project lists its assignments inline.
@@ -313,6 +313,30 @@ test.group('Related columns across one belongsTo (ADR 062)', (group) => {
       ),
       ['title-atFacility', 'غير متاح']
     )
+  })
+
+  test('a saved record answers with the columns its writer may read, like its details', async ({
+    assert,
+  }) => {
+    const writer = (rules: Rule[] = []) =>
+      manager(['1.2'], [leaves, { subject: 'rc_leaves', action: 'create' }, employees, ...rules])
+    const saved = await service.save('rc_leaves', writer(), {
+      reason: 'saved',
+      employee: ids.atRegion,
+    })
+    assert.equal(saved['employee.jobTitle'], 'title-atRegion')
+    const shown = await service.show('rc_leaves', Number(saved.id), writer())
+    assert.deepEqual(saved, shown.data)
+    // A writer who may not read the employee's job title gets no value back either.
+    const hidden = await service.save(
+      'rc_leaves',
+      writer([{ ...employees, fields: ['jobTitle'], inverted: true }]),
+      { reason: 'saved-hidden', employee: ids.atRegion }
+    )
+    assert.notProperty(hidden, 'employee.jobTitle')
+    await db('rc_leaves')
+      .whereIn('id', [Number(saved.id), Number(hidden.id)])
+      .delete()
   })
 
   test('a reader who may not read the linked field gets only its label', ({ assert }) => {

@@ -28,6 +28,8 @@ exists to prove an AdulaJS capability, which the Rung and reason column names.
 | Supplier (المورد) | suppliers | `suppliers` | supplier_evaluations | — |
 | Supply category (فئة التوريد) | suppliers | `supply_categories` | suppliers | Many-to-many with suppliers. |
 | Supplier evaluation (تقييم المورد) | suppliers | `supplier_evaluations` | — | Takes its unit from the supplier. |
+| Employee file (ملف الموظف) | staff | `staff_files` | staff_leaves | Scoped to the employee's unit; managers see the files under their unit (owner, 2026-12-13). |
+| Employee leave (إجازة الموظف) | staff | `staff_leaves` | — | Seen across units; shows the employee's job title as a related column, never a copy (ADR 062). |
 
 ## Resources
 
@@ -48,6 +50,8 @@ shows the defaults.
 | `supply_categories` | suppliers | Supply category | Defaults | 4: the target of a `manyToMany` field; a lookup cannot carry its own records and rules. |
 | `suppliers` | suppliers | Supplier | Defaults | 5: proves the 2.2 field types (ADR 045). |
 | `supplier_evaluations` | suppliers | Supplier evaluation | Defaults | 4: dated evaluations of a supplier with `scope.from`; a field of the supplier would keep only the latest. |
+| `staff_files` | staff | Employee file | Defaults | 5: scoped employee records, the target of related columns (ADR 062). |
+| `staff_leaves` | staff | Employee leave | Defaults | 4: a central leave list whose `employee.jobTitle` column follows the employee's own visibility; a copied title would drift and bypass it. |
 
 ## Application interfaces
 
