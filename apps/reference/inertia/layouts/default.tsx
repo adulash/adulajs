@@ -12,6 +12,11 @@ import { useAppearance } from '~/components/appearance'
 import { Button } from '~/components/ui/button'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import { useMessages } from '~/components/ui/messages'
+import { dropSupersededResponses } from '~/components/superseded_visits'
+
+// app.tsx imports this layout before it starts the application, so every page, the workspace
+// included, ignores a late response of a visit the user left with «رجوع» (#264).
+dropSupersededResponses()
 
 // Account pages own their cross-links (sign-in, sign-up, password reset) in the card, so
 // their header shows only the brand; home and the error pages keep the header links.

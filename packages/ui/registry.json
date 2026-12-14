@@ -1289,6 +1289,11 @@
           "target": "inertia/components/shell_navigation.ts"
         },
         {
+          "path": "registry/shell/components/superseded_visits.ts",
+          "type": "registry:file",
+          "target": "inertia/components/superseded_visits.ts"
+        },
+        {
           "path": "registry/shell/components/tasks-button.tsx",
           "type": "registry:file",
           "target": "inertia/components/tasks-button.tsx"
