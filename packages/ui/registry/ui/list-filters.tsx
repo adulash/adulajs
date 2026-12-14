@@ -74,6 +74,7 @@ export function filterValueLabel(
       return value === 'true' ? context.t('نعم') : context.t('لا')
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
     case 'manyToMany': {
       const row = context.related?.find((item) => String(item.id) === value)
       return context.labels?.[value] ?? (row ? relationLabel(row, value) : `#${value}`)
@@ -295,9 +296,17 @@ export function FilterControl({
 }
 
 /** Choice fields whose values come from a list: lookups, options or related records. */
-const LISTED = new Set(['lookup', 'enum', 'multiSelect', 'belongsTo', 'user', 'manyToMany'])
+const LISTED = new Set([
+  'lookup',
+  'enum',
+  'multiSelect',
+  'belongsTo',
+  'user',
+  'orgUnit',
+  'manyToMany',
+])
 /** Related records searched through the target resource's list route. */
-const REMOTE = new Set(['belongsTo', 'user', 'manyToMany'])
+const REMOTE = new Set(['belongsTo', 'user', 'orgUnit', 'manyToMany'])
 
 /**
  * Inclusive bounds; dates use the field's own control, so the calendar preference applies.
@@ -404,7 +413,7 @@ function ChoiceList({
     setBusy(true)
     try {
       let choices: Option[]
-      if (field.type === 'user') {
+      if (field.type === 'user' || field.type === 'orgUnit') {
         const users = await axios.get<{ data: Option[] }>(
           `/resources/${resource}/options/${field.key}`,
           {

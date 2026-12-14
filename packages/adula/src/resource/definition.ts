@@ -60,6 +60,7 @@ function baseSchema(field: Field) {
     case 'integer':
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
       return vine.number().withoutDecimals()
     case 'boolean':
       return vine.boolean()

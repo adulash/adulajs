@@ -258,6 +258,7 @@ export function fieldValue(field: Field, value: unknown): unknown {
     case 'integer':
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
       if (
         !Number.isInteger(value) ||
         Number(value) < (field.type === 'integer' ? -2147483648 : 1) ||

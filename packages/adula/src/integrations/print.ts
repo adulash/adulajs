@@ -85,6 +85,7 @@ function text(
         input.lookups?.[field.key]?.find((option) => option.value === value)?.label ?? String(value)
       )
     case 'user':
+    case 'orgUnit':
     case 'belongsTo':
       return relationTitle(input.related?.[field.key], value)
     case 'attachment': {

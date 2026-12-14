@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* A field can reference an organization unit (#252, ADR 057 §4). The `orgUnit` field type
+  stores the unit itself in an indexed integer column, a foreign key to `org_units` with
+  `ON DELETE RESTRICT`, optionally limited to declared unit types
+  (`{ type: 'orgUnit', types: ['facility'] }`, checked at boot). Its picker lists the units in
+  the actor's scope of those types, labelled with name, code and ancestors, and searches by
+  name or code. Every write that sets or changes the value refuses a missing unit, another type
+  or, for a user write, a unit outside the actor's scope with `422 E_ORG_UNIT_VALUE`;
+  `systemSave` skips the scope check only. Lists, details, exports and print show the unit's
+  name with its code, filters offer the same choices, and CSV import matches the unit by its
+  code. Deleting a unit that a value points at is refused naming the resource
+  (`409 E_ORG_HAS_REFERENCES`), and so is retyping it to a type such a field refuses.
 * Organization unit profiles (#251, ADR 057 §2). A resource declared with
   `orgUnitProfile: { types? }` holds an application's facts about a unit: scoped, one live
   record per unit (a partial unique index on `org_unit_id`, created by the create-migration

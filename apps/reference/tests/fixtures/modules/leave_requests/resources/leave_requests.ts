@@ -29,6 +29,13 @@ export default defineResource({
       sortable: true,
       label: { ar: 'تاريخ النهاية', en: 'End date' },
     },
+    // The facility the leave is taken from: the unit itself, never its profile (ADR 057 §4).
+    facility: {
+      type: 'orgUnit',
+      types: ['facility'],
+      filterable: true,
+      label: { ar: 'المنشأة', en: 'Facility' },
+    },
     reason: { type: 'text', searchable: true, label: { ar: 'السبب', en: 'Reason' } },
     status: {
       type: 'lookup',
@@ -37,9 +44,9 @@ export default defineResource({
       label: { ar: 'الحالة', en: 'Status' },
     },
   },
-  list: ['employee', 'startDate', 'endDate', 'status'],
-  form: ['employee', 'startDate', 'endDate', 'reason', 'status'],
-  show: ['employee', 'startDate', 'endDate', 'reason', 'status'],
+  list: ['employee', 'startDate', 'endDate', 'facility', 'status'],
+  form: ['employee', 'startDate', 'endDate', 'facility', 'reason', 'status'],
+  show: ['employee', 'startDate', 'endDate', 'facility', 'reason', 'status'],
   actions: ['view', 'create', 'update', 'delete'],
   validator,
 })

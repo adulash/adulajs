@@ -267,6 +267,7 @@ export function fieldColumnType(field: Field): string | null {
       return field.multiple ? 'jsonb' : 'integer'
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
     case 'integer':
       return 'integer'
     case 'money':
@@ -361,7 +362,9 @@ export function resourceSchema(resource: ResourceTableDefinition): ResourceSchem
           ? { references: 'attachments' }
           : field.type === 'user'
             ? { references: 'users' }
-            : {}),
+            : field.type === 'orgUnit'
+              ? { references: 'org_units' }
+              : {}),
     })
     if (field.unique)
       unique.push(
@@ -435,6 +438,10 @@ function addFieldColumn(
     case 'user':
       column = t.integer(name)
       column.references('id').inTable('users').onDelete('RESTRICT').index()
+      break
+    case 'orgUnit':
+      column = t.integer(name)
+      column.references('id').inTable('org_units').onDelete('RESTRICT').index()
       break
     case 'integer':
       column = t.integer(name)

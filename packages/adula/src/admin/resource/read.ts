@@ -1,3 +1,4 @@
+import { unitTitles } from '../../org/unit_titles.js'
 import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
 import type { Action, Label, RecordData, Resource, SerializedRecord } from '../../resource/types.js'
@@ -293,6 +294,15 @@ export async function preload(
           avatarUrl: avatarUrlFor(row.id, row.avatar_version),
         }))
       }
+      continue
+    }
+    if (field.type === 'orgUnit' && records.length) {
+      const ids = records
+        .filter((record) => key in serialize(resource, record, ability, actor))
+        .map((record) => record[key])
+        .filter((v) => v !== null && v !== undefined) as number[]
+      // A reader of the record may read the unit's name and code, as for its own unit.
+      if (ids.length) related[key] = await unitTitles(ctx.db, ids)
       continue
     }
     if ((field.type !== 'belongsTo' && field.type !== 'manyToMany') || !records.length) continue

@@ -92,7 +92,7 @@ function predicateSql(
   const expected =
     STANDARD.includes(key) && !field
       ? 'number'
-      : type === 'integer' || type === 'belongsTo' || type === 'user'
+      : type === 'integer' || type === 'belongsTo' || type === 'user' || type === 'orgUnit'
         ? 'number'
         : type === 'boolean'
           ? 'boolean'
