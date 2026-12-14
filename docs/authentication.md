@@ -61,6 +61,47 @@ Every sign-in path refuses a person who cannot sign in:
 `UserSummary.email` stays a string: it is empty for a person stored without an e-mail.
 `UserSummary.signIn` is `enabled`, `none`, `invited` or `disabled`.
 
+### Adding a person, activating and stopping sign-in
+
+The users screen adds a person with a name and an optional e-mail («إضافة شخص»,
+`POST /admin/users`), activates their sign-in by invitation and stops it again. A badge on the
+list and on the person's page shows their state: «الدخول مفعّل», «بلا دخول», «مدعو» or «معطّل».
+
+* `UsersAdmin.createPerson(actorId, { fullName, email? })` inserts a person with
+  `sign_in_enabled = false` and no password, and logs `person_created`. The e-mail, when
+  given, is unique case-insensitively (`409 E_USER_EXISTS`). It needs the
+  `core.users: create` grant, which takes effect only from a deployment-wide role
+  (`UsersAdmin.canCreatePerson`). Before the users migration runs it answers
+  `409 E_PERSON_MIGRATION`. Units and roles are then assigned as for anyone.
+* «تفعيل الدخول» (`POST /admin/users/:id/invite`) calls
+  `UserInvitations.invite(actorId, { userId, email? }, send)`. The e-mail defaults to the
+  stored one and may be corrected; the same 24-hour single-use token, cooldown and audit as
+  any invitation apply. Because it sets the credentials of someone who may already hold any
+  role, it needs user administration (`manage` on `core.users`), not the invite grant alone
+  (`403 E_FORBIDDEN`). It refuses a disabled person (`409 E_PERSON_DISABLED`) and one whose
+  sign-in is already active (`409 E_SIGN_IN_ACTIVE`). The kit migration `0059` adds
+  `user_invitations.user_id`.
+* Accepting such an invitation updates that person instead of creating a user: in one
+  transaction it checks that the person still exists, is not disabled and still has no
+  sign-in, and that no other user holds the e-mail. It then sets the e-mail, the password,
+  `email_verified_at` and `sign_in_enabled`, and logs `sign_in_activated`. Any failed check
+  makes the token invalid, with the usual neutral message. The administrator never types or
+  sees a password; every activation, the first and any after a stop, goes through an
+  invitation.
+* «إيقاف الدخول» (`POST /admin/users/:id/stop-sign-in`) calls
+  `UsersAdmin.stopSignIn(actorId, userId)`: sign-in off, pending invitations for the person
+  removed, `sign_in_stopped` logged; the controller ends the person's sessions and API
+  tokens. Units, roles and records stay. It refuses the actor's own row
+  (`422 E_SELF_SIGN_IN`) and, inside the administration guard, the last administrator
+  (`409 E_LAST_ADMIN`).
+
+Systems created earlier copy `app/controllers/admin/users_controller.ts`,
+`app/controllers/user_invitations_controller.ts`, the two routes beside
+`users/:id/enable` and `POST users` in `start/routes.ts`,
+`inertia/pages/admin/users/{index,show}.tsx` and
+`inertia/components/{sign-in-badge,add-person-dialog,activate-sign-in-dialog}.tsx` from a new
+system.
+
 ### Upgrading an existing system
 
 The project owns `users`, so the column arrives with a starter migration:
