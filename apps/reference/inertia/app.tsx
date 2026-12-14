@@ -11,7 +11,6 @@ import { TooltipProvider } from '~/components/ui/tooltip'
 import { applyTheme, isTheme } from '~/components/theme'
 import { preferenceOverride } from '~/components/preferences'
 import { applyAppearance, appearanceCompany, type SharedAppearance } from '~/components/appearance'
-import { dropSupersededResponses } from './superseded_visits'
 import './css/adula.css'
 
 const appName = import.meta.env.VITE_APP_NAME || 'أدولا'
@@ -53,7 +52,6 @@ createInertiaApp({
     )
   },
   setup({ el, App, props }) {
-    dropSupersededResponses()
     syncDocument(props.initialPage.props)
     router.on('navigate', (event) => syncDocument(event.detail.page.props))
     // Partial reloads (after saving the appearance) do not navigate; apply what they return.
