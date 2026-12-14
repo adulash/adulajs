@@ -193,6 +193,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       employee: context.userId,
       startDate: '2026-11-01',
       endDate: '2026-11-05',
+      facility: await facilityUnder(context.orgUnitId, context.unique),
       reason: `إجازة سنوية ${context.unique}`,
       status: 'pending',
     }

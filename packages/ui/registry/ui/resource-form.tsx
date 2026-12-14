@@ -426,7 +426,12 @@ export function ResourceForm({
                         url: `${base}/options/${field.key}${editor.record ? `?id=${editor.record.id}` : ''}`,
                         searchable: editor.relationSearch[field.key] ?? false,
                       }
-                    : field.type === 'user'
+                    : field.type === 'orgUnit'
+                      ? {
+                          url: `${base}/options/${field.key}${editor.record ? `?id=${editor.record.id}` : ''}`,
+                          searchable: true,
+                        }
+                      : field.type === 'user'
                       ? {
                           url: `${base}/options/${field.key}?${new URLSearchParams({
                             ...(editor.record ? { id: String(editor.record.id) } : {}),

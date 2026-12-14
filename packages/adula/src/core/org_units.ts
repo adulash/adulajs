@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Knex } from 'knex'
 import type { ResourceRegistry } from '../resource/registry.js'
-import { identifier } from '../resource/define_resource.js'
+import { columnName, identifier } from '../resource/define_resource.js'
 import { AdulaError } from '../admin/errors.js'
 import { moveOrgUnit } from '../org/org_service.js'
 import { logActivity } from './activity.js'
@@ -199,6 +199,9 @@ export class OrgUnitsAdmin {
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
       const unit = await this.find(trx, id)
       if (unit.type === type) return
+      // Waits for writes that hold the unit (FOR SHARE while storing an orgUnit value), so
+      // the reference check below sees every record they committed.
+      await trx('org_units').where('id', id).forUpdate().first('id')
       const blockers: string[] = []
       const parent = unit.parent_id ? await this.find(trx, unit.parent_id) : null
       if (!this.allowed(type, parent ? String(parent.type) : null))
@@ -227,6 +230,14 @@ export class OrgUnitsAdmin {
         if (await trx(identifier(profile.name)).where('org_unit_id', id).first('id'))
           blockers.push(`للوحدة ${profile.label.ar} لا يقبل هذا النوع`)
       }
+      // An orgUnit value limited to other types keeps the unit's type (ADR 057 §4).
+      for (const { resource, column, field } of this.unitReferences())
+        if (
+          field.types &&
+          !field.types.includes(type) &&
+          (await trx(identifier(resource.name)).where(column, id).first('id'))
+        )
+          blockers.push(`حقل «${field.label.ar}» في ${resource.label.ar} لا يقبل هذا النوع`)
       if (blockers.length)
         throw new AdulaError(
           409,
@@ -278,9 +289,22 @@ export class OrgUnitsAdmin {
     })
   }
 
+  /** Every orgUnit field of the registry with its column. */
+  private unitReferences() {
+    return this.registry
+      .all()
+      .flatMap((resource) =>
+        Object.entries(resource.fields).flatMap(([key, field]) =>
+          field.type === 'orgUnit'
+            ? [{ resource, field, column: identifier(field.column ?? columnName(key)) }]
+            : []
+        )
+      )
+  }
+
   /**
    * A unit leaves only when nothing points at it: children, memberships or scoped records,
-   * unit profiles included, live or deleted.
+   * unit profiles included, live or deleted, and orgUnit field values.
    */
   async delete(actorId: number, id: number) {
     return this.db.transaction(async (trx) => {
@@ -305,6 +329,17 @@ export class OrgUnitsAdmin {
           409,
           'E_ORG_HAS_RECORDS',
           `الوحدة تحتوي سجلات في ${holding.join('، ')}؛ انقلها أولاً`
+        )
+      // Records of any application that name the unit in an orgUnit field, deleted ones too.
+      const referring = new Set<string>()
+      for (const { resource, column } of this.unitReferences())
+        if (await trx(identifier(resource.name)).where(column, id).first('id'))
+          referring.add(resource.label.ar)
+      if (referring.size)
+        throw new AdulaError(
+          409,
+          'E_ORG_HAS_REFERENCES',
+          `سجلات تشير إلى الوحدة في ${[...referring].join('، ')}؛ غيّرها أولاً`
         )
       await trx('org_units').where('id', id).delete()
       await logActivity(trx, {

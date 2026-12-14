@@ -210,6 +210,17 @@ export async function editor(
           }
         }
       } else options[field.key] = []
+    } else if (field.type === 'orgUnit') {
+      // Choices load from relationOptions; the current unit keeps a labelled choice.
+      relationSearch[field.key] = true
+      options[field.key] = []
+      const selected = record?.[field.key]
+      if (selected !== null && selected !== undefined) {
+        const current = await db('org_units as u')
+          .where('u.id', Number(selected))
+          .first('u.id', 'u.name', db.raw("to_jsonb(u) ->> 'code' AS code"), db.raw(UNIT_ANCESTORS))
+        if (current) options[field.key].push(unitChoice(current))
+      }
     } else if (field.type === 'user') {
       // Choices depend on the unit chosen in the form; they load from relationOptions.
       relationSearch[field.key] = true
@@ -270,7 +281,7 @@ export async function editor(
       if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'boolean') continue
       let value: unknown = raw
       try {
-        if (['integer', 'belongsTo', 'user'].includes(field.type)) value = Number(raw)
+        if (['integer', 'belongsTo', 'user', 'orgUnit'].includes(field.type)) value = Number(raw)
         else if (field.type === 'boolean') value = raw === true || raw === 'true'
         else value = String(raw)
         value = fieldValue(field, value)
@@ -278,6 +289,18 @@ export async function editor(
         continue
       }
       if (['attachment', 'json', 'hasMany'].includes(field.type)) continue
+      if (field.type === 'orgUnit') {
+        // Only a unit the field may newly choose.
+        const unit = await choosableUnits(
+          db,
+          resource.fields[field.key] as { types?: readonly string[] },
+          actor
+        )
+          .where('u.id', Number(value))
+          .first('u.id', 'u.name', db.raw("to_jsonb(u) ->> 'code' AS code"), db.raw(UNIT_ANCESTORS))
+        if (!unit) continue
+        options[field.key] = [unitChoice(unit)]
+      }
       if (field.type === 'user') {
         // The unit is chosen later in the form; saving checks the record's unit.
         const user = await eligibleUsers(db, null, actor)
@@ -378,6 +401,8 @@ export async function relationOptions(
 ) {
   if (ctx.registry.get(name).fields[key]?.type === 'user')
     return userOptions(ctx, name, key, actor, options)
+  if (ctx.registry.get(name).fields[key]?.type === 'orgUnit')
+    return unitOptions(ctx, name, key, actor, options)
   const form = await editor(ctx, name, actor, options.id)
   const field = form.fields.find((entry) => entry.key === key)
   if (!field || (field.type !== 'belongsTo' && field.type !== 'manyToMany'))
@@ -457,6 +482,78 @@ async function userOptions(
       label: String(row.full_name || `#${row.id}`),
       avatarUrl: avatarUrlFor(row.id, row.avatar_version),
     })),
+    nextCursor: rows.length > 50 ? String(rows[49].id) : null,
+  }
+}
+
+/** Units an orgUnit field may newly choose: in the actor's scope and of its types. */
+function choosableUnits(
+  db: ResourceContext['db'],
+  field: { types?: readonly string[] },
+  actor: Actor
+) {
+  const query = db('org_units as u').where((scope) => {
+    if (!actor.orgPaths.length) scope.whereRaw('FALSE')
+    for (const path of actor.orgPaths) scope.orWhereRaw('u.path <@ ?::ltree', [path])
+  })
+  if (field.types) query.whereIn('u.type', [...field.types])
+  return query
+}
+
+/** Name, code and the ancestor names of a unit, as its choice is labelled. */
+function unitChoice(row: { id: unknown; name: unknown; code?: unknown; ancestors?: unknown }) {
+  const title = row.code ? `${row.name} (${row.code})` : String(row.name)
+  return {
+    value: String(row.id),
+    label: row.ancestors ? `${title} — ${row.ancestors}` : title,
+  }
+}
+
+const UNIT_ANCESTORS =
+  "(SELECT string_agg(a.name, ' / ' ORDER BY nlevel(a.path)) FROM org_units a WHERE a.path @> u.path AND a.id <> u.id) AS ancestors"
+
+/** Choices of an orgUnit field in a form or filter (ADR 057 §4); see relationOptions. */
+async function unitOptions(
+  ctx: ResourceContext,
+  name: string,
+  key: string,
+  actor: Actor,
+  options: RelationOptionsRequest
+) {
+  const field = ctx.registry.get(name).fields[key]
+  if (field?.type !== 'orgUnit') throw forbiddenField('ليس لديك صلاحية لهذا الحقل')
+  if (options.purpose === 'filter') {
+    const described = describe(ctx, name, actor).fields.find((entry) => entry.key === key)
+    if (!described?.filterable) throw forbiddenField('ليس لديك صلاحية لهذا الحقل')
+  } else {
+    const form = await editor(ctx, name, actor, options.id)
+    if (!form.fields.some((entry) => entry.key === key))
+      throw forbiddenField('ليس لديك صلاحية لهذا الحقل')
+  }
+  let after = 0
+  if (options.cursor !== undefined && options.cursor !== '') {
+    after = Number(options.cursor)
+    if (!Number.isSafeInteger(after) || after < 0) throw invalidCursor()
+  }
+  const query = choosableUnits(ctx.db, field, actor)
+    .where('u.id', '>', after)
+    .orderBy('u.id')
+    .limit(51)
+    .select(
+      'u.id',
+      'u.name',
+      ctx.db.raw("to_jsonb(u) ->> 'code' AS code"),
+      ctx.db.raw(UNIT_ANCESTORS)
+    )
+  if (options.search) {
+    const pattern = `%${escapeLike(options.search)}%`
+    query.where((inner) =>
+      inner.whereILike('u.name', pattern).orWhereRaw("to_jsonb(u) ->> 'code' ILIKE ?", [pattern])
+    )
+  }
+  const rows = await query
+  return {
+    data: rows.slice(0, 50).map(unitChoice),
     nextCursor: rows.length > 50 ? String(rows[49].id) : null,
   }
 }

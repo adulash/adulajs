@@ -168,4 +168,71 @@ test.group('An application created by adula:app', (group) => {
     const removed = await remove(ownId, manager)
     removed.assertStatus(200)
   })
+
+  test('a leave names its facility: a unit in the applicant scope, kept while named (ADR 057 §4)', async ({
+    client,
+    assert,
+  }) => {
+    const unit = async (parentId: number, name: string, type: string, code?: string) => {
+      const created = await asJson(client.post('/admin/org-units').loginAs(admin.user)).json({
+        parentId,
+        name,
+        type,
+        ...(code ? { code } : {}),
+      })
+      created.assertStatus(200)
+      return Number(created.body().data.id)
+    }
+    const suffix = randomUUID().slice(0, 6).toUpperCase()
+    const region = await unit(admin.orgUnitId, 'منطقة الإجازات', 'region')
+    const facility = await unit(region, 'منشأة الإجازات', 'facility', `LF${suffix}`)
+    // A facility in another organization tree, outside the applicant's scope.
+    const elsewhere = await seedActor([{ subject: 'leave_requests', action: 'view' }], {
+      fullName: 'جهة أخرى',
+    })
+    const foreign = await unit(
+      await unit(elsewhere.orgUnitId, 'منطقة أخرى', 'region'),
+      'منشأة أخرى',
+      'facility'
+    )
+    const employee = await holder('leave_requests_user', admin.orgUnitId)
+
+    const choices = await asJson(
+      client.get('/resources/leave_requests/options/facility').loginAs(employee)
+    )
+    choices.assertStatus(200)
+    const offered = choices.body().data.map((option: { value: string }) => Number(option.value))
+    assert.include(offered, facility)
+    assert.notInclude(offered, foreign)
+    assert.notInclude(offered, region)
+    const label = choices
+      .body()
+      .data.find((option: { value: string }) => Number(option.value) === facility).label
+    assert.include(label, `منشأة الإجازات (LF${suffix})`)
+
+    const apply = (facilityId: number) =>
+      asJson(client.post('/resources/leave_requests').loginAs(employee)).json({
+        employee: employee.id,
+        startDate: '2026-12-20',
+        endDate: '2026-12-21',
+        facility: facilityId,
+        orgUnitId: admin.orgUnitId,
+      })
+    for (const refusedId of [foreign, region]) {
+      const refused = await apply(refusedId)
+      refused.assertStatus(422)
+      assert.equal(refused.body().error.code, 'E_ORG_UNIT_VALUE')
+    }
+    const saved = await apply(facility)
+    saved.assertStatus(201)
+    const shown = await asJson(
+      client.get(`/resources/leave_requests/${saved.body().data.id}`).loginAs(employee)
+    )
+    assert.equal(shown.body().related.facility[0]._title, `منشأة الإجازات (LF${suffix})`)
+
+    const removal = await asJson(client.delete(`/admin/org-units/${facility}`).loginAs(admin.user))
+    removal.assertStatus(409)
+    assert.equal(removal.body().error.code, 'E_ORG_HAS_REFERENCES')
+    assert.include(removal.body().error.message, 'طلبات الإجازة')
+  })
 })

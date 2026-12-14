@@ -81,6 +81,11 @@ function fieldSchema(field: Field, mode: 'read' | 'write', registry: ResourceReg
       return { type: 'integer', description: `${description} → ${field.resource}` }
     case 'user':
       return { type: 'integer', description: `${description} → user id (related: id, fullName)` }
+    case 'orgUnit':
+      return {
+        type: 'integer',
+        description: `${description} → organization unit id (related: id, name, code)`,
+      }
     case 'lookup':
       return { type: 'string', description: `${description} (lookup group ${field.group})` }
     case 'attachment': {
@@ -142,6 +147,7 @@ function filterSchema(field: Field): Schema | undefined {
     case 'integer':
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
     case 'attachment':
       return { type: 'integer' }
     case 'boolean':

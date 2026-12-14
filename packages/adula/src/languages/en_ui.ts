@@ -141,6 +141,8 @@ export const englishInterfaceMessages: Partial<
   'ui.field.upload': 'Upload {field}',
   'ui.field.optionsFailed': 'Could not load the options',
   'ui.field.chooseUser': 'Choose a user',
+  'ui.field.chooseUnit': 'Choose a unit',
+  'ui.field.searchByNameOrCode': 'Search by name or code',
   'ui.field.chooseRecord': 'Choose a record',
   'ui.field.searchByName': 'Search by name',
   'ui.field.searchRelated': 'Search related records',

@@ -58,6 +58,7 @@ export class ResourceRegistry {
     for (const module of next.#modules.values()) assertModuleLinks(next, module)
     assertOrgUnitTypes([...next.#modules.values()])
     assertOrgUnitProfiles(next)
+    assertOrgUnitFields(next)
     // Fields sharing a sequence key share its counter, so they must issue the same pattern.
     const formats = new Map<string, { format: string | undefined; where: string }>()
     for (const resource of next.all())
@@ -349,6 +350,20 @@ function assertModuleLinks(registry: ResourceRegistry, module: Module) {
     if (seen.has(key)) throw new Error(`${where}: declared twice`)
     seen.add(key)
   }
+}
+
+/** Each orgUnit field's `types` names declared unit types (ADR 057 §4). */
+function assertOrgUnitFields(registry: ResourceRegistry) {
+  const declared = new Set(registry.orgUnitTypes()?.map((type) => type.key) ?? [])
+  for (const resource of registry.all())
+    for (const [key, field] of Object.entries(resource.fields)) {
+      if (field.type !== 'orgUnit' || !field.types) continue
+      for (const type of field.types)
+        if (!declared.has(type))
+          throw new Error(
+            `${resource.name}.${key}: types names ${type}, which is not a declared unit type`
+          )
+    }
 }
 
 /** An organization unit type key: what `org_units.type` stores (ADR 057 §1). */

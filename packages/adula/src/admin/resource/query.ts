@@ -163,6 +163,7 @@ function queryValue(field: Field, value: unknown): unknown {
     case 'integer':
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
     case 'attachment':
       if (typeof value === 'string' && /^-?\d{1,10}$/.test(value)) candidate = Number(value)
       break
@@ -235,6 +236,7 @@ const IN_TYPES = new Set([
   'integer',
   'belongsTo',
   'user',
+  'orgUnit',
 ])
 const RANGE_TYPES = new Set(['integer', 'money', 'decimal', 'percent', 'date', 'datetime'])
 const TEXT_TYPES = new Set(['string', 'text', 'email', 'phone', 'url', 'enum', 'lookup'])

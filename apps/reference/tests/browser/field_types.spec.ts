@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
+import { OrgUnitsAdmin } from 'adula'
 import { adula } from '#services/adula'
 import { screenshotDir, seedActor, type UiActor } from '#tests/helpers/ui_fixtures'
 
@@ -321,6 +322,43 @@ test.group('Field type widgets in the generated UI', (group) => {
     // An empty date reads as an example of what to do, never as a stored date.
     assert.notMatch((await start.getAttribute('placeholder')) ?? '', /[0-9٠-٩]/)
     assert.isNotEmpty((await start.getAttribute('placeholder')) ?? '')
+  })
+
+  test('an orgUnit field picks a facility by name or code, labelled with its ancestors (ADR 057 §4)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const units = new OrgUnitsAdmin(knex(), adula().registry)
+    const code = `BF${randomUUID().slice(0, 6).toUpperCase()}`
+    const region = await units.create(admin.user.id, {
+      parentId: admin.orgUnitId,
+      name: 'منطقة المتصفح',
+      type: 'region',
+    })
+    await units.create(admin.user.id, {
+      parentId: region.id,
+      name: 'منشأة المتصفح',
+      type: 'facility',
+      code,
+    })
+    await browserContext.loginAs(admin.user)
+    const page = await visit('/resources/leave_requests/create')
+    const picker = page.getByRole('combobox', { name: 'المنشأة', exact: true })
+    await picker.waitFor()
+    const empty = await picker.innerText()
+    assert.equal(empty.trim(), 'اختر وحدة')
+    await picker.click()
+    await page
+      .getByRole('combobox', { name: 'البحث في المنشأة', exact: true })
+      .fill(code.toLowerCase())
+    const option = page.getByRole('option', { name: new RegExp(`منشأة المتصفح \\(${code}\\)`) })
+    await option.waitFor()
+    // The region itself is not a facility: it is never offered.
+    await page.assertElementsCount('[role="option"]', 1)
+    assert.include(await option.innerText(), 'منطقة المتصفح')
+    await option.click()
+    await picker.getByText(`منشأة المتصفح (${code})`, { exact: false }).waitFor()
   })
 
   test('a select takes the focus on click and filters long Arabic lists by folded letters (#114)', async ({

@@ -486,6 +486,7 @@ function display(
         )
         .join('، ')
     case 'user':
+    case 'orgUnit':
     case 'belongsTo':
       return relationTitle(labels.related[key], value)
     case 'manyToMany':
