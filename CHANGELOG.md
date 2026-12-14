@@ -10,6 +10,20 @@
   related rows, one query per relation, and are display-only (no sort, filter or search).
   `defineResource` keeps `list`/`show` as own fields and adds `listColumns`/`showColumns`;
   `describe()` marks the columns with `relatedColumn`.
+* Administrators add a person without sign-in, activate it by invitation and stop it again
+  (#247, ADR 058 §2, §4, §5). `UsersAdmin.createPerson(actorId, { fullName, email? })` adds a
+  person with no password (`core.users: create`, deployment-wide; `409 E_PERSON_MIGRATION`
+  before the users migration). The kit migration `0059` adds `user_invitations.user_id`:
+  `UserInvitations.invite(actorId, { userId, email? }, send)` invites an existing person (it
+  needs `manage` on `core.users`, not the invite grant alone), and
+  accepting it updates that person (e-mail, password, `email_verified_at`, sign-in) instead of
+  creating a user, refused once the person was disabled, activated or their e-mail taken.
+  `UsersAdmin.stopSignIn` stops sign-in, ends pending invitations, sessions and API tokens, keeps
+  units, roles and records, and refuses the actor's own row (`E_SELF_SIGN_IN`) and the last
+  administrator. `UserSummary.signIn` reports `invited` for a pending invitation. The users
+  screens gain «إضافة شخص», a state badge, and the «تفعيل الدخول» and «إيقاف الدخول» dialogs;
+  the roles matrix offers `create` on «الأشخاص والدعوات». Systems created earlier copy the
+  files listed in docs/authentication.md.
 * A field can reference an organization unit (#252, ADR 057 §4). The `orgUnit` field type
   stores the unit itself in an indexed integer column, a foreign key to `org_units` with
   `ON DELETE RESTRICT`, optionally limited to declared unit types

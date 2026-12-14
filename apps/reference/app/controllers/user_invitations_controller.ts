@@ -70,6 +70,41 @@ export default class UserInvitationsController {
     }
   }
 
+  /**
+   * Activates an existing person's sign-in through an invitation (ADR 058 §4): the e-mail
+   * defaults to the stored one and may be corrected. Errors return to the dialog.
+   */
+  async person(ctx: HttpContext) {
+    const actor = await requestActor(ctx)
+    try {
+      const typed = ctx.request.input('email')
+      const data = await service().invite(
+        actor.id,
+        {
+          userId: Number(ctx.params.id),
+          email: typeof typed === 'string' ? typed : null,
+        },
+        async ({ email, token }) => {
+          await mail.send(
+            new UserInvitationNotification(
+              email,
+              `${env.get('APP_URL').replace(/\/$/, '')}/invitations/${token}`
+            )
+          )
+        },
+        { impersonatorId: actor.impersonatorId }
+      )
+      if (ctx.request.accepts(['html', 'json']) === 'json') return { data }
+      ctx.session.flash(
+        'success',
+        'أُرسلت دعوة تفعيل الدخول بالبريد. يُفعَّل الدخول حين يختار الشخص كلمة مروره.'
+      )
+      return ctx.response.redirect(`/admin/users/${Number(ctx.params.id)}`)
+    } catch (error) {
+      return this.failure(ctx, error, `/admin/users/${Number(ctx.params.id)}`)
+    }
+  }
+
   async show(ctx: HttpContext) {
     const token = String(ctx.params.token)
     ctx.response.header('Referrer-Policy', 'no-referrer').header('Cache-Control', 'no-store')

@@ -319,8 +319,9 @@ export class RolesAdmin {
         },
         {
           name: 'core.users',
-          label: { ar: 'دعوات المستخدمين', en: 'User invitations' },
-          actions: ['invite', 'manage'],
+          // create adds a person without sign-in (ADR 058 §2), deployment-wide only.
+          label: { ar: 'الأشخاص والدعوات', en: 'People and invitations' },
+          actions: ['create', 'invite', 'manage'],
           fields: [],
           conditionFields: [],
         },
@@ -499,7 +500,7 @@ export class RolesAdmin {
     const action = typeof input.action === 'string' ? input.action : ''
     const allowed: string[] =
       subject === 'core.users'
-        ? ['invite', 'manage']
+        ? ['create', 'invite', 'manage']
         : subject === 'core.ai'
           ? ['use']
           : resource

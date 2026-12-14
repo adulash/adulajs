@@ -45,7 +45,50 @@ export default class UsersController {
       limit: ctx.request.input('limit'),
     })
     if (wantsJson(ctx)) return users
-    return ctx.inertia.render('admin/users/index', { users, search })
+    const canCreatePerson = await service().canCreatePerson(actorId(ctx))
+    return ctx.inertia.render('admin/users/index', { users, search, canCreatePerson })
+  }
+
+  /**
+   * Adds a person without sign-in (ADR 058 §2), then opens their page to assign units and
+   * roles. Errors return to the dialog it was posted from.
+   */
+  async store(ctx: HttpContext) {
+    try {
+      const id = await service().createPerson(actorId(ctx), {
+        fullName: ctx.request.input('fullName'),
+        email: ctx.request.input('email'),
+      })
+      if (wantsJson(ctx)) return ctx.response.status(201).send({ data: { id } })
+      ctx.session.flash(
+        'success',
+        'تمت إضافة الشخص. أسند إليه الوحدات والأدوار، ثم ادعه للدخول إن لزم.'
+      )
+      return ctx.response.redirect(`/admin/users/${id}`)
+    } catch (error) {
+      if (wantsJson(ctx) || !(error instanceof AdulaError)) throw error
+      ctx.session.flash('inputErrorsBag', { form: error.message })
+      return ctx.response.redirect().back()
+    }
+  }
+
+  /**
+   * Stops a person's sign-in and keeps them in units, roles and records (ADR 058 §5): their
+   * sessions and API tokens end with it, as when access is revoked.
+   */
+  async stopSignIn(ctx: HttpContext) {
+    const id = positiveId(ctx.params.id)
+    const admin = actorId(ctx)
+    return mutate(
+      ctx,
+      async () => {
+        await service().stopSignIn(admin, id)
+        const sessions = await revokeUserSessions(id, admin)
+        const tokens = await revokeUserTokens(id)
+        return { sessions, tokens }
+      },
+      'تم إيقاف دخول الشخص وإنهاء جلساته؛ بقيت وحداته وأدواره'
+    )
   }
 
   async show(ctx: HttpContext) {
