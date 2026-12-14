@@ -77,6 +77,40 @@ a code never collide. Integrations and imports identify a unit by it.
   index and the declaration differ or such duplicates exist.
 - Pickers of organization units show the code after the name, so a search finds either.
 
+### Unit profiles
+
+An application keeps its own facts about a unit in a unit profile (ADR 057 §2), never in a
+column it adds to `org_units`:
+
+```ts
+export const facilityProfiles = defineResource({
+  name: 'facility_profiles',
+  label: { ar: 'ملف المنشأة' },
+  scoped: true,
+  orgUnitProfile: { types: ['facility'] },
+  fields: { beds: { type: 'integer', label: { ar: 'عدد الأسرّة' } } },
+  // list, form, show, actions as for any resource
+})
+```
+
+- `orgUnitProfile` needs `scoped: true` and no `scope.from`. Its records belong to one unit
+  each: a second live profile for a unit is `409 E_DUPLICATE`, and an update that changes the
+  unit is `422 E_PROFILE_UNIT_FIXED`. `types` (optional) lists declared unit types; create
+  refuses a unit of another type (`422 E_PROFILE_TYPE`) and the form offers only those units.
+- A profile stores no structural fact. The field keys `name`, `type`, `kind`, `code`,
+  `parent`, `parentId` and `path` are refused at boot (`E_PROFILE_STRUCTURAL_FIELD`), and so
+  is a relation to another profile. Use another key for another concept (`tradeName`).
+- The create-migration creates the partial unique index on `org_unit_id` over live rows; for
+  an existing table, `node ace adula:resource:migration <resource>` adds it.
+- Reads name the unit with its code and type. `ResourceService.orgUnitProfiles(unitId,
+  actor)` returns each profile resource the actor may view whose `types` admit the unit, its
+  profile when the actor may view it, and whether the actor may create a missing one. The
+  reference unit page (`/admin/org-units/:id`) shows one tab per entry and creates or edits
+  the profile in a dialog.
+- A unit with a profile, live or in the recycle bin, is not deleted, and a retype to a type the
+  profile does not admit is refused; neither touches the profile. `adula:doctor` fails
+  `org.profiles` for a profile of a unit outside its types or two live profiles of one unit.
+
 ## Decide before adding: the domain model
 
 Applications in one system integrate; they never duplicate each other. Before a new

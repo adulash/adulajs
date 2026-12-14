@@ -395,6 +395,7 @@ router
     router.put('roles/:id/rules', [AdminRolesController, 'setRule'])
     router.delete('roles/:id/rules/:rule', [AdminRolesController, 'removeRule'])
     router.get('org-units', [AdminOrgUnitsController, 'index'])
+    router.get('org-units/:id', [AdminOrgUnitsController, 'show'])
     router.post('org-units', [AdminOrgUnitsController, 'store'])
     router.patch('org-units/:id', [AdminOrgUnitsController, 'update'])
     router.post('org-units/:id/move', [AdminOrgUnitsController, 'move'])

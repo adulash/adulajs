@@ -462,5 +462,13 @@ test.group('adula:doctor checks application pages against routes (#235)', () => 
     const hidden = status([get('/suppliers')], [unshown])['navigation.hidden']
     assert.equal(hidden.status, 'warn')
     assert.include(hidden.message, 'suppliers.evaluations')
+    // A unit profile is shown on its unit's page (ADR 057 §2), so it is not reported.
+    const profiled = {
+      ...unshown,
+      resources: unshown.resources.map((entry) =>
+        entry.nav === false ? { ...entry, orgUnitProfile: {} } : entry
+      ),
+    }
+    assert.equal(status([get('/suppliers')], [profiled])['navigation.hidden'].status, 'pass')
   })
 })

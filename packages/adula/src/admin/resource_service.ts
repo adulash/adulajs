@@ -227,6 +227,15 @@ export class ResourceService {
   }
 
   /**
+   * The unit profiles of one organization unit the actor may read (ADR 057 §2), for the
+   * unit page: each profile resource that admits the unit, its profile when the actor may
+   * view it, and whether the actor may create a missing one.
+   */
+  async orgUnitProfiles(unitId: number, actor: Actor) {
+    return read.orgUnitProfiles(this.context, unitId, actor)
+  }
+
+  /**
    * The form description for create (no id) or update. `defaults` pre-fills a create form
    * (#48), for example `?defaults[violation]=13`: only visible form fields are used, a
    * related record must be viewable by the actor and a lookup must be active. Anything else
