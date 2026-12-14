@@ -168,6 +168,8 @@ const unbound = new Map(Object.entries({
     'OccasionDialog is mounted only while useEntityDialog names an occasion; IdentityDialog edits one setting group',
   // Already addressed before decision 30: the users list opens it from `?invite=1`.
   'components/invite-user-dialog.tsx open={open}': 'bound by the users list to ?invite=1',
+  'components/add-person-dialog.tsx open={open}': 'bound by the users list to ?person=new',
+  'components/activate-sign-in-dialog.tsx open={open}': 'bound by the user page to ?activate=1',
   // One setting or one personal preference.
   'components/account/avatar-dialog.tsx open={open}': 'one personal setting (the picture)',
   'components/account/notification-channels-card.tsx open={draft !== null}':

@@ -1,4 +1,8 @@
+import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
+import { ActorStore } from '../auth/actor_store.js'
+import { buildAbility } from '../auth/ability.js'
+import { ResourceRegistry } from '../resource/registry.js'
 import { AdulaError } from '../admin/errors.js'
 import { logActivity, pageLimit } from './activity.js'
 import { administrationGuard } from './administration_guard.js'
@@ -39,6 +43,28 @@ export type UserSummary = {
 export type UserPage = { data: UserSummary[]; nextCursor: number | null }
 
 const RESOURCE = 'core.users'
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const migrationMissing = () =>
+  new AdulaError(
+    409,
+    'E_PERSON_MIGRATION',
+    'لم تُنفَّذ هجرة الأشخاص بعد: انسخ database/migrations/1790000004000_users_sign_in.ts من نظام جديد ثم شغّل node ace migration:run'
+  )
+
+/** Whether the project's users table has the person columns of ADR 058 §8. */
+async function personSchema(db: Knex) {
+  const result = await db.raw(
+    `SELECT
+       EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = current_schema() AND table_name = 'users'
+                 AND column_name = 'sign_in_enabled') AS sign_in,
+       NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'users'
+                     AND column_name IN ('email', 'password') AND is_nullable = 'NO') AS optional`
+  )
+  const row = result.rows[0]
+  return Boolean(row.sign_in && row.optional)
+}
 
 /** The users columns a summary reads; `sign_in_enabled` reads true before its migration. */
 function summaryColumns(db: Knex) {
@@ -194,6 +220,93 @@ export class UsersAdmin {
     })
   }
 
+  /** Whether the actor may add persons: `core.users: create`, deployment-wide (ADR 058 §2). */
+  async canCreatePerson(actorId: number): Promise<boolean> {
+    const user = await this.db('users')
+      .where('id', actorId)
+      .first('disabled_at', this.db.raw(`${signInEnabledSql('users')} as sign_in_enabled`))
+    if (!canSignIn(user)) return false
+    const actor = await new ActorStore(this.db, new ResourceRegistry()).load(actorId)
+    return buildAbility(actor.rules).can('create', subject(RESOURCE, {}))
+  }
+
+  /**
+   * Adds a person without sign-in (ADR 058 §2): a name and an optional e-mail, no password.
+   * Units and roles are then assigned with the existing calls; sign-in is activated by an
+   * invitation naming the person. 409 E_PERSON_MIGRATION before the users migration runs.
+   */
+  async createPerson(actorId: number, input: { fullName: unknown; email?: unknown }) {
+    const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : ''
+    const raw = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+    const email = raw || null
+    if (!fullName || fullName.length > 120)
+      throw new AdulaError(422, 'E_PERSON_INPUT', 'أدخل اسم الشخص (120 حرفًا على الأكثر)')
+    if (email && (email.length > 254 || !EMAIL.test(email)))
+      throw new AdulaError(422, 'E_PERSON_INPUT', 'أدخل بريدًا إلكترونيًا صحيحًا أو اتركه فارغًا')
+    if (!(await personSchema(this.db))) throw migrationMissing()
+    return this.db.transaction(async (trx) => {
+      if (!(await new UsersAdmin(trx).canCreatePerson(actorId)))
+        throw new AdulaError(403, 'E_FORBIDDEN', 'ليس لديك صلاحية إضافة الأشخاص')
+      if (email) {
+        // The same lock invitations take, so the uniqueness check is not raced by an acceptance.
+        await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [email])
+        if (await trx('users').whereRaw('lower(email) = ?', [email]).first('id'))
+          throw new AdulaError(409, 'E_USER_EXISTS', 'يوجد شخص بهذا البريد بالفعل')
+      }
+      const [row] = await trx('users')
+        .insert({
+          full_name: fullName,
+          email,
+          password: null,
+          sign_in_enabled: false,
+          created_at: trx.fn.now(),
+          updated_at: trx.fn.now(),
+        })
+        .returning('id')
+      const id = Number(row.id)
+      await logActivity(trx, {
+        resource: RESOURCE,
+        recordId: id,
+        actorId,
+        action: 'person_created',
+        changes: { fullName, email },
+      })
+      return id
+    })
+  }
+
+  /**
+   * Stops a person's sign-in and keeps them in units, roles and records (ADR 058 §5). Ends
+   * pending invitations naming them; the host ends sessions and tokens, as for disabling.
+   * Refuses the actor's own row and, through the administration guard, the last
+   * administrator.
+   */
+  async stopSignIn(actorId: number, userId: number) {
+    if (actorId === userId) throw new AdulaError(422, 'E_SELF_SIGN_IN', 'لا يمكنك إيقاف دخولك أنت')
+    if (!(await personSchema(this.db))) throw migrationMissing()
+    return this.db.transaction(async (trx) => {
+      const verifyAccess = await administrationGuard(trx, actorId)
+      await this.find(trx, userId)
+      // Serializes with an invitation's acceptance, which locks the same row.
+      await trx('users').where('id', userId).forUpdate().first('id')
+      const changed = await trx('users')
+        .where({ id: userId, sign_in_enabled: true })
+        .update({ sign_in_enabled: false, updated_at: trx.fn.now() })
+      const invitations = Number(
+        await trx('user_invitations').where('user_id', userId).whereNull('accepted_at').delete()
+      )
+      await verifyAccess()
+      if (changed || invitations)
+        await logActivity(trx, {
+          resource: RESOURCE,
+          recordId: userId,
+          actorId,
+          action: 'sign_in_stopped',
+          changes: { invitations },
+        })
+    })
+  }
+
   private async find(db: Knex, id: number) {
     const user = await db('users')
       .select(...summaryColumns(db))
@@ -219,6 +332,15 @@ export class UsersAdmin {
         'o.name as org_unit'
       )
       .orderBy(['r.name', 'ur.id'])
+    // A person without sign-in with a live invitation naming them is «مدعو» (ADR 058 §1).
+    const invited = new Set<number>()
+    if (await this.db.schema.hasColumn('user_invitations', 'user_id'))
+      for (const row of await this.db('user_invitations')
+        .whereIn('user_id', ids)
+        .whereNull('accepted_at')
+        .where('expires_at', '>', this.db.fn.now())
+        .select('user_id'))
+        invited.add(Number(row.user_id))
     const units = await this.db('user_org_units as m')
       .join('org_units as o', 'o.id', 'm.org_unit_id')
       .whereIn('m.user_id', ids)
@@ -230,7 +352,13 @@ export class UsersAdmin {
       avatarUrl: avatarUrlFor(row.id, row.avatar_version),
       email: (row.email as string | null) ?? '',
       disabledAt: row.disabled_at ? new Date(row.disabled_at as string).toISOString() : null,
-      signIn: row.disabled_at ? 'disabled' : canSignIn(row) ? 'enabled' : 'none',
+      signIn: row.disabled_at
+        ? 'disabled'
+        : canSignIn(row)
+          ? 'enabled'
+          : invited.has(row.id as number)
+            ? 'invited'
+            : 'none',
       roles: roles
         .filter((role) => role.user_id === row.id)
         .map((role) => ({

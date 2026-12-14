@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Ban,
   KeyRound,
+  LogIn,
+  LogOut,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
@@ -18,6 +20,9 @@ import Workspace from '~/layouts/workspace'
 import { AdminHeader, useDateTimeFormatter } from '~/components/admin-nav'
 import { useConfirmAction } from '~/components/ui/confirm-action'
 import { AvatarCard } from '~/components/account/avatar-card'
+import { SignInBadge } from '~/components/sign-in-badge'
+import { ActivateSignInDialog } from '~/components/activate-sign-in-dialog'
+import { useDialogParam } from '~/components/ui/dialog_param'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Label } from '~/components/ui/label'
@@ -169,6 +174,12 @@ export default function UserShow({
   const formatDateTime = useDateTimeFormatter()
   const { confirm, confirmation } = useConfirmAction()
   const [impersonating, setImpersonating] = useState(false)
+  // `?activate=1` opens «تفعيل الدخول» while the person has no sign-in (decision 30).
+  const activating = useDialogParam('activate', (value) =>
+    value === '1' && !user.disabledAt && (user.signIn === 'none' || user.signIn === 'invited')
+      ? true
+      : undefined
+  )
   // No role is preselected: the bootstrap administrator role sorts first and would make
   // granting full administration a single click.
   const [roleId, setRoleId] = useState('')
@@ -231,9 +242,9 @@ export default function UserShow({
       <AdminHeader title={user.fullName || user.email} description={user.email} />
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         {user.disabledAt ? (
-          <Badge variant="destructive">معطّل منذ {formatDateTime(user.disabledAt)}</Badge>
+          <SignInBadge state="disabled">{`معطّل منذ ${formatDateTime(user.disabledAt)}`}</SignInBadge>
         ) : (
-          <Badge>نشط</Badge>
+          <SignInBadge state={user.signIn} />
         )}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -496,6 +507,40 @@ export default function UserShow({
               </Button>
             )}
           </DangerRow>
+          {!user.disabledAt && (user.signIn === 'none' || user.signIn === 'invited') && (
+            <DangerRow
+              description={
+                user.signIn === 'invited'
+                  ? 'دُعي ولم يقبل بعد. تُلغي دعوة جديدة الرابط السابق.'
+                  : 'يبقى الشخص في وحداته وأدواره بلا دخول حتى يقبل دعوة ويختار كلمة مروره.'
+              }
+            >
+              <Button variant="outline" onClick={() => activating.open()}>
+                <LogIn size={16} />
+                تفعيل الدخول
+              </Button>
+            </DangerRow>
+          )}
+          {!user.disabledAt && user.signIn === 'enabled' && !self && (
+            <DangerRow description="يمنع الدخول وينهي الجلسات ورموز الوصول، ويبقى الشخص في وحداته وأدواره وسجلاته.">
+              <Button
+                variant="outline"
+                onClick={() =>
+                  confirm({
+                    title: 'إيقاف الدخول؟',
+                    description:
+                      'سيفقد الشخص الدخول وتنتهي جلساته ورموز الوصول الخاصة به، وتبقى وحداته وأدواره. يعود الدخول بدعوة جديدة. لا يمكن إيقاف دخول آخر مدير.',
+                    destructive: true,
+                    label: 'إيقاف الدخول',
+                    action: () => post(`${base}/stop-sign-in`),
+                  })
+                }
+              >
+                <LogOut size={16} />
+                إيقاف الدخول
+              </Button>
+            </DangerRow>
+          )}
           <DangerRow description="يُطلب منه تسجيل الدخول مجددًا على كل الأجهزة، وتُلغى رموز الوصول الخاصة به.">
             <Button
               variant="outline"
@@ -554,7 +599,8 @@ export default function UserShow({
             <DangerRow description="تتصفح النظام بصلاحياته لتشخيص مشكلة. يُطلب سبب مكتوب، ويُسجَّل البدء والمدة.">
               <Button
                 variant="outline"
-                disabled={Boolean(user.disabledAt)}
+                // Nothing of a person without sign-in can be seen through their eyes (ADR 058 §6).
+                disabled={Boolean(user.disabledAt) || (user.signIn ?? 'enabled') !== 'enabled'}
                 onClick={() => setImpersonating(true)}
               >
                 <UserCog size={16} />
@@ -564,6 +610,15 @@ export default function UserShow({
           )}
         </CardContent>
       </Card>
+      <ActivateSignInDialog
+        open={activating.item !== null}
+        onOpenChange={(next) => {
+          if (!next) activating.close()
+        }}
+        url={`${base}/invite`}
+        name={user.fullName || user.email}
+        email={user.email}
+      />
       <ImpersonationDialog
         open={impersonating}
         onOpenChange={setImpersonating}
