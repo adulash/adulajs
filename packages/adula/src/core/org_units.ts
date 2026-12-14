@@ -223,6 +223,13 @@ export class OrgUnitsAdmin {
           .first('id')
         if (taken) blockers.push(`الرمز «${unit.code}» مستخدم لوحدة أخرى من النوع الجديد`)
       }
+      // A unit profile limited to other types would no longer fit the unit (ADR 057 §2).
+      for (const profile of this.registry.orgUnitProfiles()) {
+        const types = profile.orgUnitProfile?.types
+        if (!types || types.includes(type)) continue
+        if (await trx(identifier(profile.name)).where('org_unit_id', id).first('id'))
+          blockers.push(`للوحدة ${profile.label.ar} لا يقبل هذا النوع`)
+      }
       // An orgUnit value limited to other types keeps the unit's type (ADR 057 §4).
       for (const { resource, column, field } of this.unitReferences())
         if (
@@ -295,7 +302,10 @@ export class OrgUnitsAdmin {
       )
   }
 
-  /** A unit leaves only when nothing points at it: children, memberships or scoped records. */
+  /**
+   * A unit leaves only when nothing points at it: children, memberships or scoped records,
+   * unit profiles included, live or deleted, and orgUnit field values.
+   */
   async delete(actorId: number, id: number) {
     return this.db.transaction(async (trx) => {
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
@@ -307,15 +317,19 @@ export class OrgUnitsAdmin {
         (await trx('user_roles').where('org_unit_id', id).first())
       )
         throw new AdulaError(409, 'E_ORG_HAS_MEMBERS', 'أزل أعضاء الوحدة وأدوارها المقيدة أولاً')
+      // Records in the recycle bin count too, and so do unit profiles (ADR 057 §6): AdulaJS
+      // never deletes another application's records with the unit. The refusal names each.
+      const holding: string[] = []
       for (const resource of this.registry.all().filter((r) => r.scoped)) {
         const record = await trx(identifier(resource.name)).where('org_unit_id', id).first('id')
-        if (record)
-          throw new AdulaError(
-            409,
-            'E_ORG_HAS_RECORDS',
-            `الوحدة تحتوي سجلات في ${resource.label.ar}؛ انقلها أولاً`
-          )
+        if (record) holding.push(resource.label.ar)
       }
+      if (holding.length)
+        throw new AdulaError(
+          409,
+          'E_ORG_HAS_RECORDS',
+          `الوحدة تحتوي سجلات في ${holding.join('، ')}؛ انقلها أولاً`
+        )
       // Records of any application that name the unit in an orgUnit field, deleted ones too.
       const referring = new Set<string>()
       for (const { resource, column } of this.unitReferences())

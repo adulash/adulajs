@@ -611,8 +611,18 @@ test.group('Transactional resource service', (group) => {
     const ordersOnly: Actor = { ...reader, rules: [{ subject: 'orders', action: 'view' }] }
     const shown = await service.show('orders', Number(record.id), ordersOnly)
     assert.isUndefined(shown.related.customerId)
-    const unit = await db('org_units').where('id', 2).first('name')
-    assert.deepEqual(shown.related.orgUnitId, [{ id: 2, name: unit.name, _title: unit.name }])
+    const unit = await db('org_units').where('id', 2).first('name', 'type')
+    // The unit's code and type come with its name (ADR 057 §2); this unit has no code.
+    assert.deepEqual(shown.related.orgUnitId, [
+      {
+        id: 2,
+        name: unit.name,
+        code: null,
+        type: unit.type,
+        typeLabel: unit.type,
+        _title: unit.name,
+      },
+    ])
     // A reader of the parent still receives its title.
     const withCustomers = await service.show('orders', Number(record.id), reader)
     assert.equal(withCustomers.related.customerId[0]._title, 'عميل مخفي')

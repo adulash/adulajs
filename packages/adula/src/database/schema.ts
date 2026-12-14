@@ -178,6 +178,8 @@ export type ResourceTableDefinition = Pick<
   'name' | 'scoped' | 'version' | 'submittable' | 'fields'
 > & {
   unique?: readonly (readonly string[])[]
+  /** A unit profile (ADR 057 §2): one live record per unit. */
+  orgUnitProfile?: object
 }
 /** One column of a resource table; `type` is PostgreSQL's format_type() spelling. */
 export type ResourceColumn = {
@@ -382,6 +384,13 @@ export function resourceSchema(resource: ResourceTableDefinition): ResourceSchem
             }
       )
   }
+  if (resource.orgUnitProfile && resource.scoped)
+    unique.push({
+      name: indexName(`${table}_org_unit_id_active_unique`),
+      columns: ['org_unit_id'],
+      fields: ['orgUnitId'],
+      excludeCancelled: Boolean(resource.submittable),
+    })
   for (const keys of resource.unique ?? []) {
     const names = keys.map((key) => identifier(columnOf(key)))
     unique.push({

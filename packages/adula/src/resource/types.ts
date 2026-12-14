@@ -361,6 +361,15 @@ export type Resource = {
    */
   scope?: { from: string }
   /**
+   * The resource is an application's profile of an organization unit (ADR 057 §2): at most
+   * one live record per unit, its unit chosen on create and fixed afterwards
+   * (`422 E_PROFILE_UNIT_FIXED`). Needs `scoped: true` and no `scope.from`. `types` limits
+   * the units to declared unit types (`422 E_PROFILE_TYPE`). A profile never stores a
+   * structural fact: the field keys `name`, `type`, `kind`, `code`, `parent`, `parentId` and
+   * `path` are refused, and so is a belongsTo to another profile.
+   */
+  orgUnitProfile?: { types?: readonly string[] }
+  /**
    * Records are documents: draft, submit, cancel and amend-by-copy, with workflows.
    * @default false
    */

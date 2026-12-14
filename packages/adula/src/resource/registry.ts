@@ -57,6 +57,7 @@ export class ResourceRegistry {
     }
     for (const module of next.#modules.values()) assertModuleLinks(next, module)
     assertOrgUnitTypes([...next.#modules.values()])
+    assertOrgUnitProfiles(next)
     assertOrgUnitFields(next)
     // Fields sharing a sequence key share its counter, so they must issue the same pattern.
     const formats = new Map<string, { format: string | undefined; where: string }>()
@@ -186,6 +187,10 @@ export class ResourceRegistry {
   /** Where a unit code is unique (ADR 057 §3); `'system'` unless a module declares `'type'`. */
   orgUnitCodeScope(): 'system' | 'type' {
     return this.modules().find((module) => module.orgUnitCode)?.orgUnitCode?.unique ?? 'system'
+  }
+  /** The unit profile resources (ADR 057 §2), in registration order. */
+  orgUnitProfiles() {
+    return this.all().filter((resource) => resource.orgUnitProfile !== undefined)
   }
   /** Workflow definitions declared by registered modules, validated against their resources. */
   workflows() {
@@ -385,6 +390,30 @@ function assertOrgUnitTypes(modules: readonly Module[]) {
       if (parent !== null && !keys.has(parent))
         throw new Error(
           `Module ${module.name}: org unit type ${type.key} names unknown parent ${String(parent)}`
+        )
+  }
+}
+
+/**
+ * Unit profiles (ADR 057 §2): `types` names declared unit types, and no profile links
+ * another profile (each describes the unit; one profile's facts never hang off another's).
+ */
+function assertOrgUnitProfiles(registry: ResourceRegistry) {
+  const declared = registry.orgUnitTypes()?.map((type) => type.key)
+  for (const resource of registry.orgUnitProfiles()) {
+    for (const type of resource.orgUnitProfile?.types ?? [])
+      if (!declared?.includes(type))
+        throw new Error(
+          `${resource.name}: orgUnitProfile.types names ${type}, which is not a declared unit type`
+        )
+    for (const [key, field] of Object.entries(resource.fields))
+      if (
+        (field.type === 'belongsTo' || field.type === 'manyToMany') &&
+        registry.has(field.resource) &&
+        registry.get(field.resource).orgUnitProfile !== undefined
+      )
+        throw new Error(
+          `${resource.name}.${key}: E_PROFILE_STRUCTURAL_FIELD a unit profile does not link another profile (${field.resource}); both describe units, so reference the unit instead`
         )
   }
 }

@@ -246,6 +246,11 @@ export async function editor(
             if (!actor.orgPaths.length) query.whereRaw('FALSE')
             for (const path of actor.orgPaths) query.orWhereRaw('path <@ ?::ltree', [path])
           })
+          // A unit profile offers only the unit types it admits (ADR 057 §2).
+          .where((query) => {
+            const types = resource.orgUnitProfile?.types
+            if (types) query.whereIn('type', [...types])
+          })
           .orderBy('path')
           .limit(100)
           .select('id', 'name', db.raw(UNIT_CODE))
@@ -346,6 +351,15 @@ export async function editor(
       }
       defaults[field.key] = value as SerializedRecord[string]
     }
+  // A requested unit starts the picker on it when it is one the actor may choose (the unit
+  // page's «إنشاء الملف», ADR 057 §2); saving checks it again.
+  const unitRequested = requested?.orgUnitId
+  if (
+    id === undefined &&
+    (typeof unitRequested === 'string' || typeof unitRequested === 'number') &&
+    units.some((unit) => String(unit.id) === String(unitRequested))
+  )
+    defaults.orgUnitId = Number(unitRequested)
   // A required belongsTo whose actor can choose only one record starts on it (#115, ADR 030);
   // saving still authorizes the reference.
   if (id === undefined)
@@ -369,6 +383,8 @@ export async function editor(
     scoped: resource.scoped,
     /** The belongsTo field whose record decides the unit; the form shows no unit picker. */
     scopeFrom: resource.scope?.from ?? null,
+    /** A unit profile: the unit is chosen on create and fixed afterwards (ADR 057 §2). */
+    orgUnitFixed: resource.orgUnitProfile !== undefined,
     record: record
       ? serialize(resource, await hydrateOne(db, resource, record, ctx.attachments), ability, actor)
       : null,
