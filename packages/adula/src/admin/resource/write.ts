@@ -571,8 +571,17 @@ export async function persist(
       }
       const unit = await trx('org_units')
         .where('id', Number(candidate.orgUnitId) || -1)
-        .first('path')
+        .first('path', 'type')
       if (system && !unit) throw new AdulaError(422, 'E_ORG_UNIT', 'الوحدة التنظيمية غير موجودة')
+      const profile = resource.orgUnitProfile
+      // A unit profile describes one unit for good (ADR 057 §2): the unit is chosen on
+      // create and never changes, and it must be one of the profile's unit types.
+      if (profile && id !== undefined && Number(candidate.orgUnitId) !== Number(existing.orgUnitId))
+        throw new AdulaError(
+          422,
+          'E_PROFILE_UNIT_FIXED',
+          'لا تتغير وحدة الملف بعد إنشائه؛ أنشئ ملفًا للوحدة الأخرى'
+        )
       if (
         !system &&
         !resource.scope &&
@@ -580,6 +589,9 @@ export async function persist(
         (!unit || !inOrgScope(unit.path, actor.orgPaths))
       )
         throw fieldError('orgUnitId', 'orgUnitUnavailable')
+      // After the scope check, so a unit outside the actor's scope never reveals its type.
+      if (profile?.types && id === undefined && unit && !profile.types.includes(unit.type))
+        throw new AdulaError(422, 'E_PROFILE_TYPE', 'هذا الملف لا يُنشأ لوحدة من هذا النوع')
       candidate.orgPath = unit?.path
     }
     await locate()

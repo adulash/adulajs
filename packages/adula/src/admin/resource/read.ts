@@ -1,13 +1,20 @@
 import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
-import type { Action, RecordData, Resource, SerializedRecord } from '../../resource/types.js'
-import { columnName } from '../../resource/define_resource.js'
-import { buildAbility, canRecord, type Actor, type AdulaAbility } from '../../auth/ability.js'
+import type { Action, Label, RecordData, Resource, SerializedRecord } from '../../resource/types.js'
+import { columnName, identifier } from '../../resource/define_resource.js'
+import {
+  buildAbility,
+  canRecord,
+  inOrgScope,
+  type Actor,
+  type AdulaAbility,
+} from '../../auth/ability.js'
 import { accessibleBy } from '../../auth/sql.js'
 import { fromRow, serialize } from '../contracts.js'
 import { AdulaError, notFound } from '../errors.js'
 import { avatarUrlFor, avatarVersionColumn } from '../../core/user_avatars.js'
 import { formatTitle, titleFields } from '../record_title.js'
+import { labelText } from '../../languages/catalog.js'
 import type {
   ApplicationNavigation,
   RelatedSection,
@@ -478,13 +485,27 @@ async function presented(
 ) {
   const [hydrated] = await hydrate(ctx.db, resource, [record], ctx.attachments)
   const related = await preload(ctx, resource, [record], actor)
-  // A reader of the record may read the name of its unit; clients show it instead of an id.
+  // A reader of the record may read its unit's name, code and type (ADR 057 §2); clients
+  // show them instead of an id.
   if (resource.scoped && record.orgUnitId !== null && record.orgUnitId !== undefined) {
-    const unit = await ctx.db('org_units').where('id', Number(record.orgUnitId)).first('id', 'name')
-    if (unit)
+    const unit = await ctx
+      .db('org_units')
+      .where('id', Number(record.orgUnitId))
+      .first('id', 'name', 'type', ctx.db.raw("to_jsonb(org_units) ->> 'code' AS code"))
+    if (unit) {
+      const code = unit.code ? String(unit.code) : null
+      const type = ctx.registry.orgUnitTypes()?.find((entry) => entry.key === unit.type)
       related.orgUnitId = [
-        { id: Number(unit.id), name: String(unit.name), _title: String(unit.name) },
+        {
+          id: Number(unit.id),
+          name: String(unit.name),
+          code,
+          type: String(unit.type),
+          typeLabel: type ? labelText(type.label) : String(unit.type),
+          _title: code ? `${unit.name} (${code})` : String(unit.name),
+        },
       ]
+    }
   }
   const [data] = withRelatedColumns(
     resource,
@@ -496,6 +517,67 @@ async function presented(
     permissions: permissions(resource, record, actor, ability),
     related,
   }
+}
+
+/** One unit profile resource as the unit page shows it (ADR 057 §2). */
+export type OrgUnitProfileEntry = {
+  resource: string
+  label: Label
+  recordLabel: Label | null
+  /** The unit's live profile the actor may view, or null when there is none to show. */
+  profile: Awaited<ReturnType<typeof presented>> | null
+  /** No profile is shown and the actor may create one for this unit. */
+  canCreate: boolean
+}
+
+/**
+ * The unit profiles of one unit the actor may read (ADR 057 §2), one entry per profile
+ * resource the actor may view whose `types` admit the unit, so applications never join
+ * profile tables by hand. A profile the actor may not view is shown like a missing one.
+ * 404 when the unit does not exist.
+ */
+export async function orgUnitProfiles(
+  ctx: ResourceContext,
+  unitId: number,
+  actor: Actor
+): Promise<OrgUnitProfileEntry[]> {
+  if (!Number.isSafeInteger(unitId) || unitId <= 0) throw notFound()
+  const unit = await ctx.db('org_units').where('id', unitId).first('id', 'path', 'type')
+  // A unit outside the reader's scope answers exactly like a missing one: its existence and
+  // type are not revealed through which profile tabs it would have.
+  if (!unit || !inOrgScope(unit.path, actor.orgPaths)) throw notFound()
+  const ability = buildAbility(actor.rules, ctx.registry.all())
+  const entries: OrgUnitProfileEntry[] = []
+  for (const resource of ctx.registry.orgUnitProfiles()) {
+    if (!resource.actions.includes('view') || !ability.can('view', resource.name)) continue
+    const types = resource.orgUnitProfile?.types
+    if (types && !types.includes(unit.type)) continue
+    const row = await ctx
+      .db(identifier(resource.name))
+      .where('org_unit_id', unitId)
+      .whereNull('deleted_at')
+      .first('id')
+    let profile: OrgUnitProfileEntry['profile'] = null
+    if (row)
+      try {
+        const found = await viewable(ctx, resource.name, Number(row.id), actor)
+        profile = await presented(ctx, resource, found.record, actor, found.ability)
+      } catch (error) {
+        if (!(error instanceof AdulaError) || ![403, 404].includes(error.status)) throw error
+      }
+    entries.push({
+      resource: resource.name,
+      label: resource.label,
+      recordLabel: resource.recordLabel ?? null,
+      profile,
+      canCreate:
+        !row &&
+        resource.actions.includes('create') &&
+        ability.can('create', resource.name) &&
+        inOrgScope(unit.path, actor.orgPaths),
+    })
+  }
+  return entries
 }
 
 export async function show(ctx: ResourceContext, name: string, id: number, actor: Actor) {

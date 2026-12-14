@@ -290,6 +290,47 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
   }
 }
 
+/** Field keys a unit profile may not use: they are the unit's own facts (ADR 057 §2). */
+export const PROFILE_STRUCTURAL_KEYS = [
+  'name',
+  'type',
+  'kind',
+  'code',
+  'parent',
+  'parentid',
+  'path',
+]
+
+/**
+ * A unit profile is scoped, takes its unit directly (no `scope.from`) and stores no
+ * structural fact. Declared `types` are checked against the unit types by the registry.
+ */
+function assertOrgUnitProfile(input: ResourceInput<Record<string, Field>>) {
+  const profile = input.orgUnitProfile
+  const fail = (message: string) => {
+    throw new Error(`${input.name}: E_PROFILE_STRUCTURAL_FIELD ${message}`)
+  }
+  if (typeof profile !== 'object' || profile === null)
+    throw new Error(`${input.name}: orgUnitProfile must be an object`)
+  if (!input.scoped) throw new Error(`${input.name}: orgUnitProfile requires scoped: true`)
+  if (input.scope)
+    throw new Error(`${input.name}: orgUnitProfile takes its unit directly, not scope.from`)
+  const types = profile.types
+  if (
+    types !== undefined &&
+    (!Array.isArray(types) ||
+      !types.length ||
+      types.some((type) => typeof type !== 'string') ||
+      new Set(types).size !== types.length)
+  )
+    throw new Error(`${input.name}: orgUnitProfile.types must list distinct unit type keys`)
+  for (const key of Object.keys(input.fields))
+    if (PROFILE_STRUCTURAL_KEYS.includes(key.toLowerCase()))
+      fail(
+        `the field ${key} names a fact of the unit itself; reference the unit's own ${key} or use another key (tradeName, not name)`
+      )
+}
+
 export function defineResource<const F extends Record<string, Field>>(
   input: ResourceInput<F>
 ): ResourceInput<F> & Resource {
@@ -355,6 +396,7 @@ export function defineResource<const F extends Record<string, Field>>(
     if (parent?.type !== 'belongsTo' || !parent.required)
       throw new Error(`${input.name}: scope.from must name a required belongsTo field`)
   }
+  if (input.orgUnitProfile !== undefined) assertOrgUnitProfile(input)
   if (input.defaultSort !== undefined) {
     const { field, direction } = input.defaultSort
     if (field !== 'id' && !(input.fields as Record<string, Field>)[field]?.sortable)

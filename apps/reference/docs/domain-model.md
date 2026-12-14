@@ -30,6 +30,7 @@ exists to prove an AdulaJS capability, which the Rung and reason column names.
 | Supplier evaluation (تقييم المورد) | suppliers | `supplier_evaluations` | — | Takes its unit from the supplier. |
 | Employee file (ملف الموظف) | staff | `staff_files` | staff_leaves | Scoped to the employee's unit; managers see the files under their unit (owner, 2026-12-13). |
 | Employee leave (إجازة الموظف) | staff | `staff_leaves` | — | Seen across units; shows the employee's job title as a related column, never a copy (ADR 062). |
+| Facility profile (ملف المنشأة) | organization | `facility_profiles` | — | The organization application's facts about a facility unit (ADR 057 §2); the unit's name, type and code stay in `org_units`. |
 
 ## Resources
 
@@ -52,6 +53,7 @@ shows the defaults.
 | `supplier_evaluations` | suppliers | Supplier evaluation | Defaults | 4: dated evaluations of a supplier with `scope.from`; a field of the supplier would keep only the latest. |
 | `staff_files` | staff | Employee file | Defaults | 5: scoped employee records, the target of related columns (ADR 062). |
 | `staff_leaves` | staff | Employee leave | Defaults | 4: a central leave list whose `employee.jobTitle` column follows the employee's own visibility; a copied title would drift and bypass it. |
+| `facility_profiles` | organization | Facility profile | Defaults | 4: a unit profile (`orgUnitProfile`, ADR 057 §2); one record per facility, never a column added to `org_units`. |
 
 ## Application interfaces
 

@@ -88,7 +88,8 @@ export function resourceContract(name: string, fixture: ResourceFixture) {
     const fresh = () => fixture({ userId: writer.id, orgUnitId, unique: randomUUID() })
     const input = (values: RecordData) => ({
       ...values,
-      ...(resource.scoped && !resource.scope ? { orgUnitId } : {}),
+      // A fixture may name its own unit (a unit profile needs one unit per record, ADR 057 §2).
+      ...(resource.scoped && !resource.scope && !('orgUnitId' in values) ? { orgUnitId } : {}),
     })
     const version = (row: SerializedRecord) => (resource.version ? { version: row.version } : {})
     // Actions the resource does not declare are refused even to a role that manages all.

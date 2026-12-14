@@ -213,6 +213,8 @@ const unbound = new Map(Object.entries({
   'pages/admin/org_units/index.tsx open={retyping !== null}': 'one field (a unit type)',
   'pages/admin/org_units/index.tsx open={coding !== null}': 'one field (a unit code)',
   'pages/admin/org_units/index.tsx open={deleting !== null}': 'confirmation with a target',
+  'pages/admin/org_units/show.tsx open={form !== null}':
+    'a profile form over the unit page, reloaded with the page after saving',
   'pages/admin/roles/show.tsx open': 'RuleEditor, kept without an address by decision 30',
   'pages/admin/users/show.tsx open={open}': 'action on the user (picture or impersonation)',
 }))

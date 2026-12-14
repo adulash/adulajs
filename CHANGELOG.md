@@ -10,6 +10,22 @@
   related rows, one query per relation, and are display-only (no sort, filter or search).
   `defineResource` keeps `list`/`show` as own fields and adds `listColumns`/`showColumns`;
   `describe()` marks the columns with `relatedColumn`.
+* Organization unit profiles (#251, ADR 057 §2). A resource declared with
+  `orgUnitProfile: { types? }` holds an application's facts about a unit: scoped, one live
+  record per unit (a partial unique index on `org_unit_id`, created by the create-migration
+  or added by `adula:resource:migration`), the unit fixed after create
+  (`422 E_PROFILE_UNIT_FIXED`) and limited to the declared `types` (`422 E_PROFILE_TYPE`).
+  The registry refuses structural field keys (`name`, `type`, `kind`, `code`, `parent`,
+  `parentId`, `path`) and a relation between profiles. `ResourceService.orgUnitProfiles`
+  lists the profiles of a unit the actor may read; a record's unit now carries its code and
+  type label; a create form accepts `defaults[orgUnitId]`. Deleting a unit names every
+  resource that still holds its records, profiles included, live or deleted, and a retype
+  is refused by a profile limited to other types. `adula:doctor` adds `org.profiles`, and
+  `navigation.hidden` no longer reports a `nav: false` profile, which its unit page shows. The
+  reference gains the unit page `/admin/org-units/:id` (a tab per profile, created and edited
+  in a dialog); systems created earlier copy `inertia/pages/admin/org_units/show.tsx`, the
+  structure page, its controller and the route, and `components/ui/resource-form.tsx` keeps
+  a profile's unit fixed.
 
 * Organization units carry a code (#250, ADR 057 §3). The kit migration adds `org_units.code`
   (1–32 characters without spaces, compared without case) with a unique index for one code
@@ -23,13 +39,14 @@
   on creation. Systems created earlier copy the structure page, its controller and the route.
 * «رجوع» no longer brings back the record the user just left (#264). When a deferred-props
   response arrived as the user went back, Inertia had already checked the page and swapped the
-  left record in again over the restored one, adding its address to the history.
-  `inertia/superseded_visits.ts`, registered in `inertia/app.tsx`, ends such a response as
-  cancelled once the address it reloaded is no longer the browser's. The application's
-  `@inertiajs/core` is now the 3.7.0 its `@inertiajs/react` runs on (it was 3.7.1, a second
-  copy the router never used), so the interceptor reaches the router. Systems created earlier
-  copy `inertia/superseded_visits.ts`, add its call to `setup` in `inertia/app.tsx`, and set
-  `@inertiajs/core` to the version their `@inertiajs/react` depends on.
+  left record in again over the restored one, adding its address to the history. The shell's
+  `inertia/components/superseded_visits.ts`, called by `inertia/layouts/default.tsx`, ends such
+  a response as cancelled once the address it reloaded is no longer the browser's; new systems
+  and `adula:ui add shell` deliver it. `@inertiajs/react` and `@inertiajs/core` are both 3.7.1,
+  so the router runs on the one core the application imports: with two copies the interceptor
+  never reached it, and react 3.7.0 kept the router on core 3.7.0, without 3.7.1's escaping of
+  `<` in the server-rendered page JSON. Upgrading a system made earlier: set both packages to
+  3.7.1, then run `node ace adula:ui add shell` (with `--preview` if you changed the shell).
 * The workspace shell is installed and upgraded through `adula:ui` (#245, ADR 007 addendum).
   `node ace adula:ui add shell` writes the layouts and the shell components they import, each
   a target in an explicit allow-list (`SHELL_FILES`, file by file, never a directory). It
