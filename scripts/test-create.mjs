@@ -222,6 +222,23 @@ try {
     )
     assert.equal(installed, file.content, `${file.target} differs from the registry`)
   }
+  // The guest layout registers the interceptor that drops a late response of a visit the user
+  // left with «رجوع» (#264); it reaches the router only through the one @inertiajs/core that
+  // @inertiajs/react runs on, so the new system must not install a second copy beside it.
+  assert.equal(uiLock.files['inertia/components/superseded_visits.ts']?.component, 'shell')
+  assert.match(
+    await readFile(join(target, 'inertia/layouts/default.tsx'), 'utf8'),
+    /^dropSupersededResponses\(\)$/m
+  )
+  const createdPkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
+  const createdReact = JSON.parse(
+    await readFile(join(target, 'node_modules/@inertiajs/react/package.json'), 'utf8')
+  )
+  assert.equal(
+    createdPkg.dependencies['@inertiajs/core'],
+    createdReact.dependencies['@inertiajs/core'],
+    'the new system pins the @inertiajs/core its @inertiajs/react runs on'
+  )
   assert(
     !JSON.stringify(
       JSON.parse(await readFile(join(root, 'packages/create-adulajs/build/template.json'), 'utf8'))

@@ -36,6 +36,7 @@ export const SHELL_FILES: readonly string[] = Object.freeze([
   'inertia/components/preferences.ts',
   'inertia/components/rail-link.tsx',
   'inertia/components/shell_navigation.ts',
+  'inertia/components/superseded_visits.ts',
   'inertia/components/tasks-button.tsx',
   'inertia/components/theme.ts',
   'inertia/components/top-navigation.tsx',
