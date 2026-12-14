@@ -53,6 +53,19 @@ async function uploadContract(
   }
 }
 
+/** A facility unit under the contract's unit: the value of an orgUnit field (ADR 057 §4). */
+async function facilityUnder(orgUnitId: number, unique: string) {
+  const knex = db.connection().getWriteClient()
+  const parent = await knex('org_units').where('id', orgUnitId).first('path')
+  const [unit] = await knex('org_units')
+    .insert({ parent_id: orgUnitId, name: `منشأة ${unique}`, type: 'facility', path: 'pending' })
+    .returning('id')
+  await knex('org_units')
+    .where('id', unit.id)
+    .update({ path: `${parent.path}.${unit.id}` })
+  return Number(unit.id)
+}
+
 async function parentOrder({ userId, orgUnitId, unique }: FixtureContext) {
   const runtime = adula()
   const actor = await runtime.actors.load(userId)
@@ -193,6 +206,7 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       employee: context.userId,
       startDate: '2026-11-01',
       endDate: '2026-11-05',
+      facility: await facilityUnder(context.orgUnitId, context.unique),
       reason: `إجازة سنوية ${context.unique}`,
       status: 'pending',
     }

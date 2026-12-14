@@ -69,7 +69,7 @@ const COLLECTIONS = ['hasMany', 'manyToMany', 'multiSelect']
 const TEXT_TYPES = ['string', 'text', 'email', 'url', 'phone']
 const NUMBER_TYPES = ['integer', 'money', 'decimal', 'percent']
 /** Types that cannot declare a default: ids differ between deployments, files are uploads. */
-const NO_DEFAULT = ['hasMany', 'manyToMany', 'belongsTo', 'user', 'attachment', 'json']
+const NO_DEFAULT = ['hasMany', 'manyToMany', 'belongsTo', 'user', 'orgUnit', 'attachment', 'json']
 
 const isCount = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0
 
@@ -153,6 +153,18 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
     )
       throw new Error(`${context}: related must be { label }`)
     assertLabel(related.label as Label, `${context}: related label`)
+  }
+  if (raw.types !== undefined) {
+    // The keys are checked against the declared unit types when the registry is built.
+    if (field.type !== 'orgUnit') throw new Error(`${context}: only orgUnit fields have types`)
+    const types: unknown = raw.types
+    if (
+      !Array.isArray(types) ||
+      !types.length ||
+      types.some((type) => typeof type !== 'string' || !type) ||
+      new Set(types).size !== types.length
+    )
+      throw new Error(`${context}: types must list distinct unit type keys`)
   }
   if (field.type === 'manyToMany') {
     identifier(field.resource)

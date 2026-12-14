@@ -258,6 +258,19 @@ export async function permits(
   }
 }
 
+/** Display rows of organization units: name, code and the title «name (CODE)». */
+export async function unitTitles(db: ResourceContext['db'], ids: readonly number[]) {
+  const units = await db('org_units')
+    .whereIn('id', [...new Set(ids)])
+    .select('id', 'name', db.raw("to_jsonb(org_units) ->> 'code' AS code"))
+  return units.map((unit) => ({
+    id: Number(unit.id),
+    name: String(unit.name),
+    code: unit.code ?? null,
+    _title: unit.code ? `${unit.name} (${unit.code})` : String(unit.name),
+  }))
+}
+
 /** Display rows of the users and related records referenced by the given records. */
 export async function preload(
   ctx: ResourceContext,
@@ -286,6 +299,15 @@ export async function preload(
           avatarUrl: avatarUrlFor(row.id, row.avatar_version),
         }))
       }
+      continue
+    }
+    if (field.type === 'orgUnit' && records.length) {
+      const ids = records
+        .filter((record) => key in serialize(resource, record, ability, actor))
+        .map((record) => record[key])
+        .filter((v) => v !== null && v !== undefined) as number[]
+      // A reader of the record may read the unit's name and code, as for its own unit.
+      if (ids.length) related[key] = await unitTitles(ctx.db, ids)
       continue
     }
     if ((field.type !== 'belongsTo' && field.type !== 'manyToMany') || !records.length) continue

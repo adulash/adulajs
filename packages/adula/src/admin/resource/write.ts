@@ -717,6 +717,31 @@ export async function persist(
           if (Number(count) !== added.length) throw invalidReference(key)
         }
       }
+      // A new or changed unit value must exist, have an allowed type and, for a user write,
+      // lie in the actor's organization scope (ADR 057 §4). The shared lock keeps the unit's
+      // type from changing before the transaction ends; module code (systemSave) may name a
+      // unit outside any scope, never one of another type.
+      if (
+        field.type === 'orgUnit' &&
+        candidate[key] !== null &&
+        candidate[key] !== undefined &&
+        (id === undefined || Number(candidate[key]) !== Number(existing[key]))
+      ) {
+        const unit = await trx('org_units')
+          .where('id', Number(candidate[key]))
+          .forShare()
+          .first('path', 'type')
+        if (
+          !unit ||
+          (field.types && !field.types.includes(String(unit.type))) ||
+          (!system && !inOrgScope(unit.path, actor.orgPaths))
+        )
+          throw new AdulaError(
+            422,
+            'E_ORG_UNIT_VALUE',
+            `${key}: اختر وحدة تنظيمية من نطاقك ومن الأنواع التي يقبلها الحقل`
+          )
+      }
       // A new user, or a record moved by a user to another unit, needs an eligible user.
       // An unchanged value never blocks other edits, even after the account is disabled.
       if (

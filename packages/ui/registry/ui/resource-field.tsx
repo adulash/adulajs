@@ -317,6 +317,7 @@ export function FieldControl(props: FieldProps) {
   switch (field.type) {
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
       return <RelationCombobox {...props} />
     case 'manyToMany':
       return <RelationMultiPicker {...props} />
@@ -1343,7 +1344,13 @@ function RelationCombobox({
             ) : null}
             <span className="truncate" dir="auto">
               {current?.label ??
-                (value ? `#${value}` : field.type === 'user' ? t('اختر مستخدماً') : t('اختر سجلاً'))}
+                (value
+                  ? `#${value}`
+                  : field.type === 'user'
+                    ? t('اختر مستخدماً')
+                    : field.type === 'orgUnit'
+                      ? t('اختر وحدة')
+                      : t('اختر سجلاً'))}
             </span>
           </span>
           <ChevronsUpDown className="opacity-50" />
@@ -1355,7 +1362,9 @@ function RelationCombobox({
             placeholder={
               field.type === 'user'
                 ? t('ابحث بالاسم')
-                : searchable
+                : field.type === 'orgUnit'
+                  ? t('ابحث بالاسم أو الرمز')
+                  : searchable
                   ? t('ابحث في السجلات المرتبطة')
                   : t('تصفية الخيارات')
             }

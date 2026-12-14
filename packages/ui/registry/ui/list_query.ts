@@ -31,6 +31,7 @@ const CHOICE = new Set([
   'enum',
   'belongsTo',
   'user',
+  'orgUnit',
   'string',
   'text',
   'email',

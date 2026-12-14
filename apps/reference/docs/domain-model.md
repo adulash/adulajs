@@ -15,7 +15,7 @@ exists to prove an AdulaJS capability, which the Rung and reason column names.
 | Concept | Owner application | Owner resource | Read by | Notes |
 |---|---|---|---|---|
 | Person (الشخص) | core | `users` | orders, leave_requests | Inspectors and leave applicants are `user` fields, never copies. |
-| Organization unit (الوحدة) | core | `org_units` | every scoped resource | Scope only; no application stores a unit's name or type. |
+| Organization unit (الوحدة) | core | `org_units` | every scoped resource, leave_requests | Scope, and the leave's facility as an `orgUnit` field; no application stores a unit's name or type. |
 | Customer (العميل) | customers | `customers` | orders | Central: one customer list for every unit. |
 | Order (الطلب) | orders | `orders` | tasks | Submittable document with the order_approval workflow. |
 | Order line (بند الطلب) | orders | `order_lines` | orders | Inline rows of an order. |
@@ -55,7 +55,7 @@ shows the defaults.
 |---|---|---|
 | customers | `customers` as a `belongsTo` target | orders |
 | orders | `orders` as a `belongsTo` target; events `orders.orders.*` | tasks, workflow listeners |
-| core | `users` for `user` fields; `org_units` for scope | every application |
+| core | `users` for `user` fields; `org_units` for scope and `orgUnit` fields | every application |
 
 ## Planned pages and applications
 

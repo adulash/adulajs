@@ -137,6 +137,8 @@ export const arabicInterfaceMessages = {
   'ui.field.optionsFailed': 'تعذر تحميل الخيارات',
   'ui.field.chooseUser': 'اختر مستخدماً',
   'ui.field.chooseRecord': 'اختر سجلاً',
+  'ui.field.chooseUnit': 'اختر وحدة',
+  'ui.field.searchByNameOrCode': 'ابحث بالاسم أو الرمز',
   'ui.field.searchByName': 'ابحث بالاسم',
   'ui.field.searchRelated': 'ابحث في السجلات المرتبطة',
   'ui.field.filterOptions': 'تصفية الخيارات',

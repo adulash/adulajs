@@ -8,6 +8,7 @@ import { canQueryField } from '../admin/resource/shared.js'
 import { AdulaError, notFound } from '../admin/errors.js'
 import { labelText, translate } from '../languages/catalog.js'
 import { cellText } from '../admin/resource/export.js'
+import { unitTitles } from '../admin/resource/read.js'
 
 export type DashboardMeasure = 'count' | { sum: string }
 export type DashboardWidgetDefinition = {
@@ -375,6 +376,8 @@ export class Dashboards {
       // A display name only, as list() shows it: readers need not read account e-mails.
       for (const row of await this.db('users').whereIn('id', ids).select('id', 'full_name'))
         if (row.full_name) titles.set(Number(row.id), String(row.full_name))
+    if (field.type === 'orgUnit' && ids.length)
+      for (const row of await unitTitles(this.db, ids)) titles.set(row.id, row._title)
     if (field.type === 'lookup')
       for (const row of await this.db('lookups')
         .where('group', field.group)

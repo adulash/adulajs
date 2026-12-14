@@ -236,6 +236,7 @@ export function parseValue(field: ResourceField, raw: string): unknown {
     }
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
     case 'attachment':
       return Number(raw)
     case 'json':
@@ -298,6 +299,7 @@ export function displayValue(
       return typeof value === 'number' ? integerFormat.format(value) : String(value)
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
       return relationLabel(
         related[field.key]?.find((item) => String(item.id) === String(value)),
         value,

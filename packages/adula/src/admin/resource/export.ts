@@ -277,6 +277,7 @@ export function cellText(
       return resolve.lookup(field.group, String(value)) ?? String(value)
     case 'belongsTo':
     case 'user':
+    case 'orgUnit':
       // A record the reader may not view is never named, not even by its id.
       return resolve.title(Number(value)) ?? translate('list.value.unavailable')
     case 'enum':

@@ -21,7 +21,7 @@ export function selectedFields(
         ? Object.keys(resource.fields)
         : (resource.serialize ?? [...resource.list, ...resource.show])),
       ...Object.keys(resource.fields).filter((k) =>
-        ['belongsTo', 'user'].includes(resource.fields[k].type)
+        ['belongsTo', 'user', 'orgUnit'].includes(resource.fields[k].type)
       ),
       ...(options.extra ?? []),
       ...conditionFields(ability, resource),

@@ -25,6 +25,8 @@ export const FIELD_TYPES: Record<string, string> = {
     'attachments row id; per-file accept/maxSize; multiple: true (max, default 10) stores an ordered jsonb array of ids; images, PDF and text preview inline',
   belongsTo: 'foreign key, preloaded, restrict on delete',
   user: 'users foreign key, restrict on delete; choices are active members of the record unit or its ancestors; related as { id, fullName }',
+  orgUnit:
+    "org_units foreign key, restrict on delete; types limits it to declared unit types; choices are units in the actor's scope; related as { id, name, code, _title }; imported by code",
   hasMany: 'child resource; inline rows saved with the parent',
   lookup: 'lookups group key',
 }
@@ -180,6 +182,7 @@ export const EXTENSION_POINTS = [
   'Application pages: Module.pages [{ key, label, route under /<module>, resource, action, icon }] are the first tabs of the application, before its resource lists (Module.tabs may interleave them); the sidebar shows one entry per application (ResourceService.applications, beside navigation)',
   'Organization unit types: the organization module alone declares Module.orgUnitTypes [{ key, label, parents? }] (ADR 057); creating, moving and OrgUnitsAdmin.retype check the declared type and its allowed parents, and adula:doctor reports org.types and org.type_parents; no application keeps a type or a hierarchy of its own',
   'Organization unit codes: org_units.code, unique per system or per type (Module.orgUnitCode.unique, ADR 057); OrgUnitsAdmin.setCode, adula:resource:migration org_units for the index, adula:doctor org.code_scope',
+  "Organization unit fields: { type: 'orgUnit', types? } references the unit itself (ADR 057 §4): picker in the actor's scope of the declared types, 422 E_ORG_UNIT_VALUE on writes (systemSave skips scope, never type), import by code, unit delete refused with E_ORG_HAS_REFERENCES; reference a unit with it, never with a belongsTo to another application's table",
   'Application shortcuts: Module.links [{ module, tab?, label? }] show at the end of the tab row of the application, each only to users who may open its target (resolved in ResourceService.applications)',
   'Create links with defaults: /resources/<resource>/create?defaults[field]=value',
   'Domain events <module>.<resource>.{created,updated,deleted,submitted,cancelled,amended} with idempotent listeners',

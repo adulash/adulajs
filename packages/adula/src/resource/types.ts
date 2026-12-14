@@ -274,6 +274,18 @@ export type Field = {
      * the record's organization unit or its ancestors; readers see only the display name.
      */
     | { type: 'user' }
+    /**
+     * An organization unit itself (foreign key to org_units, `RESTRICT`), for example a leave
+     * request's facility (ADR 057 §4). Choices are the units inside the actor's organization
+     * scope, limited to `types` when given; the server refuses another unit with
+     * `422 E_ORG_UNIT_VALUE`. Displays the unit's name with its code; CSV import matches by
+     * code. A unit that a value points at cannot be deleted.
+     */
+    | {
+        type: 'orgUnit'
+        /** Declared unit type keys (`Module.orgUnitTypes`) the field accepts; omitted means any. */
+        types?: string[]
+      }
     /** Child records of another resource that point back to this one (no column). */
     | {
         type: 'hasMany'

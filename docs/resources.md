@@ -125,6 +125,7 @@ below and is exercised by `apps/reference/tests/functional/field_types.spec.ts`.
 | `lookup` | varchar(255) | a key of the lookup group | `group` (required) | equality |
 | `belongsTo` | integer foreign key (restrict) | target id | `resource` (required), `choices` | equality |
 | `user` | integer foreign key to users (restrict) | user id; readers see `{ id, fullName }` | | equality |
+| `orgUnit` | integer foreign key to org_units (restrict) | unit id; readers see `{ id, name, code, _title }` | `types` (declared unit type keys) | equality |
 | `attachment` | integer (attachments row) | attachment id | `accept` (extensions or `'any'`), `maxSize` (default `'20mb'`) | equality |
 | `attachment` with `multiple: true` | jsonb array of attachment ids | ids in display order, `[]` when none; readers see summaries in that order | `max` (1 to 100, default 10), `accept` and `maxSize` per file | has files / no files (`{ empty }`) |
 | `hasMany` | none (child resource) | child rows | `resource`, `foreignKey` (required), `inline` | none |
@@ -138,6 +139,27 @@ languages optional.
 wrapped in `^(?:…)$`, so `'\\d{10}'` means exactly ten digits. Text lengths are capped by
 the column (255 for string, 254 for email, 32 for phone, 2048 for url); a longer value is
 refused with 422 instead of a database error.
+
+### orgUnit fields
+
+An `orgUnit` field points at an organization unit itself, never at its profile or another
+application's table, for example a leave request's facility:
+`facility: { type: 'orgUnit', types: ['facility'], label: { ar: 'المنشأة' } }` (ADR 057 §4).
+Its column is an indexed integer foreign key to `org_units` with `ON DELETE RESTRICT`.
+
+* The picker (`GET /resources/:r/options/:field`) lists the units inside the actor's
+  organization scope of the `types` given, labelled with name, code and the names of their
+  ancestors, and searches by name or code.
+* Every write that creates or changes the value checks that the unit exists, has an allowed
+  type and lies in the actor's scope, or refuses it with 422 `E_ORG_UNIT_VALUE`. `systemSave`
+  skips the scope check, never the type check. An unchanged value is not checked again.
+* Lists, details, exports and print show the unit's name with its code.
+* CSV import matches the unit by its code, case-insensitively. With
+  `orgUnitCode: { unique: 'type' }` the column is importable only when the field names exactly
+  one type.
+* A unit that a value points at, in a deleted record too, is not deleted (409
+  `E_ORG_HAS_REFERENCES`, naming the resource), and is not retyped to a type the field refuses.
+* `types` keys must be declared unit types, checked at boot.
 
 ### belongsTo choices
 

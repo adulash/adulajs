@@ -114,6 +114,9 @@ const normalize = (value: string) =>
 /** Template headers mark required columns with `*`; the mark never blocks matching. */
 const headerKey = (value: string) => normalize(value.replace(/\s*\*+\s*$/, ''))
 
+/** The value of a unit code that names several units in the field's types. */
+const AMBIGUOUS = 'ambiguous'
+
 /** Converts one CSV cell to the field's stored representation, or throws a readable error. */
 export function importCell(field: Field, raw: string, lookups: Map<string, string>): unknown {
   const value = raw.trim()
@@ -164,6 +167,13 @@ export function importCell(field: Field, raw: string, lookups: Map<string, strin
       const plain = latin.replace(/[\s%]/g, '').replace('٫', '.').replace(/٬/g, ',')
       if (!/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(plain)) throw new Error('رقم عشري غير صالح')
       return plain.replace(/,/g, '')
+    }
+    case 'orgUnit': {
+      // A unit is named by its code, compared case-insensitively (ADR 057 §4).
+      const id = lookups.get(value.toLowerCase())
+      if (!id) throw new Error('لا توجد وحدة بهذا الرمز')
+      if (id === AMBIGUOUS) throw new Error('الرمز يسمّي أكثر من وحدة')
+      return Number(id)
     }
     case 'lookup': {
       const key = lookups.get(normalize(value))
@@ -240,6 +250,10 @@ export class ImportBatches {
         return (
           !UNSUPPORTED.has(field.type) &&
           !field.sequence &&
+          // A code unique per type names one unit only when the field allows one type.
+          (field.type !== 'orgUnit' ||
+            this.registry.orgUnitCodeScope() === 'system' ||
+            field.types?.length === 1) &&
           actor.permissionLevel >=
             Math.max(field.permissionLevel ?? 0, resource.hidden?.includes(key) ? 1 : 0) &&
           ability.can('create', subject(name, {}), key) &&
@@ -516,6 +530,25 @@ export class ImportBatches {
       for (const entry of rows)
         for (const name of [entry.key, entry.label_ar, entry.label_en])
           map.set(normalize(String(name)), entry.key)
+      lookupGroups.set(key, map)
+    }
+    for (const [key, field] of Object.entries(resource.fields)) {
+      if (field.type !== 'orgUnit') continue
+      // Only units the importer may choose: a code outside the scope reads as unknown, so
+      // the report never tells which codes exist in other branches.
+      const query = this.db('org_units')
+        .whereNotNull('code')
+        .where((scope) => {
+          if (!actor.orgPaths.length) scope.whereRaw('FALSE')
+          for (const path of actor.orgPaths) scope.orWhereRaw('path <@ ?::ltree', [path])
+        })
+      if (field.types) query.whereIn('type', [...field.types])
+      const units = await query.select('id', 'code')
+      const map = new Map<string, string>()
+      for (const unit of units) {
+        const code = String(unit.code).toLowerCase()
+        map.set(code, map.has(code) ? AMBIGUOUS : String(unit.id))
+      }
       lookupGroups.set(key, map)
     }
     const mapping = batch.mapping as Record<string, string>
