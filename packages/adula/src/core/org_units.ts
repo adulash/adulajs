@@ -266,6 +266,7 @@ export class OrgUnitsAdmin {
           String(parent.path).startsWith(`${String(unit.path)}.`))
       if (parent && !cycle) this.requireParent(String(unit.type), String(parent.type))
       else if (parentId === null) this.requireParent(String(unit.type), null)
+      if (!cycle) await this.refuseWidening(trx, actorId, String(unit.path), parent)
       await moveOrgUnit(trx, id, parentId)
       const moved = await trx('org_units').where('id', id).first()
       await logActivity(trx, {
@@ -492,6 +493,29 @@ export class OrgUnitsAdmin {
    * A unit for a structural write. Only the administrator learns that an id is missing (404);
    * anyone else gets the rule's refusal, so a narrow grant cannot probe which units exist.
    */
+  /**
+   * Owner's decision 1b on ADR 057 §5 (2026-12-15): a move never widens what the mover sees.
+   * Record scope follows the mover's memberships, read fresh under the tree lock; a unit
+   * outside it may not land inside it, since its records would then open to the mover.
+   */
+  private async refuseWidening(
+    trx: Knex,
+    actorId: number,
+    path: string,
+    parent: { path: unknown } | null
+  ) {
+    const scope: string[] = await trx('user_org_units as m')
+      .join('org_units as o', 'o.id', 'm.org_unit_id')
+      .where('m.user_id', actorId)
+      .select(trx.raw('o.path::text AS path'))
+      .then((rows) => rows.map((row: { path: string }) => row.path))
+    const within = (candidate: string) =>
+      scope.some((root) => candidate === root || candidate.startsWith(`${root}.`))
+    const id = path.slice(path.lastIndexOf('.') + 1)
+    const landing = parent ? `${String(parent.path)}.${id}` : id
+    if (!within(path) && within(landing)) throw structureRefusal()
+  }
+
   private async locate(
     trx: Knex,
     actorId: number,

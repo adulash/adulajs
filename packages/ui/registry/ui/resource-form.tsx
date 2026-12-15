@@ -404,7 +404,11 @@ export function ResourceForm({
                 value={values[field.key] ?? ''}
                 options={editor.options[field.key]}
                 error={errors[field.key]}
-                disabled={busy}
+                // A person profile's person is chosen on create and fixed (ADR 058 §7).
+                disabled={
+                  busy ||
+                  (editor.personFixed === true && editor.record !== null && field.key === 'person')
+                }
                 resource={editor.name}
                 stored={
                   (field.type === 'date' || field.type === 'datetime') &&

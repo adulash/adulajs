@@ -236,6 +236,15 @@ export class ResourceService {
   }
 
   /**
+   * The person profiles of one person the actor may read (ADR 058 §7): one entry per profile
+   * resource the actor may view, its profile when the actor may view it, and whether the
+   * actor may create a missing one. 404 when the person does not exist.
+   */
+  async personProfiles(personId: number, actor: Actor) {
+    return read.personProfiles(this.context, personId, actor)
+  }
+
+  /**
    * The form description for create (no id) or update. `defaults` pre-fills a create form
    * (#48), for example `?defaults[violation]=13`: only visible form fields are used, a
    * related record must be viewable by the actor and a lookup must be active. Anything else

@@ -524,6 +524,17 @@ export async function persist(
     if (resource.submittable) candidate.docStatus = existing.docStatus ?? 0
     normalizeValues(resource, candidate)
     applyVisibility(resource, candidate)
+    // A person profile describes one person for good (ADR 058 §7).
+    if (
+      resource.personProfile &&
+      id !== undefined &&
+      Number(candidate.person) !== Number(existing.person)
+    )
+      throw new AdulaError(
+        422,
+        'E_PROFILE_PERSON_FIXED',
+        'لا يتغير صاحب الملف بعد إنشائه؛ أنشئ ملفًا للشخص الآخر'
+      )
     const locate = async () => {
       if (!resource.scoped) return
       if (resource.scope) {

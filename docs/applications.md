@@ -111,6 +111,40 @@ export const facilityProfiles = defineResource({
   profile does not admit is refused; neither touches the profile. `adula:doctor` fails
   `org.profiles` for a profile of a unit outside its types or two live profiles of one unit.
 
+### Person profiles
+
+An application keeps its own data about a person (job title, license, specialty) in a person
+profile (ADR 058 §7), never in a people table of its own and never by copying the person's
+name, e-mail or sign-in:
+
+```ts
+export const staffProfiles = defineResource({
+  name: 'staff_profiles',
+  label: { ar: 'الملف الوظيفي' },
+  scoped: false,
+  personProfile: true,
+  fields: { licenseNo: { type: 'string', label: { ar: 'رقم الترخيص' } } },
+  // list, form, show, actions as for any resource
+})
+```
+
+- `personProfile: true` adds a required `person` field (`user` type), first in list, form and
+  show; a definition may declare it itself as a required user field. A second live profile
+  for a person is `409 E_DUPLICATE`, and an update that changes the person is
+  `422 E_PROFILE_PERSON_FIXED`; the form shows the person but does not let it change.
+- The field keys `name`, `fullName`, `email`, `password`, `phone` and `disabledAt` are
+  refused at boot, case-insensitively (`E_PROFILE_IDENTITY_FIELD`): read them from the person.
+  Another concept takes another key (`workEmail`). A resource is a unit profile or a person
+  profile, not both.
+- The create-migration creates the partial unique index on the person column over live
+  rows; for an existing table, `node ace adula:resource:migration <resource>` adds it.
+- `ResourceService.personProfiles(personId, actor)` returns each profile resource the actor
+  may view, its profile when the actor may view it, and whether the actor may create a missing
+  one; 404 when the person does not exist. The reference person page (`/admin/users/:id`)
+  shows one tab per entry and creates or edits the profile in a dialog, as the unit page does.
+  Systems created earlier copy `inertia/components/profile-tabs.tsx`, `app/services/profiles.ts`
+  and the person page's `profiles` prop.
+
 ### Who changes the structure
 
 A unit is added, renamed, coded, retyped, moved or deleted only by someone who holds that
@@ -128,9 +162,10 @@ under a root are changed by the system administrator alone.
   position is the unit's parent (the new parent for `create`), and a move needs the rule at
   both the old and the new parent. Disabled persons and persons without sign-in never qualify.
   Refusal is `403 E_ORG_STRUCTURE`.
-- A move carries the unit's records into the new branch, so everyone scoped there, the mover
-  included, then reads them. Grant `move` only to roles trusted with both branches below their
-  unit; the activity log records every move with its old and new path.
+- A move never widens what the mover sees (owner's decision 1b): a unit outside the mover's
+  memberships, or whose subtree lies only partly inside them, may not land inside them, since
+  its records would open to the mover (`403 E_ORG_STRUCTURE`, read fresh under the tree lock).
+  Moves that keep or narrow the mover's scope are allowed; the activity log records each move.
 - Only the administrator learns that a unit id does not exist (`404 E_ORG_NOT_FOUND`); anyone
   else gets `403 E_ORG_STRUCTURE`, so a narrow grant cannot probe the tree.
 - `OrgUnitsAdmin.structure(actorId, scope)` returns the units in the actor's scope and in the
@@ -139,9 +174,11 @@ under a root are changed by the system administrator alone.
   `rights(actorId)` returns the `StructureRights` behind it.
 - The reference structure screen `/admin/org-units` sits outside the administrator-only group:
   anyone holding a structural action opens it from the sidebar («الهيكل التنظيمي») and sees
-  only the actions the rule allows. Systems created earlier copy the route group, the
-  `structure` middleware, the controller, the page, the sidebar link in `layouts/workspace.tsx`
-  and the `canManageStructure` shared prop.
+  only the actions the rule allows. When the system requires a second factor for
+  administrators, it also requires it of anyone holding a structural action deployment-wide
+  (owner's decision 2b; `StructureRights.deploymentWide()`); a grant at a unit is not asked.
+  Systems created earlier copy the route group, the `structure` middleware, the controller,
+  the page, the sidebar link in `layouts/workspace.tsx` and the `canManageStructure` shared prop.
 - Out of the box only the system administrator holds the permission, so nothing changes until
   the domain model names the roles. `adula:doctor` warns `org.structure_roles` for a role whose
   structural actions can never apply where it is assigned (no children under its units for

@@ -592,6 +592,60 @@ export async function orgUnitProfiles(
   return entries
 }
 
+/** One person profile resource on a person's page (ADR 058 §7); the unit page's shape. */
+export type PersonProfileEntry = OrgUnitProfileEntry
+
+/**
+ * The person profiles of one person (ADR 058 §7), one entry per profile resource the actor
+ * may view, so applications never join profile tables by hand. A profile the actor may not
+ * view (another unit's record, a narrower rule) is shown like a missing one. 404 when the
+ * person does not exist.
+ */
+export async function personProfiles(
+  ctx: ResourceContext,
+  personId: number,
+  actor: Actor
+): Promise<PersonProfileEntry[]> {
+  if (!Number.isSafeInteger(personId) || personId <= 0) throw notFound()
+  if (!(await ctx.db('users').where('id', personId).first('id'))) throw notFound()
+  const ability = buildAbility(actor.rules, ctx.registry.all())
+  const entries: PersonProfileEntry[] = []
+  for (const resource of ctx.registry.personProfiles()) {
+    if (!resource.actions.includes('view') || !ability.can('view', resource.name)) continue
+    const field = resource.fields.person
+    const row = await ctx
+      .db(identifier(resource.name))
+      .where(identifier(field?.column ?? columnName('person')), personId)
+      .whereNull('deleted_at')
+      // A cancelled document no longer counts, as in the unique index.
+      .where((query) => {
+        if (resource.submittable) query.whereNot('doc_status', 2)
+      })
+      .orderBy('id', 'desc')
+      .first('id')
+    let profile: PersonProfileEntry['profile'] = null
+    if (row)
+      try {
+        const found = await viewable(ctx, resource.name, Number(row.id), actor)
+        profile = await presented(ctx, resource, found.record, actor, found.ability)
+      } catch (error) {
+        if (!(error instanceof AdulaError) || ![403, 404].includes(error.status)) throw error
+      }
+    entries.push({
+      resource: resource.name,
+      label: resource.label,
+      recordLabel: resource.recordLabel ?? null,
+      profile,
+      canCreate:
+        !row &&
+        resource.actions.includes('create') &&
+        ability.can('create', resource.name) &&
+        (!resource.scoped || actor.orgPaths.length > 0),
+    })
+  }
+  return entries
+}
+
 export async function show(ctx: ResourceContext, name: string, id: number, actor: Actor) {
   const { resource, ability, record } = await viewable(ctx, name, id, actor)
   return presented(ctx, resource, record, actor, ability)
