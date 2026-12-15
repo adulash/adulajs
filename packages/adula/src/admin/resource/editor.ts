@@ -385,6 +385,8 @@ export async function editor(
     scopeFrom: resource.scope?.from ?? null,
     /** A unit profile: the unit is chosen on create and fixed afterwards (ADR 057 §2). */
     orgUnitFixed: resource.orgUnitProfile !== undefined,
+    /** A person profile: the person is chosen on create and fixed afterwards (ADR 058 §7). */
+    personFixed: resource.personProfile === true,
     record: record
       ? serialize(resource, await hydrateOne(db, resource, record, ctx.attachments), ability, actor)
       : null,

@@ -21,6 +21,7 @@ import { AdminHeader, useDateTimeFormatter } from '~/components/admin-nav'
 import { useConfirmAction } from '~/components/ui/confirm-action'
 import { AvatarCard } from '~/components/account/avatar-card'
 import { SignInBadge } from '~/components/sign-in-badge'
+import { ProfileTabs, type ProfileTab } from '~/components/profile-tabs'
 import { ActivateSignInDialog } from '~/components/activate-sign-in-dialog'
 import { useDialogParam } from '~/components/ui/dialog_param'
 import { Button } from '~/components/ui/button'
@@ -66,6 +67,8 @@ type Props = {
   twoFactor: { enabled: boolean; enabledAt: string | null; recoveryRemaining: number }
   /** Roles granting full administration (`manage all`); assigning one asks a dedicated confirmation. */
   privilegedRoleIds: number[]
+  /** The person's profiles in each application the reader may view (ADR 058 §7). */
+  profiles: ProfileTab[]
 }
 /** Indents nested units in a flat list so the hierarchy stays readable. */
 const unitOption = (unit: OrgUnitNode) => ({
@@ -169,6 +172,7 @@ export default function UserShow({
   twoFactor,
   privilegedRoleIds,
   avatarUrl,
+  profiles,
 }: Props) {
   const self = usePage<{ account?: { id: number } }>().props.account?.id === user.id
   const formatDateTime = useDateTimeFormatter()
@@ -390,6 +394,7 @@ export default function UserShow({
           </CardContent>
         </Card>
       </div>
+      <ProfileTabs profiles={profiles} defaults={{ person: user.id }} subject="لهذا الشخص" />
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>رموز الوصول البرمجي</CardTitle>

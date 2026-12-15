@@ -72,13 +72,21 @@ export function fieldSnapshot(field: Field): Field {
 export function resourceSnapshot(
   resource: Pick<
     Resource,
-    'name' | 'scoped' | 'version' | 'submittable' | 'fields' | 'unique' | 'orgUnitProfile'
+    | 'name'
+    | 'scoped'
+    | 'version'
+    | 'submittable'
+    | 'fields'
+    | 'unique'
+    | 'orgUnitProfile'
+    | 'personProfile'
   >
 ) {
   return {
     name: resource.name,
     scoped: resource.scoped,
     ...(resource.orgUnitProfile ? { orgUnitProfile: {} } : {}),
+    ...(resource.personProfile ? { personProfile: true } : {}),
     ...(resource.version ? { version: true } : {}),
     ...(resource.submittable ? { submittable: true } : {}),
     ...(resource.unique?.length ? { unique: resource.unique.map((keys) => [...keys]) } : {}),

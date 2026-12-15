@@ -313,6 +313,54 @@ export const PROFILE_STRUCTURAL_KEYS = [
   'path',
 ]
 
+/** Field keys a person profile may not use: they are the person's identity (ADR 058 §7). */
+export const PROFILE_IDENTITY_KEYS = [
+  'name',
+  'fullname',
+  'email',
+  'password',
+  'phone',
+  'disabledat',
+]
+
+/** The person of a person profile: required, chosen on create and fixed afterwards. */
+export const PERSON_PROFILE_FIELD = {
+  type: 'user',
+  label: { ar: 'الشخص', en: 'Person' },
+  required: true,
+} as const satisfies Field
+
+/**
+ * A person profile (ADR 058 §7) gets its `person` field and shows it first; a declared
+ * `person` must be a required user field. Identity keys and a second profile kind are refused.
+ */
+function withPersonProfile<F extends Record<string, Field>>(
+  input: ResourceInput<F>
+): ResourceInput<F> {
+  if (input.personProfile === undefined || input.personProfile === false) return input
+  if (input.personProfile !== true)
+    throw new Error(`${input.name}: personProfile must be true or false`)
+  if (input.orgUnitProfile !== undefined)
+    throw new Error(`${input.name}: a resource is a unit profile or a person profile, not both`)
+  for (const key of Object.keys(input.fields))
+    if (PROFILE_IDENTITY_KEYS.includes(key.toLowerCase()))
+      throw new Error(
+        `${input.name}: E_PROFILE_IDENTITY_FIELD the field ${key} copies the person's identity; read it from the person or use another key (jobTitle, not name)`
+      )
+  const declared = (input.fields as Record<string, Field>).person
+  if (declared && (declared.type !== 'user' || !declared.required))
+    throw new Error(`${input.name}: a person profile's person field must be a required user field`)
+  const first = <K extends string>(keys: readonly K[]) =>
+    (keys.includes('person' as K) ? keys : ['person', ...keys]) as readonly K[]
+  return {
+    ...input,
+    fields: (declared ? input.fields : { person: PERSON_PROFILE_FIELD, ...input.fields }) as F,
+    list: first(input.list),
+    form: first(input.form),
+    show: first(input.show),
+  }
+}
+
 /**
  * A unit profile is scoped, takes its unit directly (no `scope.from`) and stores no
  * structural fact. Declared `types` are checked against the unit types by the registry.
@@ -347,6 +395,13 @@ export function defineResource<const F extends Record<string, Field>>(
   input: ResourceInput<F>
 ): ResourceInput<F> & Resource {
   identifier(input.name)
+  return defineNormalized(withPersonProfile(input))
+}
+
+/** defineResource after the person profile's own field is in place. */
+function defineNormalized<const F extends Record<string, Field>>(
+  input: ResourceInput<F>
+): ResourceInput<F> & Resource {
   if ('customFields' in input)
     throw new Error(
       `${input.name}: the customFields option was removed (nothing read or wrote the column). ` +
