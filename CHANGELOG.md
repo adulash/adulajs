@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The structural rule is hardened by the owner's decisions on its security review (ADR 057
+  §5 addendum). A move that would widen what the mover sees (a unit outside the mover's
+  memberships landing inside them) is refused with `403 E_ORG_STRUCTURE`, and the structure
+  screen requires the second factor of anyone holding a structural action deployment-wide when
+  the system requires it of administrators (`StructureRights.deploymentWide()`). Systems
+  created earlier copy `app/middleware/structure_middleware.ts`.
 * Who changes the organization structure (#249, ADR 057 §5). A unit is created, renamed,
   coded, retyped, moved or deleted only by someone holding that action on the new
   `core.org_units` roles-matrix subject («الهيكل التنظيمي»: `create`, `rename`, `code`,

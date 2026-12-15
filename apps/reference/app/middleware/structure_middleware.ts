@@ -25,7 +25,13 @@ export default class StructureMiddleware {
       ctx.response.status(403)
       return ctx.response.send(await ctx.inertia.render('admin/forbidden', {}))
     }
-    if (await twoFactorRequirementUnmet(user.id, { administrator: rights.administrator }))
+    // The owner's decision 2b (ADR 057 §5): a deployment-wide structural grant changes the
+    // whole tree below the root level, so it requires the second factor like an administrator.
+    if (
+      await twoFactorRequirementUnmet(user.id, {
+        administrator: rights.administrator || rights.deploymentWide(),
+      })
+    )
       return refuseTwoFactorRequired(ctx, {
         message: 'فعّل التحقق بخطوتين لحسابك قبل استخدام لوحة الإدارة.',
       })
