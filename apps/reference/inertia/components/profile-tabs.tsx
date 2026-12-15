@@ -4,7 +4,6 @@ import axios from 'axios'
 import { toast } from 'sonner'
 import { FilePlus2, Pencil } from 'lucide-react'
 import type { RecordPermissions, ResourceEditor, ResourceField, SerializedRecord } from 'adula'
-import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Dialog } from '~/components/ui/dialog'
 import { LongDialogContent } from '~/components/ui/long-dialog'
@@ -27,7 +26,12 @@ export type ProfileTab = {
   } | null
   canCreate: boolean
 }
-type FormView = { title: string; editor: ResourceEditor; permissions: RecordPermissions }
+type FormView = {
+  title: string
+  description: string
+  editor: ResourceEditor
+  permissions: RecordPermissions
+}
 
 /**
  * One tab per profile the reader may view, each created and edited in a dialog over the page.
@@ -60,6 +64,7 @@ export function ProfileTabs({
       const noun = entry.recordLabel ?? entry.label
       setForm({
         title: mode === 'create' ? `إنشاء ${noun}` : `تعديل ${noun}`,
+        description: `${entry.label} ${subject} كما يحفظه التطبيق.`,
         editor: response.data.view.editor,
         permissions: response.data.view.permissions,
       })
@@ -85,7 +90,6 @@ export function ProfileTabs({
               <section aria-label={entry.label} className="rounded-xl border bg-card">
                 <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
                   <h2 className="text-sm font-semibold">{entry.label}</h2>
-                  {!entry.profile && <Badge variant="outline">لم يُنشأ بعد</Badge>}
                   <div className="ms-auto">
                     {entry.profile?.canUpdate && (
                       <Button variant="ghost" size="sm" onClick={() => void open(entry, 'edit')}>
@@ -132,7 +136,7 @@ export function ProfileTabs({
       )}
       <Dialog open={form !== null} onOpenChange={(next) => !next && setForm(null)}>
         {form && (
-          <LongDialogContent title={form.title}>
+          <LongDialogContent title={form.title} description={form.description}>
             <ResourceForm
               key={`${form.editor.name}:${form.editor.record?.id ?? 'new'}`}
               editor={form.editor}

@@ -79,7 +79,7 @@ export const adminSections: AdminSection[] = [
     title: 'الأشخاص والصلاحيات',
     icon: Users,
     pages: [
-      { id: 'users', href: '/admin/users', label: 'المستخدمون', icon: Users },
+      { id: 'users', href: '/admin/users', label: 'الأشخاص', icon: Users },
       { id: 'roles', href: '/admin/roles', label: 'الأدوار والصلاحيات', icon: ShieldCheck },
       { id: 'org-units', href: '/admin/org-units', label: 'الهيكل التنظيمي', icon: Network },
       { id: 'sessions', href: '/admin/sessions', label: 'الجلسات', icon: KeyRound },

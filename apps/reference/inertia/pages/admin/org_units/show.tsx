@@ -7,6 +7,7 @@ import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
 import { Button } from '~/components/ui/button'
 import { ProfileTabs, type ProfileTab } from '~/components/profile-tabs'
+import { memberCount } from '~/components/member_count'
 
 type Props = {
   unit: OrgUnitNode
@@ -32,8 +33,8 @@ export default function OrgUnitShow({ unit, parent, typeLabel, profiles }: Props
         <span className="text-muted-foreground">—</span>
       ),
     },
-    { label: 'تتبع', value: parent?.name ?? 'جذر الهيكل' },
-    { label: 'الأعضاء', value: `${unit.members} عضو` },
+    { label: 'الوحدة الأم', value: parent?.name ?? 'جذر الهيكل' },
+    { label: 'الأعضاء', value: memberCount(unit.members) },
   ]
   return (
     <>

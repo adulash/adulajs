@@ -50,8 +50,8 @@ export default function UsersIndex({ users, search, canCreatePerson }: Props) {
     : null
   return (
     <>
-      <Head title="المستخدمون" />
-      <AdminHeader title="المستخدمون" description="الأدوار والوحدات وحالة الحساب لكل مستخدم.">
+      <Head title="الأشخاص" />
+      <AdminHeader title="الأشخاص" description="الأدوار والوحدات وحالة الدخول لكل شخص.">
         {canCreatePerson && (
           <Button variant="outline" onClick={() => adding.open('new')}>
             إضافة شخص

@@ -310,7 +310,12 @@ export function RecordOverlayDialog({ resource }: { resource?: ResourceDescripti
     <ResourceSurface
       key={`overlay:${name}:${overlay.record}`}
       mode={mode}
-      title={view ? recordTitle(view, t) : openingTitle(overlay.opening!, resource, t)}
+      title={
+        view
+          ? recordTitle(view, t)
+          : // A related record of another resource is titled by its own label, not the list's.
+            openingTitle(overlay.opening!, resource?.name === name ? resource : undefined, t)
+      }
       description={
         mode === 'edit'
           ? t('أكمل الحقول المطلوبة ثم احفظ السجل.')
