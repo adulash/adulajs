@@ -81,3 +81,58 @@ test.group('The structure screen follows the grandparent rule', (group) => {
     await page.getByRole('link', { name: `${names.clinic} الرئيسة` }).waitFor()
   })
 })
+
+/**
+ * Owner's decision 1b on the screen: a unit outside the mover's memberships is never offered a
+ * target inside them, while a move that keeps or narrows the scope is offered.
+ */
+test.group('The structure screen offers only moves the server accepts', (group) => {
+  let mover: UiActor
+  const names = {} as Record<'facilityA' | 'facilityB' | 'clinicA' | 'clinicB', string>
+  group.setup(async () => {
+    const tag = randomUUID().slice(0, 6)
+    const admin = await seedActor([{ subject: 'all', action: 'manage' }], {
+      fullName: 'مدير الهيكل',
+    })
+    const units = new OrgUnitsAdmin(knex(), adula().registry)
+    const add = (name: string, parentId: number, type: string) =>
+      units.create(admin.user.id, { parentId, name, type }).then((created) => created.id)
+    const region = await add(`منطقة النقل ${tag}`, admin.orgUnitId, 'region')
+    names.facilityA = `منشأة أ ${tag}`
+    names.facilityB = `منشأة ب ${tag}`
+    names.clinicA = `عيادة أ ${tag}`
+    names.clinicB = `عيادة ب ${tag}`
+    const facilityA = await add(names.facilityA, region, 'facility')
+    const facilityB = await add(names.facilityB, region, 'facility')
+    await add(names.clinicA, facilityA, 'clinic')
+    await add(names.clinicB, facilityB, 'clinic')
+    // The mover moves units in the region and is a member of facility A only.
+    mover = await seedActor([{ subject: 'core.org_units', action: 'move' }], {
+      fullName: 'منسق النقل',
+      orgUnitId: facilityA,
+    })
+    await knex()('user_roles').where('role_id', mover.roleId).update({ org_unit_id: region })
+  })
+
+  test('a unit from outside the scope is not offered a target inside it', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    await browserContext.loginAs(mover.user)
+    const page = await visit('/admin/org-units')
+    const options = async (unit: string) => {
+      await page.getByRole('combobox', { name: `نقل ${unit} إلى` }).click()
+      const list = await page.getByRole('option').allInnerTexts()
+      await page.keyboard.press('Escape')
+      return list.map((text) => text.trim().replace(/^(· )+/, ''))
+    }
+    // Clinic B lies outside the mover's scope: facility A is not offered, facility B is.
+    const outside = await options(names.clinicB)
+    assert.notInclude(outside, names.facilityA)
+    assert.include(outside, names.facilityB)
+    // Clinic A lies inside it: moving it out to facility B narrows the scope and is offered.
+    const inside = await options(names.clinicA)
+    assert.include(inside, names.facilityB)
+  })
+})

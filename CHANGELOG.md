@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* The structure screen no longer offers a move the server refuses under the owner's decision
+  1b (#249): `OrgUnitsAdmin.structure` marks each unit `inScope` (inside the reader's
+  memberships), and a unit outside the scope lists no target inside it. Systems created
+  earlier copy `inertia/pages/admin/org_units/index.tsx`.
 * Agents keep units and persons in core (#254, ADR 057 §8, ADR 058 §7). The managed AGENTS
   block gains rule 22: no application stores a unit's type, name, parent or code, nor a
   person's name, e-mail or sign-in, nor builds a parallel units or people table; it uses

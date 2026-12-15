@@ -42,6 +42,11 @@ export type OrgUnitNode = {
 export type StructureNode = OrgUnitNode & {
   actions: StructureAction[]
   childActions: StructureAction[]
+  /**
+   * The unit lies inside the reader's memberships. A unit outside them is never moved under
+   * one inside them (owner's decision 1b), so the screen offers no such target.
+   */
+  inScope: boolean
 }
 
 const RESOURCE = 'core.org_units'
@@ -150,6 +155,8 @@ export class OrgUnitsAdmin {
     const within = (path: string, roots: readonly string[]) =>
       roots.some((root) => path === root || path.startsWith(`${root}.`))
     const nodes = await this.tree()
+    // The same memberships the move check reads under the tree lock (decision 1b).
+    const memberships = await this.memberships(this.db, actorId)
     const units: StructureNode[] = nodes
       .filter(
         (node) =>
@@ -161,6 +168,7 @@ export class OrgUnitsAdmin {
         childActions: rights
           .actionsAt(node.path)
           .filter((action) => action === 'create' || action === 'move'),
+        inScope: within(node.path, memberships),
       }))
     const rootActions = rights
       .actionsAt(null)
@@ -504,16 +512,21 @@ export class OrgUnitsAdmin {
     path: string,
     parent: { path: unknown } | null
   ) {
-    const scope: string[] = await trx('user_org_units as m')
-      .join('org_units as o', 'o.id', 'm.org_unit_id')
-      .where('m.user_id', actorId)
-      .select(trx.raw('o.path::text AS path'))
-      .then((rows) => rows.map((row: { path: string }) => row.path))
+    const scope = await this.memberships(trx, actorId)
     const within = (candidate: string) =>
       scope.some((root) => candidate === root || candidate.startsWith(`${root}.`))
     const id = path.slice(path.lastIndexOf('.') + 1)
     const landing = parent ? `${String(parent.path)}.${id}` : id
     if (!within(path) && within(landing)) throw structureRefusal()
+  }
+
+  /** The paths of the units a person is a member of: their record scope. */
+  private memberships(db: Knex, actorId: number): Promise<string[]> {
+    return db('user_org_units as m')
+      .join('org_units as o', 'o.id', 'm.org_unit_id')
+      .where('m.user_id', actorId)
+      .select(db.raw('o.path::text AS path'))
+      .then((rows) => rows.map((row: { path: string }) => row.path))
   }
 
   private async locate(

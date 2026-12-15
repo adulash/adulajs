@@ -127,9 +127,16 @@ export default function OrgUnitsIndex({ units, rootActions, types }: Props) {
     const chosen = targets[unit.id] ?? String(unit.parentId ?? '')
     router.post(`/admin/org-units/${unit.id}/move`, { parentId: chosen || null }, options)
   }
+  /**
+   * Parents a unit may move under: allowed by the rule, not itself or below it, and never one
+   * that would bring a unit from outside the reader's scope inside it (owner's decision 1b).
+   */
   const candidates = (unit: StructureNode) =>
     parentsFor('move').filter(
-      (other) => other.id !== unit.id && !other.path.startsWith(`${unit.path}.`)
+      (other) =>
+        other.id !== unit.id &&
+        !other.path.startsWith(`${unit.path}.`) &&
+        (unit.inScope || !other.inScope)
     )
   return (
     <>
