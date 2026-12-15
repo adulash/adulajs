@@ -352,3 +352,17 @@ others.
   administrator, and a parent's manager can never add units under it, as the owner decided.
 * A unit that ever had a profile cannot be deleted; closing such a unit needs the follow-up
   in GAPS.md.
+
+## Addendum: owner's decisions on the security review of §5 (2026-12-15)
+
+The security review of the structural rule (#249) raised two points; the owner answered,
+verbatim: «١ب، ٢ب».
+
+* **1b:** every move of a unit that would widen what the mover sees is refused
+  (`403 E_ORG_STRUCTURE`, the same message). Record scope follows the mover's memberships;
+  a unit outside them (wholly, or with only part of its subtree inside) may not land inside
+  them. `OrgUnitsAdmin.move` reads the memberships fresh under the tree lock. Moves that keep
+  or narrow the mover's scope are unaffected.
+* **2b:** the second factor that the system requires of administrators is required of
+  anyone holding a structural action deployment-wide, not of administrators only. A grant at
+  a unit is not deployment-wide and is not asked.

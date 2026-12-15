@@ -11,6 +11,12 @@
   `docs/resources.md` and its Arabic version list `orgUnitProfile` and `personProfile`, and
   GAPS.md records closing a unit that has history. Existing systems receive the rule and the
   skills with `node ace adula:upgrade`.
+* The structural rule is hardened by the owner's decisions on its security review (ADR 057
+  §5 addendum). A move that would widen what the mover sees (a unit outside the mover's
+  memberships landing inside them) is refused with `403 E_ORG_STRUCTURE`, and the structure
+  screen requires the second factor of anyone holding a structural action deployment-wide when
+  the system requires it of administrators (`StructureRights.deploymentWide()`). Systems
+  created earlier copy `app/middleware/structure_middleware.ts`.
 * Applications attach their own data to a person (#253, ADR 058 §7). A resource declared
   `personProfile: true` gets a required `person` user field (first in list, form and show),
   one live record per person (a partial unique index created by the create-migration or added
