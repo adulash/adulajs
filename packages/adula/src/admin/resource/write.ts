@@ -20,9 +20,10 @@ import {
 import { uiPreferences } from '../../core/ui_preferences.js'
 import { formatDate } from '../../integrations/print_templates.js'
 import { currentLanguage, labelText, translate } from '../../languages/catalog.js'
-import { buildAbility, inOrgScope, type Actor } from '../../auth/ability.js'
+import { buildAbility, inOrgScope, type Actor, type AdulaAbility } from '../../auth/ability.js'
 import { accessibleBy, choiceSql } from '../../auth/sql.js'
 import { fromRow, serialize, systemInput, writableInput } from '../contracts.js'
+import { preload, relatedColumns, withRelatedColumns } from './read.js'
 import {
   AdulaError,
   documentLocked,
@@ -934,12 +935,7 @@ export async function persist(
       await audit(ctx, trx, resource, actor, action, saved, fields, changes, system)
     await resource.hooks?.afterSave?.(saved, hookContext(saved))
     if (system) return (await hydrateOne(trx, resource, saved, ctx.attachments)) as SerializedRecord
-    return serialize(
-      resource,
-      await hydrateOne(trx, resource, saved, ctx.attachments),
-      ability,
-      actor
-    )
+    return respond(ctx, trx, resource, saved, ability, actor)
   }
   return transaction ? work(transaction) : ctx.db.transaction(work)
 }
@@ -1147,12 +1143,26 @@ export async function amend(
       }
     }
     await audit(ctx, trx, resource, actor, 'amend', saved, copied)
-    return serialize(
-      resource,
-      await hydrateOne(trx, resource, saved, ctx.attachments),
-      ability,
-      actor
-    )
+    return respond(ctx, trx, resource, saved, ability, actor)
   }
   return transaction ? work(transaction) : ctx.db.transaction(work)
+}
+
+/**
+ * The written record as the writer may read it, with the related columns (ADR 062) a
+ * show of the same record carries, read through the writer's own view rules.
+ */
+async function respond(
+  ctx: ResourceContext,
+  trx: Knex.Transaction,
+  resource: Resource,
+  saved: RecordData,
+  ability: AdulaAbility,
+  actor: Actor
+) {
+  const record = await hydrateOne(trx, resource, saved, ctx.attachments)
+  const row = serialize(resource, record, ability, actor)
+  if (!relatedColumns(resource).length) return row
+  const linked = await preload({ ...ctx, db: trx }, resource, [record], actor)
+  return withRelatedColumns(resource, [row], linked)[0]
 }

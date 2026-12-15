@@ -5,6 +5,14 @@
 * CI also runs on `merge_group`, ready for a merge queue once the repository can enable one
   (merging still updates the branch and reruns the checks), and the browser and packages jobs cache
   Chromium per Playwright version (docs/releasing.md).
+* Related columns (#262, ADR 062): `list` and `show` accept `'<belongsTo>.<field>'`, for
+  example `list: ['employee', 'employee.jobTitle']`, so an application shows a linked record's
+  field instead of copying it. The value shows only when the reader may view that record and
+  field under the linked resource's own rules, conditions and scope (owner, 2026-12-13);
+  otherwise «غير متاح», the same for a hidden and a missing record. Values load with the
+  related rows, one query per relation, and are display-only (no sort, filter or search).
+  `defineResource` keeps `list`/`show` as own fields and adds `listColumns`/`showColumns`;
+  `describe()` marks the columns with `relatedColumn`.
 * Administrators add a person without sign-in, activate it by invitation and stop it again
   (#247, ADR 058 §2, §4, §5). `UsersAdmin.createPerson(actorId, { fullName, email? })` adds a
   person with no password (`core.users: create`, deployment-wide; `409 E_PERSON_MIGRATION`
