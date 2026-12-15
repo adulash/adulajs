@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { CornerDownLeft, Hash, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
-import type { OrgUnitNode, OrgUnitTypeOption } from 'adula'
+import type { StructureAction, StructureNode, OrgUnitTypeOption } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
 import { Button } from '~/components/ui/button'
@@ -21,21 +21,40 @@ import {
 } from '~/components/ui/dialog'
 import { useDialogParam } from '~/components/ui/dialog_param'
 
-/** `types` is null when the system declares no unit types and the type is free text. */
-type Props = { units: OrgUnitNode[]; types: OrgUnitTypeOption[] | null }
+/**
+ * `types` is null when the system declares no unit types and the type is free text. Each
+ * unit carries the actions the grandparent rule allows (ADR 057 §5): `actions` on the unit,
+ * `childActions` under it; `rootActions` at the root level. The server checks again.
+ */
+type Props = {
+  units: StructureNode[]
+  rootActions: StructureAction[]
+  types: OrgUnitTypeOption[] | null
+}
 type Draft = { parentId: number | null; name: string; type: string; code: string }
 /** Indents nested units in a flat list so the hierarchy stays readable. */
-const unitOption = (unit: OrgUnitNode) => ({
+const unitOption = (top: number) => (unit: StructureNode) => ({
   value: String(unit.id),
-  label: `${'· '.repeat(unit.depth - 1)}${unit.name}`,
+  label: `${'· '.repeat(unit.depth - top)}${unit.name}`,
 })
 
-export default function OrgUnitsIndex({ units, types }: Props) {
+export default function OrgUnitsIndex({ units, rootActions, types }: Props) {
   const [creating, setCreating] = useState<Draft | null>(null)
+  // A reader below the root sees their branch from its own top level.
+  const top = units.length ? Math.min(...units.map((unit) => unit.depth)) : 1
+  const option = unitOption(top)
+  /** Parents a unit may be created under or moved into; the root level when allowed. */
+  const parentsFor = (action: 'create' | 'move') =>
+    units.filter((unit) => unit.childActions.includes(action))
+  const rootAllows = (action: 'create' | 'move') => rootActions.includes(action)
+  const rootLabel = (action: 'create' | 'move') =>
+    rootAllows(action) ? '— الجذر —' : 'اختر الوحدة الأم'
+  const canCreate = rootAllows('create') || parentsFor('create').length > 0
   const typeLabel = (key: string) => types?.find((type) => type.key === key)?.label ?? key
   /** The declared types allowed under a parent (ADR 057 §1); the server checks again. */
   const allowedUnder = (parentId: number | null) => {
-    const parentType = parentId === null ? null : (units.find((u) => u.id === parentId)?.type ?? null)
+    const parentType =
+      parentId === null ? null : (units.find((u) => u.id === parentId)?.type ?? null)
     return (types ?? []).filter((type) => !type.parents || type.parents.includes(parentType))
   }
   const typeOptions = (list: OrgUnitTypeOption[]) =>
@@ -46,21 +65,24 @@ export default function OrgUnitsIndex({ units, types }: Props) {
     code: '',
     type: types ? (allowedUnder(parentId)[0]?.key ?? '') : 'department',
   })
+  /** Opening without a parent starts at the root when allowed, else at the first allowed parent. */
+  const firstParent = () => (rootAllows('create') ? null : (parentsFor('create')[0]?.id ?? null))
   // `?new=1` opens the create dialog (decision 30); a sub-unit's parent comes with the opening.
   const createDialog = useDialogParam<true, number>(
     'new',
     (value) => (value === '1' ? true : undefined),
     {
-      onOpen: (_open, _value, parentId) => setCreating(draftFor(parentId ?? null)),
+      onOpen: (_open, _value, parentId) =>
+        setCreating(draftFor(parentId === undefined ? firstParent() : parentId)),
     }
   )
-  const [coding, setCoding] = useState<OrgUnitNode | null>(null)
+  const [coding, setCoding] = useState<StructureNode | null>(null)
   const [codeTo, setCodeTo] = useState('')
-  const [retyping, setRetyping] = useState<OrgUnitNode | null>(null)
+  const [retyping, setRetyping] = useState<StructureNode | null>(null)
   const [retypeTo, setRetypeTo] = useState('')
-  const [renaming, setRenaming] = useState<OrgUnitNode | null>(null)
+  const [renaming, setRenaming] = useState<StructureNode | null>(null)
   const [renameTo, setRenameTo] = useState('')
-  const [deleting, setDeleting] = useState<OrgUnitNode | null>(null)
+  const [deleting, setDeleting] = useState<StructureNode | null>(null)
   const [targets, setTargets] = useState<Record<number, string>>({})
   const options = { preserveScroll: true, preserveState: true }
   const submitCreate = (event: FormEvent) => {
@@ -101,12 +123,14 @@ export default function OrgUnitsIndex({ units, types }: Props) {
       { ...options, onSuccess: (page) => !page.flash?.error && setRetyping(null) }
     )
   }
-  const move = (unit: OrgUnitNode) => {
+  const move = (unit: StructureNode) => {
     const chosen = targets[unit.id] ?? String(unit.parentId ?? '')
     router.post(`/admin/org-units/${unit.id}/move`, { parentId: chosen || null }, options)
   }
-  const candidates = (unit: OrgUnitNode) =>
-    units.filter((other) => other.id !== unit.id && !other.path.startsWith(`${unit.path}.`))
+  const candidates = (unit: StructureNode) =>
+    parentsFor('move').filter(
+      (other) => other.id !== unit.id && !other.path.startsWith(`${unit.path}.`)
+    )
   return (
     <>
       <Head title="الهيكل التنظيمي" />
@@ -114,17 +138,19 @@ export default function OrgUnitsIndex({ units, types }: Props) {
         title="الهيكل التنظيمي"
         description="شجرة واحدة لكل المستويات؛ نقل وحدة يحدّث نطاق كل ما تحتها فوراً."
       >
-        <Button onClick={() => createDialog.open()}>
-          <Plus size={16} />
-          إضافة وحدة
-        </Button>
+        {canCreate && (
+          <Button onClick={() => createDialog.open()}>
+            <Plus size={16} />
+            إضافة وحدة
+          </Button>
+        )}
       </AdminHeader>
       <ul className="space-y-2">
         {units.map((unit) => (
           <li
             key={unit.id}
             className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3"
-            style={{ marginInlineStart: `${(unit.depth - 1) * 24}px` }}
+            style={{ marginInlineStart: `${(unit.depth - top) * 24}px` }}
           >
             <span className="min-w-48 flex-1">
               <strong className="block">
@@ -144,75 +170,87 @@ export default function OrgUnitsIndex({ units, types }: Props) {
               </span>
             </span>
             <Badge variant="outline">{unit.members} عضو</Badge>
+            {unit.actions.includes('move') && (
+              <span className="flex items-center gap-1">
+                <ResourceSelect
+                  aria-label={`نقل ${unit.name} إلى`}
+                  className="h-8 w-48 text-xs"
+                  value={targets[unit.id] ?? String(unit.parentId ?? '')}
+                  placeholder={rootLabel('move')}
+                  options={candidates(unit).map(option)}
+                  onChange={(value) => setTargets((current) => ({ ...current, [unit.id]: value }))}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`نقل ${unit.name}`}
+                  onClick={() => move(unit)}
+                >
+                  <CornerDownLeft size={14} />
+                  نقل
+                </Button>
+              </span>
+            )}
             <span className="flex items-center gap-1">
-              <ResourceSelect
-                aria-label={`نقل ${unit.name} إلى`}
-                className="h-8 w-48 text-xs"
-                value={targets[unit.id] ?? String(unit.parentId ?? '')}
-                placeholder="— الجذر —"
-                options={candidates(unit).map(unitOption)}
-                onChange={(value) => setTargets((current) => ({ ...current, [unit.id]: value }))}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label={`نقل ${unit.name}`}
-                onClick={() => move(unit)}
-              >
-                <CornerDownLeft size={14} />
-                نقل
-              </Button>
-            </span>
-            <span className="flex items-center gap-1">
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`إضافة وحدة فرعية تحت ${unit.name}`}
-                onClick={() => createDialog.open('1', unit.id)}
-              >
-                <Plus size={15} />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`إعادة تسمية ${unit.name}`}
-                onClick={() => {
-                  setRenaming(unit)
-                  setRenameTo(unit.name)
-                }}
-              >
-                <Pencil size={15} />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`رمز ${unit.name}`}
-                onClick={() => {
-                  setCoding(unit)
-                  setCodeTo(unit.code ?? '')
-                }}
-              >
-                <Hash size={15} />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`تغيير نوع ${unit.name}`}
-                onClick={() => {
-                  setRetyping(unit)
-                  setRetypeTo(unit.type)
-                }}
-              >
-                <Tags size={15} />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`حذف ${unit.name}`}
-                onClick={() => setDeleting(unit)}
-              >
-                <Trash2 size={15} />
-              </Button>
+              {unit.childActions.includes('create') && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`إضافة وحدة فرعية تحت ${unit.name}`}
+                  onClick={() => createDialog.open('1', unit.id)}
+                >
+                  <Plus size={15} />
+                </Button>
+              )}
+              {unit.actions.includes('rename') && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`إعادة تسمية ${unit.name}`}
+                  onClick={() => {
+                    setRenaming(unit)
+                    setRenameTo(unit.name)
+                  }}
+                >
+                  <Pencil size={15} />
+                </Button>
+              )}
+              {unit.actions.includes('code') && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`رمز ${unit.name}`}
+                  onClick={() => {
+                    setCoding(unit)
+                    setCodeTo(unit.code ?? '')
+                  }}
+                >
+                  <Hash size={15} />
+                </Button>
+              )}
+              {unit.actions.includes('retype') && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`تغيير نوع ${unit.name}`}
+                  onClick={() => {
+                    setRetyping(unit)
+                    setRetypeTo(unit.type)
+                  }}
+                >
+                  <Tags size={15} />
+                </Button>
+              )}
+              {unit.actions.includes('delete') && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`حذف ${unit.name}`}
+                  onClick={() => setDeleting(unit)}
+                >
+                  <Trash2 size={15} />
+                </Button>
+              )}
             </span>
           </li>
         ))}
@@ -237,8 +275,8 @@ export default function OrgUnitsIndex({ units, types }: Props) {
               <ResourceSelect
                 id="unit-parent"
                 value={String(creating?.parentId ?? '')}
-                placeholder="— الجذر —"
-                options={units.map(unitOption)}
+                placeholder={rootLabel('create')}
+                options={parentsFor('create').map(option)}
                 onChange={(value) =>
                   setCreating((draft) => {
                     if (!draft) return draft

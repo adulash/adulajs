@@ -7,6 +7,7 @@ import {
   ChartColumn,
   LayoutDashboard,
   FileUp,
+  Network,
   UserPlus,
   type LucideIcon,
 } from 'lucide-react'
@@ -121,6 +122,8 @@ export default function Workspace({ children }: { children: ReactNode }) {
     /** The applications with their tabs (#217). */
     applications?: AppEntry[]
     canInviteUsers?: boolean
+    /** Holds a structural action without being the administrator (ADR 057 §5). */
+    canManageStructure?: boolean
     canImport?: boolean
     isAdmin?: boolean
     dashboards?: DashboardSummary[]
@@ -419,24 +422,38 @@ export default function Workspace({ children }: { children: ReactNode }) {
                     </div>
                   ) : (
                     <div className="mx-5 mb-6 border-t border-border pt-5">
-                      {page.props.canInviteUsers && (
+                      {(page.props.canInviteUsers ||
+                        (page.props.canManageStructure && !page.props.isAdmin)) && (
                         <SidebarMenu className="mb-4">
-                          <SidebarMenuItem>
-                            <SidebarMenuButton asChild size="sm">
-                              <Link
-                                // Administrators invite over the users list; the address opens
-                                // that dialog directly.
-                                href={
-                                  page.props.isAdmin ? '/admin/users?invite=1' : '/users/invite'
-                                }
-                                // Over the users list it opens there at once, with no request.
-                                onClick={page.props.isAdmin ? openInvite : undefined}
-                              >
-                                <UserPlus aria-hidden />
-                                <span>{t('دعوة مستخدم')}</span>
-                              </Link>
-                            </SidebarMenuButton>
-                          </SidebarMenuItem>
+                          {page.props.canManageStructure && !page.props.isAdmin && (
+                            <SidebarMenuItem>
+                              <SidebarMenuButton asChild size="sm">
+                                {/* Administrators reach the structure from the administration. */}
+                                <Link href="/admin/org-units">
+                                  <Network aria-hidden />
+                                  <span>{t('الهيكل التنظيمي')}</span>
+                                </Link>
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          )}
+                          {page.props.canInviteUsers && (
+                            <SidebarMenuItem>
+                              <SidebarMenuButton asChild size="sm">
+                                <Link
+                                  // Administrators invite over the users list; the address opens
+                                  // that dialog directly.
+                                  href={
+                                    page.props.isAdmin ? '/admin/users?invite=1' : '/users/invite'
+                                  }
+                                  // Over the users list it opens there at once, with no request.
+                                  onClick={page.props.isAdmin ? openInvite : undefined}
+                                >
+                                  <UserPlus aria-hidden />
+                                  <span>{t('دعوة مستخدم')}</span>
+                                </Link>
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          )}
                         </SidebarMenu>
                       )}
                       <AccountMenu onArrange={arrange} sidebarChoice />
@@ -512,44 +529,44 @@ export default function Workspace({ children }: { children: ReactNode }) {
           <AdminSectionTabs className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col print:block">
             {/* An application's tabs take the same place (#217); never both on one page. */}
             <AppTabs className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col print:block">
-            {/* The warnings head the page column, beside the sidebar. */}
-            <div className="shrink-0 print:hidden">
-              <BackupBanner />
-              <OccasionBanner className="px-5 pt-4 lg:px-10" />
-              <ImpersonationBar />
-            </div>
-            <div
-              // The page's scroll container from the large breakpoint; Inertia keeps and restores
-              // its position across visits (scroll-region).
-              scroll-region=""
-              className="min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto print:overflow-visible"
-              data-page-scroll
-            >
-              <main className="mx-auto max-w-[1440px] p-5 lg:px-10 lg:py-9">
-                <AdminTabPanel>
-                  <AppTabPanel>
-                  <div
-                    // A record dialog over a list keeps the list's key, so the list stays mounted.
-                    key={(page.props.overlay?.list ?? page.url).split('?')[0]}
-                    className={preferences.pageTransitions ? 'adula-page-enter' : undefined}
-                  >
-                    {returnsToNotifications(page.url) && (
-                      // Opened from a notification (`/notifications/:id/open`): one step back.
-                      <Link
-                        href="/notifications"
-                        data-testid="back-to-notifications"
-                        className="mb-6 inline-flex items-center gap-2 text-xs text-muted-foreground"
+              {/* The warnings head the page column, beside the sidebar. */}
+              <div className="shrink-0 print:hidden">
+                <BackupBanner />
+                <OccasionBanner className="px-5 pt-4 lg:px-10" />
+                <ImpersonationBar />
+              </div>
+              <div
+                // The page's scroll container from the large breakpoint; Inertia keeps and restores
+                // its position across visits (scroll-region).
+                scroll-region=""
+                className="min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto print:overflow-visible"
+                data-page-scroll
+              >
+                <main className="mx-auto max-w-[1440px] p-5 lg:px-10 lg:py-9">
+                  <AdminTabPanel>
+                    <AppTabPanel>
+                      <div
+                        // A record dialog over a list keeps the list's key, so the list stays mounted.
+                        key={(page.props.overlay?.list ?? page.url).split('?')[0]}
+                        className={preferences.pageTransitions ? 'adula-page-enter' : undefined}
                       >
-                        <ArrowRight size={15} className="ltr:rotate-180" aria-hidden />
-                        {t('العودة إلى الإشعارات')}
-                      </Link>
-                    )}
-                    {children}
-                  </div>
-                  </AppTabPanel>
-                </AdminTabPanel>
-              </main>
-            </div>
+                        {returnsToNotifications(page.url) && (
+                          // Opened from a notification (`/notifications/:id/open`): one step back.
+                          <Link
+                            href="/notifications"
+                            data-testid="back-to-notifications"
+                            className="mb-6 inline-flex items-center gap-2 text-xs text-muted-foreground"
+                          >
+                            <ArrowRight size={15} className="ltr:rotate-180" aria-hidden />
+                            {t('العودة إلى الإشعارات')}
+                          </Link>
+                        )}
+                        {children}
+                      </div>
+                    </AppTabPanel>
+                  </AdminTabPanel>
+                </main>
+              </div>
             </AppTabs>
           </AdminSectionTabs>
         </div>

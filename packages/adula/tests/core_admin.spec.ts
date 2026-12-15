@@ -14,7 +14,7 @@ import {
   parseSettingValue,
   runtimeHealth,
 } from '../index.js'
-import { db, setup, registry } from './helpers.js'
+import { db, grantAdministrator, setup, registry } from './helpers.js'
 import { failure } from './helpers/failure.js'
 import { addUserProfileColumns } from './helpers/actors.js'
 
@@ -50,7 +50,13 @@ test.group('Core administration services', (group) => {
     const matrix = roles.matrix()
     assert.deepEqual(
       matrix.subjects.map((subject) => subject.name),
-      ['all', 'core.users', 'core.ai', ...registry.all().map((resource) => resource.name)]
+      [
+        'all',
+        'core.users',
+        'core.org_units',
+        'core.ai',
+        ...registry.all().map((resource) => resource.name),
+      ]
     )
     assert.deepEqual(matrix.actions, [
       'view',
@@ -60,6 +66,10 @@ test.group('Core administration services', (group) => {
       'submit',
       'cancel',
       'amend',
+      'rename',
+      'code',
+      'retype',
+      'move',
       'invite',
       'use',
       'manage',
@@ -255,6 +265,8 @@ test.group('Core administration services', (group) => {
   test('org units: ordered tree, creation, rename, move and guarded deletion', async ({
     assert,
   }) => {
+    // Structural changes need the system administrator here (ADR 057 §5).
+    await grantAdministrator(1)
     const tree = await units.tree()
     assert.deepEqual(
       tree.map((node) => [node.path, node.depth]),
@@ -301,6 +313,10 @@ test.group('Core administration services', (group) => {
       log.map((row) => row.action),
       ['create', 'rename', 'move', 'delete']
     )
+    await db('user_roles')
+      .where('user_id', 1)
+      .whereIn('role_id', db('roles').where('name', 'test administrator').select('id'))
+      .delete()
     assert.equal(log[2].changes.path, `1.2.${created.id}`)
   })
 

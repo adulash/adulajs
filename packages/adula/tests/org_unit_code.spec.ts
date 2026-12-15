@@ -6,7 +6,7 @@ import {
   orgUnitCodeIndexScope,
   orgUnitCodeMigrationSource,
 } from '../src/database/org_unit_code.js'
-import { db, setup } from './helpers.js'
+import { db, grantAdministrator, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 
 const label = (ar: string) => ({ ar })
@@ -40,6 +40,7 @@ test.group('Organization unit codes (ADR 057 §3)', (group) => {
   }
   group.setup(async () => {
     await setup()
+    await grantAdministrator(1)
     await db.raw(
       "SELECT setval(pg_get_serial_sequence('org_units','id'), (SELECT max(id) FROM org_units))"
     )

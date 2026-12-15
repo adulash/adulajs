@@ -2156,6 +2156,30 @@
       "kind": "TypeAliasDeclaration",
       "type": "{ from: string; to: string; dryRun: boolean; total: number; copied: number; skipped: number; failed: { id: number; path: string; reason: string; }[]; remaining: number; }"
     },
+    "STRUCTURE_ACTIONS": {
+      "kind": "VariableDeclaration",
+      "type": "readonly [\"create\", \"rename\", \"code\", \"retype\", \"move\", \"delete\"]"
+    },
+    "STRUCTURE_SUBJECT": {
+      "kind": "VariableDeclaration",
+      "type": "\"core.org_units\""
+    },
+    "StructureAction": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\""
+    },
+    "StructureNode": {
+      "kind": "TypeAliasDeclaration",
+      "type": "OrgUnitNode & { actions: (\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\")[]; childActions: (\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\")[]; }"
+    },
+    "structureRights": {
+      "kind": "FunctionDeclaration",
+      "type": "(db: Knex<any, any[]>, actorId: number) => Promise<StructureRights>"
+    },
+    "StructureRights": {
+      "kind": "ClassDeclaration",
+      "type": "typeof StructureRights"
+    },
     "summarizeAttachment": {
       "kind": "FunctionDeclaration",
       "type": "(row: Record<string, unknown>, options?: AttachmentPreviewOptions | undefined) => AttachmentSummary"

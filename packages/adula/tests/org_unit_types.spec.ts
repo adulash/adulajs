@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { OrgUnitsAdmin, ResourceRegistry, type Module } from '../index.js'
 import { diagnoseOrgUnitTypes } from '../src/commands/doctor.js'
-import { db, setup } from './helpers.js'
+import { db, grantAdministrator, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 
 const label = (ar: string) => ({ ar })
@@ -39,6 +39,7 @@ test.group('Declared organization unit types (ADR 057 §1)', (group) => {
   group.setup(async () => {
     // Units from setup(): 1 root, 1.2 A and 1.3 B and 1.2.4 Child, all of type unit.
     await setup()
+    await grantAdministrator(1)
     await db.raw(
       "SELECT setval(pg_get_serial_sequence('org_units','id'), (SELECT max(id) FROM org_units))"
     )

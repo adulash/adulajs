@@ -39,6 +39,10 @@ export const ACTION_LABELS: Record<string, string> = {
   manage: 'إدارة كاملة',
   invite: 'دعوة مستخدم',
   use: 'استخدام',
+  rename: 'إعادة تسمية',
+  code: 'تعيين الرمز',
+  retype: 'تغيير النوع',
+  move: 'نقل',
 }
 const OPERATORS: [string, string][] = [
   ['$eq', 'يساوي'],

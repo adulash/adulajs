@@ -2,7 +2,13 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
-import { NotificationsAdmin, UserInvitations, buildAbility, isBackupStale } from 'adula'
+import {
+  NotificationsAdmin,
+  OrgUnitsAdmin,
+  UserInvitations,
+  buildAbility,
+  isBackupStale,
+} from 'adula'
 import { IMPERSONATOR_KEY, adula, requestActor } from '#services/adula'
 import { activeImpersonation } from '#services/impersonation'
 import { setupPending } from '#services/initial_setup'
@@ -70,6 +76,15 @@ export async function sharedAdminProps(ctx: HttpContext) {
     openTasks: ctx.inertia.defer(async () => (userId ? await openTasks(userId) : 0)),
     canInviteUsers: ctx.inertia.always(
       userId ? await new UserInvitations(knex).canInvite(userId) : false
+    ),
+    // Opens the structure screen from the sidebar for a holder of a structural action who is
+    // not the administrator (ADR 057 §5).
+    canManageStructure: ctx.inertia.always(
+      userId && !isAdmin
+        ? await new OrgUnitsAdmin(knex, adula().registry)
+            .rights(userId)
+            .then((rights) => rights.any())
+        : false
     ),
     backupWarning: ctx.inertia.always(backupStale),
     unreadNotifications: ctx.inertia.always(
