@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* CI also runs on `merge_group`, ready for a merge queue once the repository can enable one
+  (merging still updates the branch and reruns the checks), and the browser and packages jobs cache
+  Chromium per Playwright version (docs/releasing.md).
 * Related columns (#262, ADR 062): `list` and `show` accept `'<belongsTo>.<field>'`, for
   example `list: ['employee', 'employee.jobTitle']`, so an application shows a linked record's
   field instead of copying it. The value shows only when the reader may view that record and
