@@ -166,6 +166,7 @@ under a root are changed by the system administrator alone.
   memberships, or whose subtree lies only partly inside them, may not land inside them, since
   its records would open to the mover (`403 E_ORG_STRUCTURE`, read fresh under the tree lock).
   Moves that keep or narrow the mover's scope are allowed; the activity log records each move.
+  The structure screen marks each unit `inScope` and never offers such a target.
 - Only the administrator learns that a unit id does not exist (`404 E_ORG_NOT_FOUND`); anyone
   else gets `403 E_ORG_STRUCTURE`, so a narrow grant cannot probe the tree.
 - `OrgUnitsAdmin.structure(actorId, scope)` returns the units in the actor's scope and in the

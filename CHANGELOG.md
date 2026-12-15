@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* The structure screen no longer offers a move the server refuses under the owner's decision
+  1b (#249): `OrgUnitsAdmin.structure` marks each unit `inScope` (inside the reader's
+  memberships), and a unit outside the scope lists no target inside it. Systems created
+  earlier copy `inertia/pages/admin/org_units/index.tsx`.
 * The structural rule is hardened by the owner's decisions on its security review (ADR 057
   §5 addendum). A move that would widen what the mover sees (a unit outside the mover's
   memberships landing inside them) is refused with `403 E_ORG_STRUCTURE`, and the structure
