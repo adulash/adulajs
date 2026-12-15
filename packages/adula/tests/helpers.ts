@@ -216,3 +216,25 @@ export async function setup() {
     { group: 'order_status', key: 'closed', label_ar: 'مغلق', label_en: 'Closed' },
   ])
 }
+
+/**
+ * Makes a user the system administrator (`manage all`, deployment-wide), which structural
+ * changes require when no other role grants them (ADR 057 §5).
+ */
+export async function grantAdministrator(userId: number) {
+  const name = 'test administrator'
+  const existing = await db('roles').where('name', name).first('id')
+  const roleId =
+    existing?.id ??
+    (await db('roles')
+      .insert({ name })
+      .returning('id')
+      .then(([row]) => row.id))
+  if (!existing)
+    await db('role_rules').insert({ role_id: roleId, subject: 'all', action: 'manage' })
+  const assigned = await db('user_roles')
+    .where({ user_id: userId, role_id: roleId })
+    .whereNull('org_unit_id')
+    .first('id')
+  if (!assigned) await db('user_roles').insert({ user_id: userId, role_id: roleId })
+}

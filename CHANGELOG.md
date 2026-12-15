@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+* Who changes the organization structure (#249, ADR 057 §5). A unit is created, renamed,
+  coded, retyped, moved or deleted only by someone holding that action on the new
+  `core.org_units` roles-matrix subject («الهيكل التنظيمي»: `create`, `rename`, `code`,
+  `retype`, `move`, `delete`, `manage`) through a role assigned at the unit above its parent
+  or higher, or deployment-wide; the parent itself, siblings and children never qualify, and
+  the root level and units directly under a root belong to the system administrator. Every
+  `OrgUnitsAdmin` write (rename included) takes the tree lock and reads the actor's roles
+  fresh, a move checks both positions, disabled persons and persons without sign-in never
+  qualify, and a refusal is `403 E_ORG_STRUCTURE`. `OrgUnitsAdmin.structure` and `rights`
+  (and the exported `StructureRights`) give the screen each unit's allowed actions.
+  `adula:doctor` adds `org.structure_roles`. The reference moves `/admin/org-units` out of the
+  administrator-only group behind a `structure` middleware, filters the screen to the
+  reader's scope and reach, hides refused actions and links the screen from the sidebar for
+  non-administrators (`canManageStructure`); systems created earlier copy those files. Out of
+  the box only the administrator holds the permission, so behaviour is unchanged until a role
+  is granted.
 * A field can reference an organization unit (#252, ADR 057 §4). The `orgUnit` field type
   stores the unit itself in an indexed integer column, a foreign key to `org_units` with
   `ON DELETE RESTRICT`, optionally limited to declared unit types
