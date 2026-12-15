@@ -12,7 +12,7 @@ import {
 } from '../index.js'
 import { diagnoseOrgUnitProfiles } from '../src/commands/doctor.js'
 import { resourceSnapshot } from '../src/commands/snapshot.js'
-import { admin, db, setup } from './helpers.js'
+import { admin, db, grantAdministrator, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 
 const label = (ar: string) => ({ ar })
@@ -69,6 +69,7 @@ const profileOf = (input: Partial<Parameters<typeof defineResource>[0]>) =>
 test.group('Organization unit profiles (ADR 057 §2)', (group) => {
   group.setup(async () => {
     await setup()
+    await grantAdministrator(1)
     await db('org_units').insert([
       { id: 5, parent_id: 2, name: 'منشأة أ', type: 'facility', path: '1.2.5', code: 'FA' },
       { id: 6, parent_id: 3, name: 'منشأة ب', type: 'facility', path: '1.3.6' },

@@ -779,6 +779,69 @@ export async function diagnoseOrgUnitCode(db: Knex, scope: OrgUnitCodeScope): Pr
 }
 
 /**
+ * `org.structure_roles` (ADR 057 §5): a role assigned at a unit acts two levels below it,
+ * so a role carrying a `core.org_units` action at units without children (for `create`) or
+ * without grandchildren (for the other actions) can never use it. Warns naming each role;
+ * a deployment-wide assignment always applies, and an unassigned role is not judged.
+ */
+export async function diagnoseOrgStructureRoles(db: Knex): Promise<Finding> {
+  const rules: { role_id: number; name: string; action: string }[] = await db('role_rules as rr')
+    .join('roles as r', 'r.id', 'rr.role_id')
+    .where('rr.subject', 'core.org_units')
+    .where('rr.inverted', false)
+    .whereRaw(
+      "(rr.conditions IS NULL OR rr.conditions = 'null'::jsonb OR rr.conditions = '{}'::jsonb)"
+    )
+    .whereRaw("(rr.fields IS NULL OR rr.fields = 'null'::jsonb OR rr.fields = '[]'::jsonb)")
+    .orderBy('r.name')
+    .select('rr.role_id', 'r.name', 'rr.action')
+  if (!rules.length)
+    return {
+      check: 'org.structure_roles',
+      status: 'pass',
+      message:
+        'No role carries a structural action; only the system administrator changes the structure',
+    }
+  const roles = new Map<number, { name: string; create: boolean; other: boolean }>()
+  for (const rule of rules) {
+    const role = roles.get(rule.role_id) ?? { name: rule.name, create: false, other: false }
+    if (rule.action === 'create' || rule.action === 'manage') role.create = true
+    if (rule.action !== 'create') role.other = true
+    roles.set(rule.role_id, role)
+  }
+  const assignments: { role_id: number; org_unit_id: number | null; depth: number | null }[] =
+    await db('user_roles as ur')
+      .leftJoin('org_units as o', 'o.id', 'ur.org_unit_id')
+      .whereIn('ur.role_id', [...roles.keys()])
+      .distinct('ur.role_id', 'ur.org_unit_id')
+      // The deepest level below the assignment unit: 1 for a child, 2 for a grandchild.
+      .select(
+        db.raw(
+          '(SELECT max(nlevel(d.path)) - nlevel(o.path) FROM org_units d WHERE d.path <@ o.path) AS depth'
+        )
+      )
+  const idle: string[] = []
+  for (const [roleId, role] of roles) {
+    const own = assignments.filter((row) => row.role_id === roleId)
+    if (!own.length) continue
+    const applies = own.some(
+      (row) =>
+        row.org_unit_id === null ||
+        (role.create && Number(row.depth ?? 0) >= 1) ||
+        (role.other && Number(row.depth ?? 0) >= 2)
+    )
+    if (!applies) idle.push(role.name)
+  }
+  return {
+    check: 'org.structure_roles',
+    status: idle.length ? 'warn' : 'pass',
+    message: idle.length
+      ? `Roles whose structural actions can never apply where they are assigned: ${idle.join(', ')}. A role acts two levels below its unit (ADR 057 §5); assign it at the grandparent level or higher`
+      : 'Every role carrying a structural action is assigned where it can act',
+  }
+}
+
+/**
  * `org.profiles` (ADR 057 §2): a live unit profile must belong to a unit of one of its
  * `types`, and no unit may hold two live profiles of one resource (possible only while the
  * unique index is missing; `adula:resource:migration <resource>` adds it once they are

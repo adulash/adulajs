@@ -397,14 +397,6 @@ router
     router.delete('roles/:id', [AdminRolesController, 'destroy'])
     router.put('roles/:id/rules', [AdminRolesController, 'setRule'])
     router.delete('roles/:id/rules/:rule', [AdminRolesController, 'removeRule'])
-    router.get('org-units', [AdminOrgUnitsController, 'index'])
-    router.get('org-units/:id', [AdminOrgUnitsController, 'show'])
-    router.post('org-units', [AdminOrgUnitsController, 'store'])
-    router.patch('org-units/:id', [AdminOrgUnitsController, 'update'])
-    router.post('org-units/:id/move', [AdminOrgUnitsController, 'move'])
-    router.post('org-units/:id/type', [AdminOrgUnitsController, 'retype'])
-    router.post('org-units/:id/code', [AdminOrgUnitsController, 'code'])
-    router.delete('org-units/:id', [AdminOrgUnitsController, 'destroy'])
     router.get('activity', [AdminActivityController, 'index'])
     router.get('jobs', [AdminJobsController, 'index'])
     // Downloadable and cloud backups (ADR 051); every handler re-checks manage all.
@@ -509,6 +501,22 @@ router
   })
   .prefix('admin')
   .use([middleware.auth(), middleware.admin()])
+
+// The structure screen (ADR 057 §5): open to anyone holding a `core.org_units` action, so
+// outside the administrator-only group; each write checks the grandparent rule again.
+router
+  .group(() => {
+    router.get('org-units', [AdminOrgUnitsController, 'index'])
+    router.get('org-units/:id', [AdminOrgUnitsController, 'show'])
+    router.post('org-units', [AdminOrgUnitsController, 'store'])
+    router.patch('org-units/:id', [AdminOrgUnitsController, 'update'])
+    router.post('org-units/:id/move', [AdminOrgUnitsController, 'move'])
+    router.post('org-units/:id/type', [AdminOrgUnitsController, 'retype'])
+    router.post('org-units/:id/code', [AdminOrgUnitsController, 'code'])
+    router.delete('org-units/:id', [AdminOrgUnitsController, 'destroy'])
+  })
+  .prefix('admin')
+  .use([middleware.auth(), middleware.structure()])
 
 // The example applications' designed pages (#217) exist only in the test runtime (ADR 017).
 if (testFixturesEnabled) await import('#tests/fixtures/routes')

@@ -6,13 +6,26 @@ import { actorId, knex, mutate, optionalId, positiveId, wantsJson } from './supp
 
 const service = () => new OrgUnitsAdmin(knex(), adula().registry)
 
+/** The structure the signed-in person may see; the structure middleware already let them in. */
+async function visibleStructure(ctx: HttpContext) {
+  const actor = await requestActor(ctx)
+  const structure = await service().structure(actorId(ctx), actor.orgPaths)
+  if (!structure) throw new AdulaError(403, 'E_FORBIDDEN', 'لا تملك صلاحية على الهيكل التنظيمي')
+  return structure
+}
+
 export default class OrgUnitsController {
+  /**
+   * The structure screen (ADR 057 §5): the units in the reader's scope and in the subtrees
+   * where they may act, each with the actions the grandparent rule allows there.
+   */
   async index(ctx: HttpContext) {
-    const units = await service().tree()
+    const structure = await visibleStructure(ctx)
     // Declared unit types (ADR 057 §1); without them the type stays free text.
     const types = service().types() ?? null
-    if (wantsJson(ctx)) return { data: units, types }
-    return ctx.inertia.render('admin/org_units/index', { units, types })
+    const props = { units: structure.units, rootActions: structure.rootActions, types }
+    if (wantsJson(ctx)) return { data: props.units, rootActions: props.rootActions, types }
+    return ctx.inertia.render('admin/org_units/index', props)
   }
 
   /**
@@ -22,7 +35,8 @@ export default class OrgUnitsController {
    */
   async show(ctx: HttpContext) {
     const id = positiveId(ctx.params.id)
-    const units = await service().tree()
+    // A unit outside the reader's structure screen answers like a missing one.
+    const { units } = await visibleStructure(ctx)
     const unit = units.find((node) => node.id === id)
     if (!unit) throw new AdulaError(404, 'E_NOT_FOUND', 'الوحدة غير موجودة')
     const parent = units.find((node) => node.id === unit.parentId) ?? null
@@ -30,7 +44,12 @@ export default class OrgUnitsController {
     const actor = await requestActor(ctx)
     const language = requestLanguage(ctx)
     const runtime = adula()
-    const entries = await runtime.resources.orgUnitProfiles(id, actor)
+    // A unit the reader may restructure but whose records lie outside their scope shows its own
+    // facts without profile tabs (ADR 057 §5): the profiles stay as private as any record.
+    const entries = await runtime.resources.orgUnitProfiles(id, actor).catch((error: unknown) => {
+      if (error instanceof AdulaError && error.status === 404) return []
+      throw error
+    })
     const profiles = entries.map((entry) => {
       const description = localizeResource(
         runtime.resources.describe(entry.resource, actor),

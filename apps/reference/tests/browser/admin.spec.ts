@@ -437,11 +437,11 @@ test.group('Administration screens in the browser', (group) => {
         .where({ role_id: roleId, subject: 'tasks', action: 'view', inverted: true })
         .first()
     )
-    // all, core.users and core.ai (ADR 052), then one row per registered resource subject;
-    // the suppliers fixture adds three (ADR 045, #115), the order_documents fixture one
-    // (ADR 047), the organization fixture its facility profile (ADR 057 §2) and the staff
-    // fixture three (ADR 062, its job profile ADR 058 §7).
-    await page.assertElementsCount('tbody tr', 3 + 8 + 1 + 1 + 3 + 1 + 1 + 3)
+    // all, core.users, core.org_units (ADR 057 §5) and core.ai (ADR 052), then one row per
+    // registered resource subject; the suppliers fixture adds three (ADR 045, #115), the
+    // order_documents fixture one (ADR 047), the organization fixture its facility profile
+    // (ADR 057 §2) and the staff fixture three (ADR 062, its job profile ADR 058 §7).
+    await page.assertElementsCount('tbody tr', 4 + 8 + 1 + 1 + 3 + 1 + 1 + 3)
     await allow.click()
     await page.getByRole('button', { name: 'تأكيد حذف الصلاحية', exact: true }).click()
     await page.locator('button[aria-label="سماح: المهام / عرض"][aria-pressed="false"]').waitFor()
