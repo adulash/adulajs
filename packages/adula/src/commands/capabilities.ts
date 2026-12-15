@@ -94,6 +94,9 @@ export const SERVICES: Record<string, string[]> = {
     'ActorStore',
     'packedResourceRules',
     'serialize',
+    'RECORD_FEATURES',
+    'featuresOf',
+    'hasFeature',
   ],
   'Records and collaboration': [
     'RecordCollaboration',

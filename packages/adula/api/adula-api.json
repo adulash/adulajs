@@ -154,7 +154,7 @@
     },
     "assessDomainModel": {
       "kind": "FunctionDeclaration",
-      "type": "(markdown: string | undefined, resources: readonly { name: string; }[]) => Finding"
+      "type": "(markdown: string | undefined, resources: readonly { name: string; features?: readonly string[] | undefined; }[]) => Finding"
     },
     "Assignment": {
       "kind": "TypeAliasDeclaration",
@@ -834,7 +834,7 @@
     },
     "diagnoseDomainModel": {
       "kind": "FunctionDeclaration",
-      "type": "(root: string, resources: readonly { name: string; }[]) => Promise<Finding>"
+      "type": "(root: string, resources: readonly { name: string; features?: readonly string[] | undefined; }[]) => Promise<Finding>"
     },
     "diagnoseModuleBoundaries": {
       "kind": "FunctionDeclaration",
@@ -879,6 +879,10 @@
     "FailedJob": {
       "kind": "TypeAliasDeclaration",
       "type": "{ id: string; name: string; attemptsMade: number; failedReason: string; failedAt: string | null; }"
+    },
+    "featuresOf": {
+      "kind": "FunctionDeclaration",
+      "type": "(resource: Pick<Resource, \"features\">) => RecordFeature[]"
     },
     "Field": {
       "kind": "TypeAliasDeclaration",
@@ -951,6 +955,10 @@
     "guardXlsx": {
       "kind": "FunctionDeclaration",
       "type": "(bytes: Uint8Array<ArrayBufferLike>, limits?: XlsxLimits | undefined) => GuardedXlsx"
+    },
+    "hasFeature": {
+      "kind": "FunctionDeclaration",
+      "type": "(resource: Pick<Resource, \"features\">, feature: RecordFeature) => boolean"
     },
     "heartbeat": {
       "kind": "FunctionDeclaration",
@@ -1458,7 +1466,7 @@
     },
     "NotificationLinkKind": {
       "kind": "TypeAliasDeclaration",
-      "type": "\"assignment\" | \"import\" | \"webhook\" | \"delegations\" | \"backups\" | \"setup\""
+      "type": "\"import\" | \"assignment\" | \"webhook\" | \"delegations\" | \"backups\" | \"setup\""
     },
     "NotificationPage": {
       "kind": "TypeAliasDeclaration",
@@ -1740,17 +1748,25 @@
       "kind": "TypeAliasDeclaration",
       "type": "\"creator\" | \"submitter\" | { role: string; } | { users: number[]; } | ((context: StepContext) => number[] | Promise<number[]>)"
     },
+    "RECORD_FEATURES": {
+      "kind": "VariableDeclaration",
+      "type": "readonly RecordFeature[]"
+    },
     "RecordCollaboration": {
       "kind": "ClassDeclaration",
       "type": "typeof RecordCollaboration"
     },
     "RecordCollaborationState": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ comments: CommentEntry[]; hasMoreComments: boolean; tags: string[]; following: boolean; followers: number; changes: FieldChangeEntry[]; canComment: boolean; canTag: boolean; }"
+      "type": "{ comments: CommentEntry[]; hasMoreComments: boolean; tags: string[]; following: boolean; followers: number; changes: FieldChangeEntry[]; canComment: boolean; canTag: boolean; features: RecordFeature[]; }"
     },
     "RecordData": {
       "kind": "TypeAliasDeclaration",
       "type": "{ [x: string]: unknown; }"
+    },
+    "RecordFeature": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"comments\" | \"follow\" | \"tags\" | \"assignments\" | \"history\" | \"activity\" | \"print\" | \"savedViews\" | \"import\" | \"export\""
     },
     "recordMutation": {
       "kind": "FunctionDeclaration",
@@ -1842,7 +1858,7 @@
     },
     "Resource": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; label: Label; recordLabel?: Label | undefined; createLabel?: Label | undefined; model?: LucidModel | undefined; scoped: boolean; scope?: { from: string; } | undefined; orgUnitProfile?: { types?: readonly string[] | undefined; } | undefined; submittable?: boolean | undefined; version?: boolean | undefined; fields: Record<string, Field>; list: readonly string[]; defaultSort?: { field: string; direction?: \"asc\" | \"desc\" | undefined; } | undefined; form: readonly string[]; show: readonly string[]; serialize?: readonly string[] | undefined; hidden?: readonly string[] | undefined; title?: readonly string[] | undefined; actions: readonly Action[]; nav?: boolean | undefined; unique?: readonly (readonly string[])[] | undefined; validator?: { validate(data: unknown): Promise<RecordData>; } | undefined; printTemplates?: readonly PrintTemplate[] | undefined; cancel?: { reasonField?: string | undefined; requireReason?: boolean | undefined; } | undefined; hooks?: { beforeSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; afterSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; beforeDelete?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; beforeRestore?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; } | undefined; }"
+      "type": "{ name: string; label: Label; recordLabel?: Label | undefined; createLabel?: Label | undefined; model?: LucidModel | undefined; scoped: boolean; scope?: { from: string; } | undefined; orgUnitProfile?: { types?: readonly string[] | undefined; } | undefined; submittable?: boolean | undefined; version?: boolean | undefined; fields: Record<string, Field>; list: readonly string[]; defaultSort?: { field: string; direction?: \"asc\" | \"desc\" | undefined; } | undefined; form: readonly string[]; show: readonly string[]; serialize?: readonly string[] | undefined; hidden?: readonly string[] | undefined; title?: readonly string[] | undefined; actions: readonly Action[]; nav?: boolean | undefined; unique?: readonly (readonly string[])[] | undefined; validator?: { validate(data: unknown): Promise<RecordData>; } | undefined; printTemplates?: readonly PrintTemplate[] | undefined; features?: readonly RecordFeature[] | undefined; cancel?: { reasonField?: string | undefined; requireReason?: boolean | undefined; } | undefined; hooks?: { beforeSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; afterSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; beforeDelete?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; beforeRestore?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; } | undefined; }"
     },
     "RESOURCE_READ_SCHEMA": {
       "kind": "VariableDeclaration",
@@ -1874,7 +1890,7 @@
     },
     "ResourceDescription": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; label: string; recordLabel: string | null; createLabel: string | null; fields: ResourceField[]; list: string[]; show: string[]; searchable: boolean; canCreate: boolean; scoped: boolean; submittable: boolean; requireCancelReason?: boolean | undefined; trash?: boolean | undefined; exportable?: boolean | undefined; bulk?: boolean | undefined; printTemplates?: { key: string; label: Label; }[] | undefined; }"
+      "type": "{ name: string; label: string; recordLabel: string | null; createLabel: string | null; fields: ResourceField[]; list: string[]; show: string[]; searchable: boolean; canCreate: boolean; scoped: boolean; submittable: boolean; requireCancelReason?: boolean | undefined; trash?: boolean | undefined; exportable?: boolean | undefined; bulk?: boolean | undefined; printTemplates?: { key: string; label: Label; }[] | undefined; features?: RecordFeature[] | undefined; }"
     },
     "ResourceEditor": {
       "kind": "TypeAliasDeclaration",
@@ -2608,9 +2624,13 @@
       "kind": "TypeAliasDeclaration",
       "type": "{ [x: string]: unknown; }"
     },
+    "RecordFeature": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"comments\" | \"follow\" | \"tags\" | \"assignments\" | \"history\" | \"activity\" | \"print\" | \"savedViews\" | \"import\" | \"export\""
+    },
     "Resource": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; label: Label; recordLabel?: Label | undefined; createLabel?: Label | undefined; model?: LucidModel | undefined; scoped: boolean; scope?: { from: string; } | undefined; orgUnitProfile?: { types?: readonly string[] | undefined; } | undefined; submittable?: boolean | undefined; version?: boolean | undefined; fields: Record<string, Field>; list: readonly string[]; defaultSort?: { field: string; direction?: \"asc\" | \"desc\" | undefined; } | undefined; form: readonly string[]; show: readonly string[]; serialize?: readonly string[] | undefined; hidden?: readonly string[] | undefined; title?: readonly string[] | undefined; actions: readonly Action[]; nav?: boolean | undefined; unique?: readonly (readonly string[])[] | undefined; validator?: { validate(data: unknown): Promise<RecordData>; } | undefined; printTemplates?: readonly PrintTemplate[] | undefined; cancel?: { reasonField?: string | undefined; requireReason?: boolean | undefined; } | undefined; hooks?: { beforeSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; afterSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; beforeDelete?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; beforeRestore?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; } | undefined; }"
+      "type": "{ name: string; label: Label; recordLabel?: Label | undefined; createLabel?: Label | undefined; model?: LucidModel | undefined; scoped: boolean; scope?: { from: string; } | undefined; orgUnitProfile?: { types?: readonly string[] | undefined; } | undefined; submittable?: boolean | undefined; version?: boolean | undefined; fields: Record<string, Field>; list: readonly string[]; defaultSort?: { field: string; direction?: \"asc\" | \"desc\" | undefined; } | undefined; form: readonly string[]; show: readonly string[]; serialize?: readonly string[] | undefined; hidden?: readonly string[] | undefined; title?: readonly string[] | undefined; actions: readonly Action[]; nav?: boolean | undefined; unique?: readonly (readonly string[])[] | undefined; validator?: { validate(data: unknown): Promise<RecordData>; } | undefined; printTemplates?: readonly PrintTemplate[] | undefined; features?: readonly RecordFeature[] | undefined; cancel?: { reasonField?: string | undefined; requireReason?: boolean | undefined; } | undefined; hooks?: { beforeSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; afterSave?: ((record: RecordData, context: HookContext) => Promise<void>) | undefined; beforeDelete?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; beforeRestore?: ((record: RecordData, context: LifecycleHookContext) => Promise<void>) | undefined; } | undefined; }"
     },
     "ResourceInput": {
       "kind": "TypeAliasDeclaration",

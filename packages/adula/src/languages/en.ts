@@ -143,6 +143,7 @@ export const englishMessages: Readonly<Record<string, string>> = Object.freeze({
   'errors.E_TEMPLATE_SUBJECT': 'The subject is required and must not exceed 200 characters',
   'errors.E_TEMPLATE_BODY': 'The message body is required and must not exceed 4000 characters',
   'errors.E_TEMPLATE_NOT_FOUND': 'Template not found',
+  'errors.E_FEATURE_DISABLED': 'This feature is not enabled for this resource',
   // Print templates (ADR 048).
   'errors.E_PRINT_TEMPLATE_NOT_FOUND': 'Print template not found',
   'errors.E_PRINT_TEMPLATE_LABEL':

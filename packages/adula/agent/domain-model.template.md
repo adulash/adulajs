@@ -21,8 +21,10 @@ application `core`.
 ## Resources
 
 Every registered resource, once, in backticks. Rung is the decision ladder rung (1 to 5) that
-justified the resource, with why the earlier rungs were not enough. Record features lists the
-record features the resource shows and why each one is needed.
+justified the resource, with why the earlier rungs were not enough. Record features names each
+feature the resource declares in `features`, in backticks with why it is needed (for example
+`comments`: decisions are discussed on the record), or "Defaults" for a resource that declares
+none (ADR 063).
 
 | Resource | Application | Concept | Record features | Rung and reason |
 |---|---|---|---|---|

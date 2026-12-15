@@ -283,6 +283,26 @@ export default defineResource({
 
 الحزمة `@vinejs/vine` (`^4.0.0`) اعتمادية نظيرة (peer dependency) لـ `adula`، وهي موجودة في كل مشروع AdonisJS.
 
+## مزايا السجل
+
+يحدد `features` مزايا السجل التي يقدّمها المورد ([ADR 063](../decisions/063-record-features.md)). المفاتيح هي:
+
+• التعليقات `comments`، والمتابعة `follow`، والوسوم `tags`.
+• المهام المسندة `assignments`.
+• سجل تغييرات الحقول `history`.
+• لوحة سجل النشاط `activity`.
+• الطباعة `print`، والعروض المحفوظة `savedViews`، والاستيراد `import`، والتصدير `export`.
+
+تعرض القائمة ونافذة السجل المولّدتان هذه المزايا وحدها. وترفض الخدمات ما سواها بالخطأ 404 `E_FEATURE_DISABLED`، أيًّا كان المسار الذي وصل إليها.
+
+المورد الذي لا يعرّف `features` يقدّم المزايا العشر كلها، و`features: []` لا يقدّم شيئًا منها. وفي الحالتين يسجّل سجل النشاط كل تعديل.
+
+```ts
+features: ['comments', 'history', 'activity', 'savedViews', 'export'],
+```
+
+يختار معماري المجال مزايا كل مورد بحسب الحاجة. وللمورد الذي يعرّف `features` يذكر عمود Record features في `docs/domain-model.md` كل ميزة بين علامتي `، ومعها سببها. ويتحقق `adula:doctor` (`domain.model`) من مطابقة العمود للتعريف.
+
 ## قوالب الطباعة
 
 يصف `printTemplates` تخطيطات طباعة تُعرَّف مع المورد ([ADR 048](../decisions/048-print-templates.md))، مثل فاتورة ضريبية أو مذكرة تسليم. تعرضها نافذة «طباعة» في صفحة السجل بجانب الطباعة العامة وقوالب المسؤول، ويطبع `GET /resources/:resource/:id/print?template=<key>` أحدها. وبإضافة `&format=pdf` تحصل على ملف PDF إذا كان `GOTENBERG_URL` مضبوطًا، وإلا فالنتيجة 501. والمورد الذي لا يعرّف `printTemplates` تبقى له الطباعة العامة `default`، وهي المستخدمة أيضًا عند ترك `?template`.

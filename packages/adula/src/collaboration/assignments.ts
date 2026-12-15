@@ -1,7 +1,7 @@
 import type { Knex } from 'knex'
 import type { Actor } from '../auth/ability.js'
 import type { ResourceService } from '../admin/resource_service.js'
-import { AdulaError } from '../admin/errors.js'
+import { AdulaError, assertFeature } from '../admin/errors.js'
 import { notifyWithTemplate } from '../core/message_templates.js'
 import { canView, resourceLabel, type ActorLoader } from './shared.js'
 import { actionableBy, delegationActive } from '../workflows/delegations.js'
@@ -115,7 +115,8 @@ export class Assignments {
   }
 
   async forRecord(name: string, id: number, actor: Actor): Promise<Assignment[]> {
-    await this.resources.access(name, id, actor)
+    const { resource } = await this.resources.access(name, id, actor)
+    assertFeature(resource, 'assignments')
     const rows = await this.query()
       .where({ 'a.resource': name, 'a.record_id': id })
       .orderByRaw("(a.status = 'open') DESC, a.id DESC")
@@ -133,7 +134,9 @@ export class Assignments {
     actor: Actor,
     input: { assigneeId: unknown; title: unknown; note?: unknown; dueOn?: unknown }
   ): Promise<Assignment> {
-    await this.resources.access(name, id, actor, 'update')
+    const { resource } = await this.resources.access(name, id, actor, 'update')
+    // Workflow approval tasks (create()) are not record assignments: they stay (ADR 063).
+    assertFeature(resource, 'assignments')
     const assigneeId = Number(input.assigneeId)
     if (!Number.isSafeInteger(assigneeId) || assigneeId <= 0)
       throw new AdulaError(422, 'E_ASSIGNEE', 'اختر المستخدم المكلف')

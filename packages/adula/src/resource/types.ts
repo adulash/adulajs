@@ -10,6 +10,18 @@ import type { Actor } from '../auth/ability.js'
  */
 export type Label = { ar: string; en?: string; [language: string]: string | undefined }
 export type Action = 'view' | 'create' | 'update' | 'delete' | 'submit' | 'cancel' | 'amend'
+/** A record feature a resource may offer (ADR 063); see Resource.features. */
+export type RecordFeature =
+  | 'comments'
+  | 'follow'
+  | 'tags'
+  | 'assignments'
+  | 'history'
+  | 'activity'
+  | 'print'
+  | 'savedViews'
+  | 'import'
+  | 'export'
 export type Scalar = string | number | boolean | null
 export type RecordData = Record<string, unknown>
 export type JsonValue =
@@ -436,6 +448,14 @@ export type Resource = {
    * Administrators add more in «قوالب الطباعة»; see PrintTemplates.
    */
   printTemplates?: readonly PrintTemplate[]
+  /**
+   * The record features this resource offers (ADR 063): `comments`, `follow`, `tags`,
+   * `assignments`, `history` (field change history), `activity` (the activity panel),
+   * `print`, `savedViews`, `import` and `export`. The generated interface shows only these,
+   * and the services refuse the others (404 E_FEATURE_DISABLED). Without it the resource
+   * offers every feature. The activity log records writes whatever this lists.
+   */
+  features?: readonly RecordFeature[]
   /**
    * Cancelling a submitted document (#135): `requireReason` refuses a cancel without a
    * reason (422 on the `reason` field); `reasonField` also stores the reason in a declared

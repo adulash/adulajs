@@ -58,7 +58,7 @@ const named = (cell: string | undefined) =>
  */
 export function assessDomainModel(
   markdown: string | undefined,
-  resources: readonly { name: string }[]
+  resources: readonly { name: string; features?: readonly string[] }[]
 ): Finding {
   const check = 'domain.model'
   if (markdown === undefined)
@@ -78,6 +78,25 @@ export function assessDomainModel(
     if (missing.length)
       problems.push(
         `registered resources missing from Resources: ${missing.map((name) => `\`${name}\``).join(', ')}`
+      )
+    // A resource that declares `features` (ADR 063) names exactly those, each with its reason.
+    const rows = new Map(listed.map((row) => [named(row.resource)[0], row]))
+    const differing = resources.flatMap((resource) => {
+      const row = rows.get(resource.name)
+      if (!resource.features || !row) return []
+      const written = new Set(named(row['record features']))
+      const declared = new Set(resource.features)
+      const same =
+        written.size === declared.size && [...declared].every((feature) => written.has(feature))
+      return same
+        ? []
+        : [
+            `\`${resource.name}\` declares ${[...declared].map((feature) => `\`${feature}\``).join(', ') || 'no features'}`,
+          ]
+    })
+    if (differing.length)
+      problems.push(
+        `Record features must name each declared feature in backticks with its reason: ${differing.join('; ')}`
       )
   }
   if (concepts) {
@@ -118,7 +137,7 @@ export function assessDomainModel(
 /** Reads docs/domain-model.md under the application root and assesses it. */
 export async function diagnoseDomainModel(
   root: string,
-  resources: readonly { name: string }[]
+  resources: readonly { name: string; features?: readonly string[] }[]
 ): Promise<Finding> {
   let markdown: string | undefined
   try {

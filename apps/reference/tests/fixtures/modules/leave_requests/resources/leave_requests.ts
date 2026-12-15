@@ -48,5 +48,7 @@ export default defineResource({
   form: ['employee', 'startDate', 'endDate', 'facility', 'reason', 'status'],
   show: ['employee', 'startDate', 'endDate', 'facility', 'reason', 'status'],
   actions: ['view', 'create', 'update', 'delete'],
+  // The record features a leave request needs (ADR 063); reasons in docs/domain-model.md.
+  features: ['comments', 'history', 'activity', 'savedViews', 'export'],
   validator,
 })

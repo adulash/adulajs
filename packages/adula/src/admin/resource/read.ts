@@ -3,6 +3,7 @@ import { subject } from '@casl/ability'
 import type { Knex } from 'knex'
 import type { Action, Label, RecordData, Resource, SerializedRecord } from '../../resource/types.js'
 import { columnName, identifier } from '../../resource/define_resource.js'
+import { featuresOf, hasFeature } from '../../resource/features.js'
 import {
   buildAbility,
   canRecord,
@@ -12,7 +13,7 @@ import {
 } from '../../auth/ability.js'
 import { accessibleBy } from '../../auth/sql.js'
 import { fromRow, serialize } from '../contracts.js'
-import { AdulaError, notFound } from '../errors.js'
+import { AdulaError, assertFeature, notFound } from '../errors.js'
 import { avatarUrlFor, avatarVersionColumn } from '../../core/user_avatars.js'
 import { formatTitle, titleFields } from '../record_title.js'
 import { labelText } from '../../languages/catalog.js'
@@ -212,7 +213,8 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
     submittable: Boolean(resource.submittable),
     requireCancelReason: Boolean(resource.cancel?.requireReason),
     trash: resource.actions.includes('delete') && ability.can('delete', name),
-    exportable: true,
+    exportable: hasFeature(resource, 'export'),
+    features: featuresOf(resource),
     bulk: (['delete', 'submit', 'cancel', 'update'] as const).some(
       (action) => resource.actions.includes(action) && ability.can(action, name)
     ),
@@ -625,6 +627,7 @@ export async function lookups(ctx: ResourceContext, name: string, actor: Actor) 
 /** The last 50 recorded mutations of one record, after authorizing the record itself. */
 export async function activity(ctx: ResourceContext, name: string, id: number, actor: Actor) {
   const { resource, ability, record } = await viewable(ctx, name, id, actor)
+  assertFeature(resource, 'activity')
   return activityOf(ctx, resource, record, ability, actor)
 }
 
@@ -722,6 +725,8 @@ async function activityOf(
   ability: AdulaAbility,
   actor: Actor
 ) {
+  // The log still records every write; a resource without `activity` only hides it (ADR 063).
+  if (!hasFeature(resource, 'activity')) return []
   const rows = await ctx
     .db('activities as a')
     .leftJoin('users as u', 'u.id', 'a.actor_id')

@@ -2,10 +2,14 @@ import type { Knex } from 'knex'
 import { subject } from '@casl/ability'
 import type { Actor, AdulaAbility } from '../auth/ability.js'
 import type { ResourceService } from '../admin/resource_service.js'
-import type { JsonValue, RecordData, Resource } from '../resource/types.js'
+import type { JsonValue, RecordData, RecordFeature, Resource } from '../resource/types.js'
+import { featuresOf, hasFeature } from '../resource/features.js'
 import type { DomainEvent, Listener } from '../events/outbox.js'
 import { jsonValue } from '../admin/contracts.js'
-import { AdulaError } from '../admin/errors.js'
+import { AdulaError, assertFeature } from '../admin/errors.js'
+
+/** The record features the collaboration panel serves (ADR 063). */
+const COLLABORATION_FEATURES: readonly RecordFeature[] = ['comments', 'follow', 'tags', 'history']
 import {
   insertTemplatedNotification,
   MessageTemplates,
@@ -56,6 +60,11 @@ export type RecordCollaborationState = {
   changes: FieldChangeEntry[]
   canComment: boolean
   canTag: boolean
+  /**
+   * The panel features the resource offers (ADR 063): comments, follow, tags and history.
+   * The parts of a feature it does not offer are empty.
+   */
+  features: RecordFeature[]
 }
 export type MentionCandidate = { id: number; name: string }
 
@@ -104,13 +113,18 @@ export class RecordCollaboration {
 
   async state(name: string, id: number, actor: Actor): Promise<RecordCollaborationState> {
     const { resource, record, ability } = await this.resources.access(name, id, actor)
-    const rows = await this.db('comments as c')
-      .leftJoin('users as u', 'u.id', 'c.author_id')
-      .where({ 'c.resource': name, 'c.record_id': id })
-      .whereNull('c.deleted_at')
-      .orderBy('c.id', 'desc')
-      .limit(51)
-      .select('c.*', 'u.full_name as author_name', avatarVersionColumn(this.db, 'c.author_id'))
+    // Only the features the resource offers are read (ADR 063); the panel needs one of them.
+    const offered = (feature: RecordFeature) => hasFeature(resource, feature)
+    if (!COLLABORATION_FEATURES.some(offered)) assertFeature(resource, 'comments')
+    const rows = offered('comments')
+      ? await this.db('comments as c')
+          .leftJoin('users as u', 'u.id', 'c.author_id')
+          .where({ 'c.resource': name, 'c.record_id': id })
+          .whereNull('c.deleted_at')
+          .orderBy('c.id', 'desc')
+          .limit(51)
+          .select('c.*', 'u.full_name as author_name', avatarVersionColumn(this.db, 'c.author_id'))
+      : []
     const page = rows.slice(0, 50)
     const mentions = page.length
       ? await this.db('comment_mentions as m')
@@ -121,14 +135,16 @@ export class RecordCollaboration {
           )
           .select('m.comment_id', 'u.id', 'u.full_name')
       : []
-    const tags = await this.tags(name, id)
-    const follow = await this.db('followers')
-      .where({ resource: name, record_id: id })
-      .select(
-        this.db.raw('count(*)::int as count'),
-        this.db.raw('bool_or(user_id = ?) as own', [actor.id])
-      )
-      .first()
+    const tags = offered('tags') ? await this.tags(name, id) : []
+    const follow = offered('follow')
+      ? await this.db('followers')
+          .where({ resource: name, record_id: id })
+          .select(
+            this.db.raw('count(*)::int as count'),
+            this.db.raw('bool_or(user_id = ?) as own', [actor.id])
+          )
+          .first()
+      : undefined
     return {
       comments: page.reverse().map((row) => ({
         id: Number(row.id),
@@ -147,11 +163,15 @@ export class RecordCollaboration {
       tags,
       following: Boolean(follow?.own),
       followers: Number(follow?.count ?? 0),
-      changes: await this.readChanges(resource, record, ability, actor, id),
-      canComment: true,
+      changes: offered('history')
+        ? await this.readChanges(resource, record, ability, actor, id)
+        : [],
+      canComment: offered('comments'),
       canTag:
+        offered('tags') &&
         resource.actions.includes('update') &&
         (await this.resources.permits(name, id, actor, 'update')),
+      features: featuresOf(resource).filter((feature) => COLLABORATION_FEATURES.includes(feature)),
     }
   }
 
@@ -197,7 +217,8 @@ export class RecordCollaboration {
     actor: Actor,
     input: { body: unknown; mentions?: unknown }
   ): Promise<CommentEntry> {
-    await this.resources.access(name, id, actor)
+    const { resource: offering } = await this.resources.access(name, id, actor)
+    assertFeature(offering, 'comments')
     const body = typeof input.body === 'string' ? input.body.trim() : ''
     if (!body || body.length > BODY_LIMIT)
       throw new AdulaError(422, 'E_COMMENT_BODY', 'نص التعليق مطلوب ولا يتجاوز 5000 حرف')
@@ -218,11 +239,15 @@ export class RecordCollaboration {
     // transaction holds a connection would wait for a second one, and enough simultaneous
     // comments would exhaust the pool. The transaction keeps only those still following.
     const readers: number[] = []
-    const candidates = await this.db('followers')
-      .where({ resource: name, record_id: id })
-      .whereNot('user_id', actor.id)
-      .whereNotIn('user_id', mentioned.length ? mentioned : [0])
-      .pluck('user_id')
+    // A resource without `follow` (ADR 063) keeps no followers and notifies none.
+    const following = hasFeature(offering, 'follow')
+    const candidates = !following
+      ? []
+      : await this.db('followers')
+          .where({ resource: name, record_id: id })
+          .whereNot('user_id', actor.id)
+          .whereNotIn('user_id', mentioned.length ? mentioned : [0])
+          .pluck('user_id')
     for (const userId of candidates)
       if (await this.canView(name, id, Number(userId))) readers.push(Number(userId))
     return this.db.transaction(async (trx) => {
@@ -234,10 +259,11 @@ export class RecordCollaboration {
         await trx('comment_mentions').insert(
           mentioned.map((userId) => ({ comment_id: row.id, user_id: userId }))
         )
-      await trx('followers')
-        .insert({ resource: name, record_id: id, user_id: actor.id })
-        .onConflict(['resource', 'record_id', 'user_id'])
-        .ignore()
+      if (following)
+        await trx('followers')
+          .insert({ resource: name, record_id: id, user_id: actor.id })
+          .onConflict(['resource', 'record_id', 'user_id'])
+          .ignore()
       const author = await trx('users as u')
         .where('u.id', actor.id)
         .first('u.full_name', avatarVersionColumn(trx, 'u.id'))
@@ -293,7 +319,8 @@ export class RecordCollaboration {
 
   /** Authors edit or remove their own comments while they can still read the record. */
   async editComment(name: string, id: number, comment: unknown, actor: Actor, body: unknown) {
-    await this.resources.access(name, id, actor)
+    const { resource: offering } = await this.resources.access(name, id, actor)
+    assertFeature(offering, 'comments')
     const commentId = this.commentId(comment)
     const text = typeof body === 'string' ? body.trim() : ''
     if (!text || text.length > BODY_LIMIT)
@@ -314,7 +341,8 @@ export class RecordCollaboration {
    * or another channel cannot be recalled.
    */
   async deleteComment(name: string, id: number, comment: unknown, actor: Actor) {
-    await this.resources.access(name, id, actor)
+    const { resource: offering } = await this.resources.access(name, id, actor)
+    assertFeature(offering, 'comments')
     const commentId = this.commentId(comment)
     await this.db.transaction(async (trx) => {
       const notifications = await this.ownComment(trx, name, id, commentId, actor)
@@ -380,7 +408,8 @@ export class RecordCollaboration {
   }
 
   async follow(name: string, id: number, actor: Actor, following: boolean) {
-    await this.resources.access(name, id, actor)
+    const { resource: offering } = await this.resources.access(name, id, actor)
+    assertFeature(offering, 'follow')
     if (following)
       await this.db('followers')
         .insert({ resource: name, record_id: id, user_id: actor.id })
@@ -393,6 +422,7 @@ export class RecordCollaboration {
   /** Replaces the record's tags. Tagging changes how a record is found, so it needs update. */
   async setTags(name: string, id: number, actor: Actor, input: unknown) {
     const { resource } = await this.resources.access(name, id, actor)
+    assertFeature(resource, 'tags')
     if (!resource.actions.includes('update'))
       throw new AdulaError(403, 'E_FORBIDDEN', 'ليس لديك صلاحية لهذا الإجراء')
     await this.resources.access(name, id, actor, 'update')
@@ -455,7 +485,8 @@ export class RecordCollaboration {
     actor: Actor,
     search = ''
   ): Promise<MentionCandidate[]> {
-    await this.resources.access(name, id, actor)
+    const { resource: offering } = await this.resources.access(name, id, actor)
+    assertFeature(offering, 'comments')
     const term = String(search).trim().slice(0, 60)
     const result: MentionCandidate[] = []
     // Readers are filtered per user, so page through candidates until ten readers
@@ -579,8 +610,13 @@ export function followerListeners(
       const module = registry.owner(resource.name)
       return {
         ...followerKey(module, resource.name, event),
-        handle: (domainEvent: DomainEvent, trx: Knex.Transaction) =>
-          collaboration().followerListener(module, resource.name, event).handle(domainEvent, trx),
+        // A resource without `follow` notifies nobody (ADR 063); the listener stays registered.
+        handle: async (domainEvent: DomainEvent, trx: Knex.Transaction) => {
+          if (!hasFeature(resource, 'follow')) return
+          await collaboration()
+            .followerListener(module, resource.name, event)
+            .handle(domainEvent, trx)
+        },
       }
     })
   )

@@ -47,6 +47,24 @@ test.group('Domain model check', () => {
     assert.equal(finding.status, 'pass', finding.message)
   })
 
+  test('a resource that declares features names exactly those in Record features', ({ assert }) => {
+    const declared = [{ name: 'employees', features: ['comments'] }, { name: 'leave_requests' }]
+    const named = model({
+      ...complete,
+      resources: [
+        '| `employees` | employees | Employee | `comments`: decisions on files | 5: first application |',
+        complete.resources[1],
+      ],
+    })
+    assert.equal(assessDomainModel(named, declared).status, 'pass')
+    // Prose without the feature in backticks, or another feature, does not match the definition.
+    const finding = assessDomainModel(model(complete), declared)
+    assert.equal(finding.status, 'fail')
+    assert.include(finding.message, '`employees` declares `comments`')
+    const none = assessDomainModel(named, [{ name: 'employees', features: [] }, declared[1]])
+    assert.include(none.message, '`employees` declares no features')
+  })
+
   test('fails on a registered resource missing from the Resources table', ({ assert }) => {
     const finding = assessDomainModel(
       model({ ...complete, resources: complete.resources.slice(0, 1) }),

@@ -10,7 +10,7 @@ import type { ResourceRegistry } from '../resource/registry.js'
 import type { Field, RecordData, Resource } from '../resource/types.js'
 import { columnName } from '../resource/define_resource.js'
 import { uniqueIgnoresCase } from '../resource/values.js'
-import { AdulaError } from '../admin/errors.js'
+import { AdulaError, assertFeature } from '../admin/errors.js'
 import { notifyWithTemplate } from '../core/message_templates.js'
 import { translate } from '../languages/catalog.js'
 import {
@@ -241,6 +241,8 @@ export class ImportBatches {
     const ability = buildAbility(actor.rules, this.registry.all())
     if (!resource.actions.includes('create') || !ability.can('create', name))
       throw new AdulaError(403, 'E_FORBIDDEN', 'ليس لديك صلاحية الإضافة إلى هذا الكيان')
+    // Template, batch creation and start all pass here (ADR 063).
+    assertFeature(resource, 'import')
     const upsert = mode === 'upsert'
     if (upsert && (!resource.actions.includes('update') || !ability.can('update', name)))
       throw new AdulaError(403, 'E_FORBIDDEN', 'الإضافة أو التحديث يتطلب صلاحية التعديل أيضاً')

@@ -1,4 +1,11 @@
-import type { Action, Field, Label, Scalar, SerializedRecord } from '../resource/types.js'
+import type {
+  Action,
+  Field,
+  Label,
+  RecordFeature,
+  Scalar,
+  SerializedRecord,
+} from '../resource/types.js'
 
 /** A field as it is sent to pages: its key, and a default only when it is a value. */
 type WireField<F> = F extends unknown ? Omit<F, 'default'> & { default?: Scalar | string[] } : never
@@ -66,6 +73,11 @@ export type ResourceDescription = {
    * GET …/print-templates also lists administrator templates.
    */
   printTemplates?: { key: string; label: Label }[]
+  /**
+   * The record features the resource offers (ADR 063); the interface shows only these.
+   * Optional for compatibility with descriptions built by older code: absent means all.
+   */
+  features?: RecordFeature[]
 }
 export type ResourceNavigation = {
   name: string

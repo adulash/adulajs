@@ -630,8 +630,11 @@ export function DataTable({
           </Alert>
         </div>
       )}
-      {/* Saved views belong to the active list; «المحذوفات» has none. */}
-      {!trashed && (resource.searchable || filterable.length > 0) && (
+      {/* Saved views belong to the active list; «المحذوفات» has none. A resource offers them
+          unless it declares features without `savedViews` (ADR 063). */}
+      {!trashed &&
+        (!resource.features || resource.features.includes('savedViews')) &&
+        (resource.searchable || filterable.length > 0) && (
         <SavedViewsBar
           resource={resource}
           views={savedViews}

@@ -14,6 +14,7 @@ import { fromRow, jsonValue, serialize } from '../contracts.js'
 import { resolveActorConditions, type Conditions } from '../../auth/conditions.js'
 import {
   AdulaError,
+  assertFeature,
   forbiddenField,
   invalidCursor,
   invalidFilter,
@@ -483,6 +484,7 @@ function listQuery(
   if (options.search) applySearch(query, resource, options.search, queryable)
   applyFilters(query, resource, options.filters ?? {}, queryable)
   if (options.tag !== undefined && options.tag !== null && options.tag !== '') {
+    assertFeature(resource, 'tags')
     if (typeof options.tag !== 'string' || options.tag.length > 60)
       throw invalidFilter('Invalid tag filter')
     query.whereExists((exists) =>
@@ -529,7 +531,8 @@ export async function tagNames(
   actor: Actor,
   limit: number
 ): Promise<string[]> {
-  const { query } = listQuery(ctx, name, actor, {})
+  const { query, resource } = listQuery(ctx, name, actor, {})
+  assertFeature(resource, 'tags')
   const ids = query.clearSelect().select('r.id')
   const names = await ctx
     .db('taggables as t')

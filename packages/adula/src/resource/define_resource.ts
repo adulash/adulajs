@@ -1,4 +1,5 @@
 import type { Field, Label, Resource, ResourceInput } from './types.js'
+import { RECORD_FEATURES } from './features.js'
 import { assertTitle } from '../admin/record_title.js'
 import { isDynamicDefault } from './dynamic.js'
 import {
@@ -415,6 +416,13 @@ export function defineResource<const F extends Record<string, Field>>(
   }
   assertTitle(input)
   assertPrintTemplates(input)
+  if (input.features !== undefined) {
+    const known = new Set<string>(RECORD_FEATURES)
+    for (const feature of input.features)
+      if (!known.has(feature)) throw new Error(`${input.name}: unknown record feature ${feature}`)
+    if (new Set(input.features).size !== input.features.length)
+      throw new Error(`${input.name}: features lists a feature twice`)
+  }
   if (!input.submittable && input.actions.some((a) => ['submit', 'cancel', 'amend'].includes(a)))
     throw new Error('Document actions require submittable')
   if (input.cancel !== undefined) {

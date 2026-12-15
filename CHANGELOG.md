@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+* Resources choose their record features (#272, ADR 063). `defineResource({ features })`
+  lists the features a resource offers: `comments`, `follow`, `tags`, `assignments`,
+  `history`, `activity`, `print`, `savedViews`, `import` and `export`.
+  - Without `features`, a resource keeps all ten, so existing systems are unchanged.
+  - `describe()` sends `features`, and `exportable` follows `export`. The generated record
+    dialog and list show only the enabled features.
+  - The kit services refuse the others with 404 `E_FEATURE_DISABLED`:
+    `RecordCollaboration`, `Assignments.assign`/`forRecord`, `PrintTemplates`, `SavedViews`,
+    `ImportBatches`, export, the `tag` filter and `ResourceService.activity`. The OpenAPI
+    document omits the import paths of a resource without `import`.
+  - The activity log and field history still record every write.
+  - The `domain.model` doctor check requires the Record features column of a resource that
+    declares `features` to name exactly those.
+  - `RECORD_FEATURES`, `featuresOf` and `hasFeature` are public.
+
 * Administrators add a person without sign-in, activate it by invitation and stop it again
   (#247, ADR 058 §2, §4, §5). `UsersAdmin.createPerson(actorId, { fullName, email? })` adds a
   person with no password (`core.users: create`, deployment-wide; `409 E_PERSON_MIGRATION`

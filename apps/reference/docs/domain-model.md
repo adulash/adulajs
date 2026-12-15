@@ -32,8 +32,8 @@ exists to prove an AdulaJS capability, which the Rung and reason column names.
 
 ## Resources
 
-Record features: resource definitions cannot limit record features yet, so every resource
-shows the defaults.
+Record features: "Defaults" means the resource declares no `features` and shows every record
+feature. A resource that declares `features` (ADR 063) names each one with its reason.
 
 | Resource | Application | Concept | Record features | Rung and reason |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@ shows the defaults.
 | `order_inspections` | orders | Order inspection | Defaults | 4: proves `user` fields and `$actor.id` role conditions. |
 | `order_documents` | orders | Order document | Defaults | 4: proves multiple attachments and preview (ADR 047). |
 | `tasks` | tasks | Task | Defaults | 5: proves a dependent application (`dependsOn: orders`) that references the order. |
-| `leave_requests` | leave_requests | Leave request | Defaults | 5: the end-to-end example scaffolded by `adula:app`; the applicant is a `user` field. |
+| `leave_requests` | leave_requests | Leave request | `comments`: the manager and the applicant settle a request in writing; `history`: shows who changed the dates or the status; `activity`: the request's trail for the applicant; `savedViews`: managers keep views such as pending requests per facility; `export`: payroll receives the approved leaves. No tags, follow, assignments (the manager decides on the request itself), print or import (requests are entered one by one). | 5: the end-to-end example scaffolded by `adula:app`; the applicant is a `user` field. |
 | `supply_categories` | suppliers | Supply category | Defaults | 4: the target of a `manyToMany` field; a lookup cannot carry its own records and rules. |
 | `suppliers` | suppliers | Supplier | Defaults | 5: proves the 2.2 field types (ADR 045). |
 | `supplier_evaluations` | suppliers | Supplier evaluation | Defaults | 4: dated evaluations of a supplier with `scope.from`; a field of the supplier would keep only the latest. |
