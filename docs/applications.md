@@ -162,9 +162,10 @@ under a root are changed by the system administrator alone.
   position is the unit's parent (the new parent for `create`), and a move needs the rule at
   both the old and the new parent. Disabled persons and persons without sign-in never qualify.
   Refusal is `403 E_ORG_STRUCTURE`.
-- A move carries the unit's records into the new branch, so everyone scoped there, the mover
-  included, then reads them. Grant `move` only to roles trusted with both branches below their
-  unit; the activity log records every move with its old and new path.
+- A move never widens what the mover sees (owner's decision 1b): a unit outside the mover's
+  memberships, or whose subtree lies only partly inside them, may not land inside them, since
+  its records would open to the mover (`403 E_ORG_STRUCTURE`, read fresh under the tree lock).
+  Moves that keep or narrow the mover's scope are allowed; the activity log records each move.
 - Only the administrator learns that a unit id does not exist (`404 E_ORG_NOT_FOUND`); anyone
   else gets `403 E_ORG_STRUCTURE`, so a narrow grant cannot probe the tree.
 - `OrgUnitsAdmin.structure(actorId, scope)` returns the units in the actor's scope and in the
@@ -173,9 +174,11 @@ under a root are changed by the system administrator alone.
   `rights(actorId)` returns the `StructureRights` behind it.
 - The reference structure screen `/admin/org-units` sits outside the administrator-only group:
   anyone holding a structural action opens it from the sidebar («الهيكل التنظيمي») and sees
-  only the actions the rule allows. Systems created earlier copy the route group, the
-  `structure` middleware, the controller, the page, the sidebar link in `layouts/workspace.tsx`
-  and the `canManageStructure` shared prop.
+  only the actions the rule allows. When the system requires a second factor for
+  administrators, it also requires it of anyone holding a structural action deployment-wide
+  (owner's decision 2b; `StructureRights.deploymentWide()`); a grant at a unit is not asked.
+  Systems created earlier copy the route group, the `structure` middleware, the controller,
+  the page, the sidebar link in `layouts/workspace.tsx` and the `canManageStructure` shared prop.
 - Out of the box only the system administrator holds the permission, so nothing changes until
   the domain model names the roles. `adula:doctor` warns `org.structure_roles` for a role whose
   structural actions can never apply where it is assigned (no children under its units for

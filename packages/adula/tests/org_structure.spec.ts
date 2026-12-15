@@ -296,4 +296,37 @@ test.group('Who changes the structure (ADR 057 §5)', (group) => {
     assert.equal(await refused(() => units.create(21, unit(FACILITY))), FORBIDDEN)
     assert.equal(await refused(() => units.rename(21, CLINIC, 'اسم')), FORBIDDEN)
   })
+
+  test('a move never widens what the mover sees (owner decision 1b)', async ({ assert }) => {
+    const outside = await units.create(ADMIN, unit(CLINIC, 'مخزن العيادة'))
+    const inside = await units.create(ADMIN, unit(SIBLING, 'مخزن المنشأة الأخرى'))
+    // The region's manager is a member of the sibling facility only.
+    await db('user_org_units').insert({ user_id: AT_REGION, org_unit_id: SIBLING })
+    // A unit outside the mover's scope may not land inside it…
+    assert.equal(await refused(() => units.move(AT_REGION, outside.id, SIBLING)), FORBIDDEN)
+    assert.equal(await refused(() => units.move(AT_REGION, outside.id, inside.id)), FORBIDDEN)
+    // …nor may a unit whose subtree only partly lies in the scope.
+    const holder = await units.create(ADMIN, unit(CLINIC, 'قسم'))
+    const child = await units.create(ADMIN, unit(holder.id, 'وحدة فرعية'))
+    await db('user_org_units').insert({ user_id: AT_REGION, org_unit_id: child.id })
+    assert.equal(await refused(() => units.move(AT_REGION, holder.id, SIBLING)), FORBIDDEN)
+    // Moves that keep or narrow the scope stay allowed.
+    await units.move(AT_REGION, outside.id, FACILITY)
+    await units.move(AT_REGION, inside.id, CLINIC)
+    // Once out of the scope, bringing it back would widen it again.
+    assert.equal(await refused(() => units.move(AT_REGION, inside.id, SIBLING)), FORBIDDEN)
+    // The administrator, a member of no unit here, widens nothing and may move it back.
+    await units.move(ADMIN, inside.id, SIBLING)
+    await db('user_org_units').where('user_id', AT_REGION).delete()
+  })
+
+  test('a deployment-wide structural grant is told apart for the second factor (2b)', async ({
+    assert,
+  }) => {
+    const rights = (actor: number) => units.rights(actor)
+    assert.isTrue(await rights(DEPLOYMENT_WIDE).then((r) => r.deploymentWide()))
+    assert.isTrue(await rights(ADMIN).then((r) => r.deploymentWide()))
+    assert.isFalse(await rights(AT_REGION).then((r) => r.deploymentWide()))
+    assert.isFalse(await rights(CREATE_ALL).then((r) => r.deploymentWide()))
+  })
 })

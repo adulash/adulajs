@@ -62,6 +62,19 @@ export class StructureRights {
   }
 
   /**
+   * Whether the person holds a structural action deployment-wide (not as the administrator).
+   * Owner's decision 2b on ADR 057 §5: such a person enrols a second factor like an
+   * administrator before using the structure screen.
+   */
+  deploymentWide(): boolean {
+    return this.grants.some((grant) => {
+      if (grant.path !== null) return false
+      const ability = buildAbility(grant.rules)
+      return STRUCTURE_ACTIONS.some((action) => ability.can(action, STRUCTURE_SUBJECT))
+    })
+  }
+
+  /**
    * The paths whose subtrees the person may change: null for the whole tree (the
    * administrator or a deployment-wide grant), else the units of their assignments.
    */

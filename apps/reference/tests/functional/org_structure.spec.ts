@@ -5,6 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import { OrgUnitsAdmin } from 'adula'
 import User from '#models/user'
 import { adula } from '#services/adula'
+import { enrolTwoFactor, requireTwoFactorForAdministrators } from '#tests/helpers/two_factor'
 
 /**
  * The structure screen outside the administrator-only group (ADR 057 §5): a regional manager
@@ -143,5 +144,39 @@ test.group('Who changes the structure over HTTP (ADR 057 §5)', (group) => {
     })
     denied.assertStatus(403)
     assert.equal(denied.body().error.code, 'E_FORBIDDEN')
+  })
+
+  test('a deployment-wide structural grant needs the second factor (owner decision 2b)', async ({
+    client: http,
+    assert,
+  }) => {
+    const designer = await User.create({
+      fullName: 'مصمم الهيكل',
+      email: `designer-${unique}@example.test`,
+      password,
+    })
+    const [role] = await knex()('roles')
+      .insert({ name: `designers-${unique}` })
+      .returning('id')
+    await knex()('role_rules').insert({
+      role_id: role.id,
+      subject: 'core.org_units',
+      action: 'move',
+    })
+    await knex()('user_roles').insert({ user_id: designer.id, role_id: role.id })
+    const restore = await requireTwoFactorForAdministrators(true)
+    try {
+      const refused = await asJson(http.get('/admin/org-units').loginAs(designer))
+      refused.assertStatus(403)
+      assert.equal(refused.body().error.code, 'E_TWO_FACTOR_REQUIRED')
+      // A grant at a unit is not deployment-wide: the regional manager is not asked.
+      const regionalPage = await asJson(http.get('/admin/org-units').loginAs(regional))
+      regionalPage.assertStatus(200)
+      await enrolTwoFactor(designer.id)
+      const enrolled = await asJson(http.get('/admin/org-units').loginAs(designer))
+      enrolled.assertStatus(200)
+    } finally {
+      await restore()
+    }
   })
 })
