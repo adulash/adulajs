@@ -123,6 +123,9 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await section.locator('tbody tr').first().getByRole('link').click()
     await page.waitForURL(/\/resources\/supplier_evaluations\/\d+$/)
     await page.assertVisible(page.getByText(notes.at(-1)!, { exact: true }))
+    // The evaluation's deferred props settle first: a late answer racing Back is the «رجوع»
+    // test's case, not this one.
+    await page.waitForLoadState('networkidle')
 
     await page.goBack()
     await section.waitFor()
@@ -145,7 +148,7 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await theme('light')
     await browserContext.loginAs(evaluator.user)
     const page = await visit(`/resources/suppliers?search=${encodeURIComponent(supplierName)}`)
-    await page.getByRole('link', { name: supplierName, exact: true }).first().click()
+    await page.getByRole('link', { name: `عرض السجل ${supplierId}`, exact: true }).click()
     await page.waitForURL(new RegExp(`/resources/suppliers/${supplierId}$`))
     const section = page.getByRole('dialog').getByRole('region', { name: 'التقييمات', exact: true })
     await section.waitFor()
