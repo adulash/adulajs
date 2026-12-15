@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Agents keep units and persons in core (#254, ADR 057 §8, ADR 058 §7). The managed AGENTS
+  block gains rule 22: no application stores a unit's type, name, parent or code, nor a
+  person's name, e-mail or sign-in, nor builds a parallel units or people table; it uses
+  `orgUnit`, `orgUnitId`, `orgUnitProfile`, `user` and `personProfile`, never adds a column to
+  `org_units`, and changes the structure through `OrgUnitsAdmin` with roles named in the domain
+  model. The `schema-review` and `module-review` skills make a violation a blocking finding.
+  `docs/resources.md` and its Arabic version list `orgUnitProfile` and `personProfile`, and
+  GAPS.md records closing a unit that has history. Existing systems receive the rule and the
+  skills with `node ace adula:upgrade`.
 * Applications attach their own data to a person (#253, ADR 058 §7). A resource declared
   `personProfile: true` gets a required `person` user field (first in list, form and show),
   one live record per person (a partial unique index created by the create-migration or added

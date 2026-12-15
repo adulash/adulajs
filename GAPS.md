@@ -15,6 +15,10 @@ in [docs/implementation-status.md](docs/implementation-status.md); what changed 
 * `adula:resource:migration` never changes a column type and does not update the search
   vector: those changes need a hand-written expand/contract migration.
 
+* A unit that has history cannot be closed: deletion is refused while anything refers to it
+  (records, profiles, `orgUnit` values), and there is no "closed" state that keeps the unit
+  and its history but hides it from pickers and creation (ADR 057 §6).
+
 ## Lists and data
 
 * Exports above 5000 rows are refused; there is no background export job yet.

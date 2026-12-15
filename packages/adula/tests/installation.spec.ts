@@ -38,6 +38,19 @@ test.group('Independent installation contracts', () => {
       assert.match(lock.skills[path], /^[a-f0-9]{64}$/)
       assert.match(await readFile(join(root, path), 'utf8'), new RegExp(`name: ${reviewer}-review`))
     }
+    // Units and persons stay in core (ADR 057 §8, ADR 058 §7): the managed rule and the
+    // schema and module reviews that enforce it reach every system.
+    for (const term of ['orgUnitProfile', 'personProfile', '`orgUnit`', '`org_units`'])
+      assert.include(managedRules(installed), term)
+    assert.include(managedRules(installed), "a person's name, e-mail or sign-in")
+    for (const reviewer of ['schema', 'module']) {
+      const skill = await readFile(
+        join(root, `.agents/skills/adula-${reviewer}-review/SKILL.md`),
+        'utf8'
+      )
+      assert.include(skill, 'personProfile')
+      assert.include(skill, 'A column added to `org_units` is a blocking finding')
+    }
     // The domain architect and its independent reviewer own docs/domain-model.md (#214).
     for (const skill of ['domain-architect', 'domain-review']) {
       const path = `.agents/skills/adula-${skill}/SKILL.md`
