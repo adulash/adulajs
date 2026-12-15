@@ -71,7 +71,11 @@ A rejected approval leaves nothing published; merge a later bump to try again.
 tooling tests, audit), `tests` (`pnpm test:nonbrowser`), `packages` (consumer, genuine
 upgrade from the newest earlier published version, creator, archive checks) and the
 browser suite in four shards for each theme (`pnpm test:browser:shard --shard=k/4`). The
-`check` job is the single required status. Locally, `pnpm test` still runs everything in
+`check` job is the single required status. `main` merges through a merge queue: `ci.yml`
+also runs on `merge_group`, testing each queued pull request on top of main and the ones
+ahead of it, so a pull request is not rebased and rerun after every other merge. The browser
+and packages jobs cache Chromium per Playwright version, and the pnpm store is cached by
+`setup-node`. Locally, `pnpm test` still runs everything in
 one go.
 
 ## What the checks guarantee

@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue tests each group on top of main, so a pull request need not be rebased
+  # and rerun after every other merge; `check` stays the one required status.
+  merge_group:
   workflow_call:
     inputs:
       ref:
@@ -103,8 +106,23 @@ jobs:
           /usr/lib/postgresql/17/bin/pg_dump --version
           /usr/lib/postgresql/17/bin/pg_restore --version
       - run: pnpm install --frozen-lockfile
-      - if: matrix.suite == 'browser' || matrix.suite == 'packages'
+      # Chromium is cached per Playwright version; its system libraries still come from apt.
+      - name: Read the Playwright version
+        id: playwright
+        if: matrix.suite == 'browser' || matrix.suite == 'packages'
+        shell: bash
+        run: echo "version=$(node -p "JSON.parse(require('fs').readFileSync('apps/reference/node_modules/playwright/package.json', 'utf8')).version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browsers
+        id: playwright-cache
+        if: matrix.suite == 'browser' || matrix.suite == 'packages'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-shell
+      - if: (matrix.suite == 'browser' || matrix.suite == 'packages') && steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --filter @adula/reference exec playwright install --with-deps chromium --only-shell
+      - if: (matrix.suite == 'browser' || matrix.suite == 'packages') && steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @adula/reference exec playwright install-deps chromium
       - run: pnpm build
 
       # static: types, API contract, lint, boundaries, release tooling and the dependency audit.
