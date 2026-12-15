@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-* CI runs on `merge_group`, so `main` can merge through a merge queue instead of rebasing and
-  rerunning every open pull request after each merge, and the browser and packages jobs cache
+* CI also runs on `merge_group`, ready for a merge queue once the repository can enable one
+  (merging still updates the branch and reruns the checks), and the browser and packages jobs cache
   Chromium per Playwright version (docs/releasing.md).
 * Administrators add a person without sign-in, activate it by invitation and stop it again
   (#247, ADR 058 §2, §4, §5). `UsersAdmin.createPerson(actorId, { fullName, email? })` adds a
