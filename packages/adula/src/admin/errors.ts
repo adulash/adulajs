@@ -6,6 +6,8 @@ import {
   translate,
   type MessageParams,
 } from '../languages/catalog.js'
+import type { RecordFeature, Resource } from '../resource/types.js'
+import { hasFeature } from '../resource/features.js'
 
 /**
  * A refusal the caller can act on. The message is Arabic text from the catalog
@@ -97,6 +99,12 @@ export function forbiddenAction() {
 /** 404 E_NOT_FOUND: a record (by default) or another target outside the actor's reach. */
 export function notFound(message = 'السجل غير موجود') {
   return new AdulaError(404, 'E_NOT_FOUND', message)
+}
+
+/** Refuses a record feature the resource does not offer (ADR 063): 404 E_FEATURE_DISABLED. */
+export function assertFeature(resource: Pick<Resource, 'features'>, feature: RecordFeature) {
+  if (!hasFeature(resource, feature))
+    throw new AdulaError(404, 'E_FEATURE_DISABLED', 'هذه الميزة غير مفعّلة في هذا الكيان')
 }
 
 /** 403 E_FIELD_FORBIDDEN: a field the actor may not read, query or write. */

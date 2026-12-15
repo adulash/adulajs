@@ -14,7 +14,7 @@ import type {
   Resource,
   SerializedRecord,
 } from '../resource/types.js'
-import { AdulaError } from '../admin/errors.js'
+import { AdulaError, assertFeature } from '../admin/errors.js'
 import { logActivity } from '../core/activity.js'
 import { sanitizePrintHtml } from '../core/html_sanitizer.js'
 import {
@@ -994,7 +994,7 @@ export class PrintTemplates {
    * name and helper is checked against the resource. Returns the stored form.
    */
   validate(name: string, input: PrintTemplateInput): PrintTemplateDraft {
-    this.resource(name)
+    assertFeature(this.resource(name), 'print')
     const draft = draftOf(input)
     const schema = printSchema(this.registry, name)
     const body = sanitizePrintHtml(draft.body)
@@ -1111,6 +1111,7 @@ export class PrintTemplates {
   ): Promise<PrintTemplateOption[]> {
     const resource = this.resource(name)
     resources.describe(name, actor)
+    assertFeature(resource, 'print')
     const custom = await this.db('print_templates')
       .where({ resource: name, active: true })
       .orderBy('label')
@@ -1196,6 +1197,7 @@ export class PrintTemplates {
     options: PrintOptions & { template?: string }
   ): Promise<PrintedDocument> {
     const resource = this.resource(name)
+    assertFeature(resource, 'print')
     const key = options.template || DEFAULT_PRINT_TEMPLATE
     let html: string
     let template: PrintedDocument['template']
@@ -1288,6 +1290,7 @@ export class PrintTemplates {
     template: PrintedDocument['template'],
     format: 'html' | 'pdf'
   ) {
+    assertFeature(this.resource(name), 'print')
     await logActivity(this.db, {
       resource: name,
       recordId: id,

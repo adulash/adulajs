@@ -51,6 +51,9 @@ All three share one version and are published together from a `v<version>` tag
   settings, sessions, impersonation with audit, activity log, runtime health, setup center.
 * Collaboration: comments with mentions, followers, tags, field history, assignments and
   one "My tasks" page for tasks and approvals.
+* Record features (ADR 063): `features` on a resource lists the comments, follow, tags,
+  assignments, history, activity, print, saved views, import and export it offers; the
+  interface shows only those and the services refuse the rest (404 `E_FEATURE_DISABLED`).
 * Per-user interface preferences (ADR 049): `definePreference`/`UserPreferences` on the
   settings table, `PUT`/`DELETE /account/preferences/:key`, shared `preferences` prop.
 * Notifications: message templates editable by administrators, in-app inbox with realtime

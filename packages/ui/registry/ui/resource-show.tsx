@@ -3,6 +3,7 @@ import { Link } from '@adonisjs/inertia/react'
 import { History, Pencil, Plus } from 'lucide-react'
 import type {
   RelatedSection,
+  RecordFeature,
   ResourceActivity,
   ResourceChildren as Children,
   ResourceDescription,
@@ -80,6 +81,8 @@ export function ResourceShow({
   const { calendar } = useUiPreferences()
   const { t, label } = useMessages()
   const base = `/resources/${resource.name}/${result.data.id}`
+  // The record features the resource offers (ADR 063); every one when it declares none.
+  const offers = (feature: RecordFeature) => !resource.features || resource.features.includes(feature)
   const fields = resource.fields.filter(
     (field) =>
       resource.show.includes(field.key) &&
@@ -108,7 +111,7 @@ export function ResourceShow({
       )}
       <RecordFooter>
         <div className="me-auto flex flex-wrap items-center gap-2">
-          <RecordPrint resource={resource.name} id={result.data.id as number} />
+          {offers('print') && <RecordPrint resource={resource.name} id={result.data.id as number} />}
           <ResourceActions
             resource={resource.name}
             id={result.data.id as number}
@@ -271,70 +274,76 @@ export function ResourceShow({
       {resource.submittable && (
         <RecordWorkflows resource={resource.name} id={result.data.id as number} />
       )}
-      <RecordAssignments
-        resource={resource.name}
-        id={result.data.id as number}
-        canAssign={Boolean(result.permissions.update)}
-      />
-      <RecordCollaboration resource={resource} id={result.data.id as number} />
-      <Deferred data="activity" fallback={<SectionSkeleton title={t('سجل النشاط')} rows={4} />}>
-        <section aria-label={t('سجل النشاط')} className="rounded-xl border bg-card">
-          <div className="flex items-center gap-2 border-b px-7 py-4">
-            <History size={16} className="text-muted-foreground" />
-            <h2 className="text-sm font-semibold">{t('سجل النشاط')}</h2>
-            <span className="ms-auto text-xs text-muted-foreground">
-              {t('آخر {count} إجراء', { count: activity?.length ?? 0 })}
-            </span>
-          </div>
-          {activity?.length ? (
-            <ol className="divide-y">
-              {activity.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-7 py-3 text-sm"
-                >
-                  <span className="font-medium">
-                    {activityLabels[entry.action] ? t(activityLabels[entry.action]) : entry.action}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                    {entry.actorId ? (
-                      <UserAvatar
-                        user={{
-                          id: entry.actorId,
-                          name: entry.actorName,
-                          avatarUrl: entry.actorAvatarUrl,
-                        }}
-                        size="xs"
-                      />
-                    ) : null}
-                    {entry.actorName ?? t('مستخدم #{id}', { id: String(entry.actorId) })}
-                  </span>
-                  <time
-                    dateTime={entry.createdAt}
-                    className="text-xs text-muted-foreground tabular-nums"
+      {offers('assignments') && (
+        <RecordAssignments
+          resource={resource.name}
+          id={result.data.id as number}
+          canAssign={Boolean(result.permissions.update)}
+        />
+      )}
+      {(['comments', 'follow', 'tags', 'history'] as const).some(offers) && (
+        <RecordCollaboration resource={resource} id={result.data.id as number} />
+      )}
+      {offers('activity') && (
+        <Deferred data="activity" fallback={<SectionSkeleton title={t('سجل النشاط')} rows={4} />}>
+          <section aria-label={t('سجل النشاط')} className="rounded-xl border bg-card">
+            <div className="flex items-center gap-2 border-b px-7 py-4">
+              <History size={16} className="text-muted-foreground" />
+              <h2 className="text-sm font-semibold">{t('سجل النشاط')}</h2>
+              <span className="ms-auto text-xs text-muted-foreground">
+                {t('آخر {count} إجراء', { count: activity?.length ?? 0 })}
+              </span>
+            </div>
+            {activity?.length ? (
+              <ol className="divide-y">
+                {activity.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-7 py-3 text-sm"
                   >
-                    {formatDatetime(entry.createdAt, calendar)}
-                  </time>
-                  {entry.reason && (
-                    <span className="basis-full break-words text-xs text-muted-foreground">
-                      {t('السبب: {reason}', { reason: entry.reason })}
+                    <span className="font-medium">
+                      {activityLabels[entry.action] ? t(activityLabels[entry.action]) : entry.action}
                     </span>
-                  )}
-                  {entry.fields.length > 0 && (
-                    <span className="basis-full text-xs text-muted-foreground">
-                      {t('الحقول: {fields}', {
-                        fields: entry.fields.map(fieldLabel).join(t('، ')),
-                      })}
+                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {entry.actorId ? (
+                        <UserAvatar
+                          user={{
+                            id: entry.actorId,
+                            name: entry.actorName,
+                            avatarUrl: entry.actorAvatarUrl,
+                          }}
+                          size="xs"
+                        />
+                      ) : null}
+                      {entry.actorName ?? t('مستخدم #{id}', { id: String(entry.actorId) })}
                     </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="px-7 py-6 text-xs text-muted-foreground">{t('لا يوجد نشاط مسجل بعد.')}</p>
-          )}
-        </section>
-      </Deferred>
+                    <time
+                      dateTime={entry.createdAt}
+                      className="text-xs text-muted-foreground tabular-nums"
+                    >
+                      {formatDatetime(entry.createdAt, calendar)}
+                    </time>
+                    {entry.reason && (
+                      <span className="basis-full break-words text-xs text-muted-foreground">
+                        {t('السبب: {reason}', { reason: entry.reason })}
+                      </span>
+                    )}
+                    {entry.fields.length > 0 && (
+                      <span className="basis-full text-xs text-muted-foreground">
+                        {t('الحقول: {fields}', {
+                          fields: entry.fields.map(fieldLabel).join(t('، ')),
+                        })}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="px-7 py-6 text-xs text-muted-foreground">{t('لا يوجد نشاط مسجل بعد.')}</p>
+            )}
+          </section>
+        </Deferred>
+      )}
     </div>
   )
 }

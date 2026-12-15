@@ -71,11 +71,18 @@ choice to the owner in plain words.
 
 ## 4. Record features
 
-Decide the record features of each new resource (comments, following and tags, assignment,
-change history, activity panel, print, saved views, import and export) by need, not because
-they exist, so users are not distracted. Write the reason for each enabled feature in the
-Resources table. When an existing system is upgraded, review its current resources and record
-their features the same way.
+Decide the record features of each new resource by need, not because they exist, so users
+are not distracted. Declare them with `features` in `defineResource` (ADR 063). The keys are:
+
+- `comments`, `follow` and `tags`;
+- `assignments`;
+- `history` (change history) and `activity` (activity panel);
+- `print`, `savedViews`, `import` and `export`.
+
+In the Resources table, name each declared feature in backticks with its reason. The
+`domain.model` doctor check compares that column with the definition. A resource without
+`features` keeps every feature and is written "Defaults". When an existing system is upgraded,
+review its current resources, declare their features and record the reasons the same way.
 
 ## 5. Owner approval and attribution
 

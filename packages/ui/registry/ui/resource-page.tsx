@@ -408,7 +408,10 @@ export function ResourcePage({
           </div>
           {canCreate && (
             <div className="flex flex-wrap gap-2">
-              <ResourceImport resource={name} label={label} />
+              {/* Only a resource that offers import (ADR 063); every one when it declares none. */}
+              {(!view.resource.features || view.resource.features.includes('import')) && (
+                <ResourceImport resource={name} label={label} />
+              )}
               <Button asChild>
                 <Link
                   href={`/resources/${name}/create`}

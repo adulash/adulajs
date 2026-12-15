@@ -456,6 +456,26 @@ handle them; it runs before the check). Inline lines are part of their document 
 count. A record whose belongsTo parent is deleted cannot be restored (409
 `E_PARENT_DELETED` naming the field): restore the parent first.
 
+## Record features
+
+`features` lists the record features a resource offers (ADR 063). The keys are:
+
+- `comments`, `follow` and `tags`;
+- `assignments`;
+- `history`: the field change history;
+- `activity`: the activity panel;
+- `print`, `savedViews`, `import` and `export`.
+
+The generated list and record dialog show only these. The services refuse the others with 404 `E_FEATURE_DISABLED`, whatever route reaches them.
+
+Without `features`, a resource offers all ten. `features: []` offers none. The activity log records every write either way.
+
+```ts
+features: ['comments', 'history', 'activity', 'savedViews', 'export'],
+```
+
+The domain architect chooses each resource's features by need. For a resource that declares `features`, the Record features column of `docs/domain-model.md` names each one in backticks with its reason, and `adula:doctor` (`domain.model`) checks that the column matches the definition.
+
 ## Print templates
 
 `printTemplates` declares printable layouts with the resource (ADR 048). The record page's

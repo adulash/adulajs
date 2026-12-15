@@ -7,7 +7,7 @@ import type {
   SerializedRecord,
 } from '../../resource/types.js'
 import type { Actor } from '../../auth/ability.js'
-import { AdulaError } from '../errors.js'
+import { AdulaError, assertFeature } from '../errors.js'
 import { labelText, translate } from '../../languages/catalog.js'
 import { logActivity } from '../../core/activity.js'
 import { countUpTo, list, type ListOptions } from './query.js'
@@ -68,7 +68,9 @@ async function collectExport(
   options: ExportOptions
 ): Promise<CollectedExport> {
   const resource = ctx.registry.get(name)
+  // describe() authorizes the reader first, so the refusal says nothing to an outsider.
   const description = describe(ctx, name, actor)
+  assertFeature(resource, 'export')
   const readable = new Map(description.fields.map((field) => [field.key, field]))
   // Hidden fields are left out, not blanked; inline children have no single value.
   const keys = description.list.filter(

@@ -1,4 +1,5 @@
 import { buildAbility, type Actor, type AdulaAbility } from '../auth/ability.js'
+import { hasFeature } from '../resource/features.js'
 import { canQueryField, fieldLevel } from '../admin/resource/shared.js'
 import type { ResourceRegistry } from '../resource/registry.js'
 import type { Field, Resource } from '../resource/types.js'
@@ -451,7 +452,10 @@ export function openApiDocument(
           { name: 'search', in: 'query', schema: { type: 'string' } },
           { name: 'sort', in: 'query', schema: { enum: sortable } },
           { name: 'direction', in: 'query', schema: { enum: ['asc', 'desc'] } },
-          { name: 'tag', in: 'query', schema: { type: 'string' } },
+          // The tag filter exists only on a resource that offers tags (ADR 063).
+          ...(hasFeature(resource, 'tags')
+            ? [{ name: 'tag', in: 'query', schema: { type: 'string' } }]
+            : []),
           {
             name: 'estimate',
             in: 'query',
@@ -630,8 +634,9 @@ export function openApiDocument(
         },
       }
     // Imports save each row through the same create (and, on upsert, update) authorization
-    // as ImportBatches.targets; upsert matches on a unique importable field.
-    if (allowed.has('create')) {
+    // as ImportBatches.targets; upsert matches on a unique importable field. A resource
+    // without the `import` feature has no import paths (ADR 063).
+    if (allowed.has('create') && hasFeature(resource, 'import')) {
       importable = true
       const matchFields = resource.form.filter(
         (key) =>

@@ -7,6 +7,7 @@ import {
   OrgUnitsAdmin,
   UserInvitations,
   buildAbility,
+  hasFeature,
   isBackupStale,
 } from 'adula'
 import { IMPERSONATOR_KEY, adula, requestActor } from '#services/adula'
@@ -45,14 +46,19 @@ async function openTasks(userId: number): Promise<number | null> {
   }
 }
 
-/** Whether the actor can create any resource, which is what importing needs. */
+/** Whether the actor can create any resource that offers import (ADR 063). */
 async function canImport(userId: number) {
   const runtime = adula()
   const actor = await runtime.actors.load(userId)
   const ability = buildAbility(actor.rules, runtime.registry.all())
   return runtime.registry
     .all()
-    .some((resource) => resource.actions.includes('create') && ability.can('create', resource.name))
+    .some(
+      (resource) =>
+        hasFeature(resource, 'import') &&
+        resource.actions.includes('create') &&
+        ability.can('create', resource.name)
+    )
 }
 
 /** Shell props for every Inertia page: navigation signals, backup bar, bell and impersonation. */

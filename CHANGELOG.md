@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+* Resources choose their record features (#272, ADR 063). `defineResource({ features })`
+  lists the features a resource offers: `comments`, `follow`, `tags`, `assignments`,
+  `history`, `activity`, `print`, `savedViews`, `import` and `export`.
+  - Without `features`, a resource keeps all ten, so existing systems are unchanged.
+  - `describe()` sends `features`, and `exportable` follows `export`. The generated record
+    dialog and list show only the enabled features.
+  - The kit services refuse the others with 404 `E_FEATURE_DISABLED`:
+    `RecordCollaboration`, `Assignments.assign`/`forRecord`, `PrintTemplates`, `SavedViews`,
+    `ImportBatches`, export, the `tag` filter and `ResourceService.activity`. The OpenAPI
+    document omits the import paths of a resource without `import`.
+  - The activity log and field history still record every write.
+  - The `domain.model` doctor check requires the Record features column of a resource that
+    declares `features` to name exactly those.
+  - `RECORD_FEATURES`, `featuresOf` and `hasFeature` are public.
+
 * The structure screen no longer offers a move the server refuses under the owner's decision
   1b (#249): `OrgUnitsAdmin.structure` marks each unit `inScope` (inside the reader's
   memberships), and a unit outside the scope lists no target inside it. Systems created

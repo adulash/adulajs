@@ -141,6 +141,7 @@ export const arabicMessages: Readonly<Record<string, string>> = Object.freeze({
   'errors.E_TEMPLATE_SUBJECT': 'العنوان مطلوب ولا يتجاوز 200 حرف',
   'errors.E_TEMPLATE_BODY': 'نص الرسالة مطلوب ولا يتجاوز 4000 حرف',
   'errors.E_TEMPLATE_NOT_FOUND': 'القالب غير موجود',
+  'errors.E_FEATURE_DISABLED': 'هذه الميزة غير مفعّلة في هذا الكيان',
   'errors.E_NOTIFICATION_NOT_FOUND': 'الإشعار غير موجود',
   'errors.E_ORG_NOT_FOUND': 'الوحدة الأم غير موجودة',
   'errors.E_ORG_HAS_CHILDREN': 'انقل الوحدات الفرعية أولاً',

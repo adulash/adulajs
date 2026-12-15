@@ -2,7 +2,8 @@ import type { Knex } from 'knex'
 import type { ResourceRegistry } from '../resource/registry.js'
 import type { Resource } from '../resource/types.js'
 import { buildAbility, type Actor, type AdulaAbility } from '../auth/ability.js'
-import { AdulaError } from '../admin/errors.js'
+import { AdulaError, assertFeature } from '../admin/errors.js'
+import { hasFeature } from '../resource/features.js'
 import { canQueryField } from '../admin/resource_service.js'
 import { logActivity } from './activity.js'
 import { ActorStore } from '../auth/actor_store.js'
@@ -61,6 +62,8 @@ export class SavedViews {
 
   async list(name: string, actor: Actor): Promise<SavedView[]> {
     const { resource, ability } = this.authorize(name, actor)
+    // A resource without saved views lists none (ADR 063); stored rows stay for re-enabling.
+    if (!hasFeature(resource, 'savedViews')) return []
     // Own views first, so colleagues' shared views can never crowd them out.
     const rows = await this.db('saved_views')
       .where('resource', resource.name)
@@ -112,6 +115,7 @@ export class SavedViews {
     input: { name: string; query: unknown; shared?: boolean }
   ): Promise<SavedView> {
     const { resource, ability } = this.authorize(name, actor)
+    assertFeature(resource, 'savedViews')
     const label = typeof input.name === 'string' ? input.name.trim() : ''
     if (!label || label.length > NAME_LIMIT)
       throw new AdulaError(422, 'E_VIEW_NAME', 'اسم العرض مطلوب ولا يتجاوز 60 حرفاً')

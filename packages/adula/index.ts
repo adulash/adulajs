@@ -1,4 +1,5 @@
 export { defineResource, columnName, joinTable } from './src/resource/define_resource.js'
+export { RECORD_FEATURES, featuresOf, hasFeature } from './src/resource/features.js'
 export { configure } from './configure.js'
 export { withAdulaDatabase } from './src/database/configure.js'
 export { createResourceController } from './src/admin/controller.js'
