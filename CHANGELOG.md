@@ -17,6 +17,19 @@
     declares `features` to name exactly those.
   - `RECORD_FEATURES`, `featuresOf` and `hasFeature` are public.
 
+* The structure screen no longer offers a move the server refuses under the owner's decision
+  1b (#249): `OrgUnitsAdmin.structure` marks each unit `inScope` (inside the reader's
+  memberships), and a unit outside the scope lists no target inside it. Systems created
+  earlier copy `inertia/pages/admin/org_units/index.tsx`.
+* Agents keep units and persons in core (#254, ADR 057 §8, ADR 058 §7). The managed AGENTS
+  block gains rule 22: no application stores a unit's type, name, parent or code, nor a
+  person's name, e-mail or sign-in, nor builds a parallel units or people table; it uses
+  `orgUnit`, `orgUnitId`, `orgUnitProfile`, `user` and `personProfile`, never adds a column to
+  `org_units`, and changes the structure through `OrgUnitsAdmin` with roles named in the domain
+  model. The `schema-review` and `module-review` skills make a violation a blocking finding.
+  `docs/resources.md` and its Arabic version list `orgUnitProfile` and `personProfile`, and
+  GAPS.md records closing a unit that has history. Existing systems receive the rule and the
+  skills with `node ace adula:upgrade`.
 * The structural rule is hardened by the owner's decisions on its security review (ADR 057
   §5 addendum). A move that would widen what the mover sees (a unit outside the mover's
   memberships landing inside them) is refused with `403 E_ORG_STRUCTURE`, and the structure

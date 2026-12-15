@@ -357,6 +357,8 @@ records, ability)` first; an unloaded or stale link makes the check throw rather
 | `fields`, `list`, `form`, `show`, `serialize`, `hidden`, `title` | Field definitions and the keys each surface uses. `title` names the record in relations, pickers, tasks and approvals. |
 | `defaultSort` | The list's order when the user has chosen none, for example `{ field: 'code', direction: 'asc' }` (`id` or a sortable field; ascending unless given; ties by id in the same direction). Without it, lists, exports and the API list show the newest first: `created_at` descending, then `id` descending. A sort the user picks always wins. |
 | `unique` | Composite unique combinations, for example `[['orgUnitId', 'code']]`: a partial unique index over live rows (not cancelled documents on a submittable resource) per combination that treats NULLs as equal (`NULLS NOT DISTINCT`: two rows with the same code and both empty in another member conflict). Adding a combination with `adula:resource:migration` fails while live rows already repeat it, null members included: correct those rows first. Each needs two or more distinct stored fields; `orgUnitId` is allowed on a scoped resource (a code unique per unit). |
+| `orgUnitProfile` | `{ types? }`: the resource is an application's profile of an organization unit, one live record per unit, its unit fixed after create; structural keys (`name`, `type`, `code`, `parent` …) are refused. See [Unit profiles](applications.md#unit-profiles). |
+| `personProfile` | `true`: the resource is an application's profile of a person, with a required `person` user field, one live record per person, the person fixed after create; identity keys (`name`, `fullName`, `email`, `password`, `phone`, `disabledAt`) are refused. See [Person profiles](applications.md#person-profiles). |
 | `submittable`, `version` | Draft/submit/cancel/amend-by-copy; optimistic versions (default with submittable). |
 | `actions` | `view`, `create`, `update`, `delete`, and `submit`, `cancel`, `amend` when submittable. |
 | `cancel` | On a submittable resource, `{ requireReason: true, reasonField: 'cancelReason' }`: a cancel without `{ reason }` is 422 `E_VALIDATION_ERROR` on the `reason` field (`errors: [{ field: 'reason', message, rule }]`), as is a reason that is not text or is too long; the reason is stored in the named `string` or `text` field (not copied by amend) and shown with the activity entry (only to viewers who may read that field). The resource description carries `requireCancelReason`, so the cancel dialog marks «سبب الإلغاء» required (or optional) and shows a refusal under it. Bulk cancel asks once and stores the same reason with every selected row; a required reason left empty is refused before any row runs. Cancel exists only on submittable resources, so these options apply there only. |
@@ -368,6 +370,12 @@ records, ability)` first; an unloaded or stale link makes the check throw rather
 `defineResource` refuses invalid definitions with a message naming the field: an invalid
 pattern, duplicate option values, a non-canonical default, `visibleWhen` naming an unknown
 field or using a non-canonical value, unknown unique keys. `customFields` was removed and is refused.
+
+A unit's type, name, parent and code, and a person's name, e-mail and sign-in, live in core
+only. An application references them (`orgUnit`, `orgUnitId`, `user`) and keeps its own data
+about them in a unit or person profile; it never copies them, adds a column to `org_units` or
+builds its own units or people table (the managed AGENTS rule 22, checked by the schema and
+module reviews).
 
 ## Validation
 

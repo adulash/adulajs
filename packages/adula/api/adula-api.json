@@ -2186,7 +2186,7 @@
     },
     "StructureNode": {
       "kind": "TypeAliasDeclaration",
-      "type": "OrgUnitNode & { actions: (\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\")[]; childActions: (\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\")[]; }"
+      "type": "OrgUnitNode & { actions: (\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\")[]; childActions: (\"create\" | \"delete\" | \"code\" | \"rename\" | \"retype\" | \"move\")[]; inScope: boolean; }"
     },
     "structureRights": {
       "kind": "FunctionDeclaration",

@@ -302,6 +302,14 @@ test.group('Who changes the structure (ADR 057 §5)', (group) => {
     const inside = await units.create(ADMIN, unit(SIBLING, 'مخزن المنشأة الأخرى'))
     // The region's manager is a member of the sibling facility only.
     await db('user_org_units').insert({ user_id: AT_REGION, org_unit_id: SIBLING })
+    // The screen marks which units lie in the mover's scope, so it never offers a move of a
+    // unit from outside it to a target inside it.
+    const screen = (await units.structure(AT_REGION, 'all'))!
+    const inScope = (id: number) => screen.units.find((entry) => entry.id === id)!.inScope
+    assert.isTrue(inScope(SIBLING))
+    assert.isTrue(inScope(inside.id))
+    assert.isFalse(inScope(CLINIC))
+    assert.isFalse(inScope(outside.id))
     // A unit outside the mover's scope may not land inside it…
     assert.equal(await refused(() => units.move(AT_REGION, outside.id, SIBLING)), FORBIDDEN)
     assert.equal(await refused(() => units.move(AT_REGION, outside.id, inside.id)), FORBIDDEN)
