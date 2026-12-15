@@ -180,6 +180,8 @@ export type ResourceTableDefinition = Pick<
   unique?: readonly (readonly string[])[]
   /** A unit profile (ADR 057 §2): one live record per unit. */
   orgUnitProfile?: object
+  /** A person profile (ADR 058 §7): one live record per person. */
+  personProfile?: boolean
 }
 /** One column of a resource table; `type` is PostgreSQL's format_type() spelling. */
 export type ResourceColumn = {
@@ -389,6 +391,14 @@ export function resourceSchema(resource: ResourceTableDefinition): ResourceSchem
       name: indexName(`${table}_org_unit_id_active_unique`),
       columns: ['org_unit_id'],
       fields: ['orgUnitId'],
+      excludeCancelled: Boolean(resource.submittable),
+    })
+  // A declared `person` that is already unique keeps its own index (the same name).
+  if (resource.personProfile && resource.fields.person && !resource.fields.person.unique)
+    unique.push({
+      name: indexName(`${table}_${identifier(columnOf('person'))}_active_unique`),
+      columns: [identifier(columnOf('person'))],
+      fields: ['person'],
       excludeCancelled: Boolean(resource.submittable),
     })
   for (const keys of resource.unique ?? []) {

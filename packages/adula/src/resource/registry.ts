@@ -212,6 +212,10 @@ export class ResourceRegistry {
   orgUnitProfiles() {
     return this.all().filter((resource) => resource.orgUnitProfile !== undefined)
   }
+  /** Resources declared `personProfile: true` (ADR 058 §7), in registration order. */
+  personProfiles() {
+    return this.all().filter((resource) => resource.personProfile === true)
+  }
   /** Workflow definitions declared by registered modules, validated against their resources. */
   workflows() {
     return this.modules().flatMap((module) => {

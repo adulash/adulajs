@@ -319,6 +319,28 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       updated: { ...values, jobTitle: 'محاسب أول' },
     }
   },
+  // A person profile holds one live record per person (ADR 058 §7): each contract record gets
+  // its own person, a member of the contract's unit so the user field may choose them.
+  staff_profiles: async ({ orgUnitId, unique }) => {
+    const knex = db.connection().getWriteClient()
+    const [person] = await knex('users')
+      .insert({
+        full_name: `شخص ${unique}`,
+        sign_in_enabled: false,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+      .returning('id')
+    await knex('user_org_units').insert({ user_id: person.id, org_unit_id: orgUnitId })
+    const values = { jobTitle: 'ممرض', licenseNo: `L-${unique}`, hiredOn: '2026-01-15' }
+    return {
+      input: { ...values, person: Number(person.id) },
+      expected: { ...values, person: Number(person.id) },
+      // The person stays the one the profile was created for (E_PROFILE_PERSON_FIXED).
+      update: { ...values, person: Number(person.id), jobTitle: 'ممرض أول' },
+      updated: { ...values, person: Number(person.id), jobTitle: 'ممرض أول' },
+    }
+  },
   staff_leaves: async ({ userId, orgUnitId, unique }) => {
     const runtime = adula()
     const actor = await runtime.actors.load(userId)

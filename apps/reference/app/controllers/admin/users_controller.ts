@@ -9,7 +9,8 @@ import {
   logActivity,
 } from 'adula'
 import User from '#models/user'
-import { adula } from '#services/adula'
+import { adula, requestActor } from '#services/adula'
+import { profileTabs } from '#services/profiles'
 import { endSession, recordSession, revokeUserSessions } from '#services/sessions'
 import { listUserTokens, revokeUserTokens } from '#services/access_tokens'
 import { isAdministrator } from '#middleware/admin_middleware'
@@ -105,9 +106,15 @@ export default class UsersController {
       .distinct('role_id')
       .where({ subject: 'all', action: 'manage', inverted: false })
     const privilegedRoleIds = privileged.map((row) => Number(row.role_id))
+    // The person's profiles in each application (ADR 058 §7), one tab per readable profile.
+    const profiles = await profileTabs(
+      ctx,
+      await adula().resources.personProfiles(user.id, await requestActor(ctx))
+    )
     const detail = {
       roles,
       orgUnits,
+      profiles,
       tokens,
       twoFactor: { enabled, enabledAt, recoveryRemaining },
       privilegedRoleIds,
