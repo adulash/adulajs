@@ -31,6 +31,7 @@ exists to prove an AdulaJS capability, which the Rung and reason column names.
 | Employee file (ملف الموظف) | staff | `staff_files` | staff_leaves | Scoped to the employee's unit; managers see the files under their unit (owner, 2026-12-13). |
 | Employee leave (إجازة الموظف) | staff | `staff_leaves` | — | Seen across units; shows the employee's job title as a related column, never a copy (ADR 062). |
 | Facility profile (ملف المنشأة) | organization | `facility_profiles` | — | The organization application's facts about a facility unit (ADR 057 §2); the unit's name, type and code stay in `org_units`. |
+| Job profile (الملف الوظيفي) | staff | `staff_profiles` | — | The staff application's job data about a person (ADR 058 §7); the person's name, e-mail and sign-in stay in core. |
 
 ## Resources
 
@@ -54,6 +55,7 @@ shows the defaults.
 | `staff_files` | staff | Employee file | Defaults | 5: scoped employee records, the target of related columns (ADR 062). |
 | `staff_leaves` | staff | Employee leave | Defaults | 4: a central leave list whose `employee.jobTitle` column follows the employee's own visibility; a copied title would drift and bypass it. |
 | `facility_profiles` | organization | Facility profile | Defaults | 4: a unit profile (`orgUnitProfile`, ADR 057 §2); one record per facility, never a column added to `org_units`. |
+| `staff_profiles` | staff | Job profile | Defaults | 4: a person profile (`personProfile`, ADR 058 §7); one record per person, never a copy of the person's name or e-mail. |
 
 ## Application interfaces
 

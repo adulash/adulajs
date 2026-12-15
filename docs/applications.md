@@ -111,6 +111,40 @@ export const facilityProfiles = defineResource({
   profile does not admit is refused; neither touches the profile. `adula:doctor` fails
   `org.profiles` for a profile of a unit outside its types or two live profiles of one unit.
 
+### Person profiles
+
+An application keeps its own data about a person (job title, license, specialty) in a person
+profile (ADR 058 §7), never in a people table of its own and never by copying the person's
+name, e-mail or sign-in:
+
+```ts
+export const staffProfiles = defineResource({
+  name: 'staff_profiles',
+  label: { ar: 'الملف الوظيفي' },
+  scoped: false,
+  personProfile: true,
+  fields: { licenseNo: { type: 'string', label: { ar: 'رقم الترخيص' } } },
+  // list, form, show, actions as for any resource
+})
+```
+
+- `personProfile: true` adds a required `person` field (`user` type), first in list, form and
+  show; a definition may declare it itself as a required user field. A second live profile
+  for a person is `409 E_DUPLICATE`, and an update that changes the person is
+  `422 E_PROFILE_PERSON_FIXED`; the form shows the person but does not let it change.
+- The field keys `name`, `fullName`, `email`, `password`, `phone` and `disabledAt` are
+  refused at boot, case-insensitively (`E_PROFILE_IDENTITY_FIELD`): read them from the person.
+  Another concept takes another key (`workEmail`). A resource is a unit profile or a person
+  profile, not both.
+- The create-migration creates the partial unique index on the person column over live
+  rows; for an existing table, `node ace adula:resource:migration <resource>` adds it.
+- `ResourceService.personProfiles(personId, actor)` returns each profile resource the actor
+  may view, its profile when the actor may view it, and whether the actor may create a missing
+  one; 404 when the person does not exist. The reference person page (`/admin/users/:id`)
+  shows one tab per entry and creates or edits the profile in a dialog, as the unit page does.
+  Systems created earlier copy `inertia/components/profile-tabs.tsx`, `app/services/profiles.ts`
+  and the person page's `profiles` prop.
+
 ## Decide before adding: the domain model
 
 Applications in one system integrate; they never duplicate each other. Before a new

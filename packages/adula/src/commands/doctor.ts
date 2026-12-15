@@ -311,7 +311,7 @@ export async function diagnose(
 
 type TableShape = Pick<
   Resource,
-  'name' | 'scoped' | 'version' | 'submittable' | 'unique' | 'orgUnitProfile'
+  'name' | 'scoped' | 'version' | 'submittable' | 'unique' | 'orgUnitProfile' | 'personProfile'
 > & {
   fields: Record<
     string,
@@ -334,6 +334,7 @@ function tableShape(resource: TableShape) {
   for (const flag of ['scoped', 'version', 'submittable'] as const)
     if (resource[flag]) shape.set(flag, flag)
   if (resource.orgUnitProfile) shape.set('unique orgUnitId', 'unique (orgUnitId) as a unit profile')
+  if (resource.personProfile) shape.set('unique person', 'unique (person) as a person profile')
   for (const [key, field] of Object.entries(resource.fields)) {
     if (field.type === 'hasMany') continue
     const column =
@@ -605,12 +606,14 @@ export function diagnoseModulePages(
   )
   const hidden = modules.flatMap((module) =>
     module.resources
-      // A unit profile is shown on its unit's page (ADR 057 §2), not through a module page.
+      // A unit profile is shown on its unit's page (ADR 057 §2) and a person profile on the
+      // person's page (ADR 058 §7), not through a module page.
       .filter(
         (resource) =>
           resource.nav === false &&
           !shown.has(resource.name) &&
-          resource.orgUnitProfile === undefined
+          resource.orgUnitProfile === undefined &&
+          resource.personProfile !== true
       )
       .map((resource) => `${module.name}.${resource.name}`)
   )

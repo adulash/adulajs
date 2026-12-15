@@ -370,6 +370,14 @@ export type Resource = {
    */
   orgUnitProfile?: { types?: readonly string[] }
   /**
+   * The resource is an application's profile of a person (ADR 058 §7): a required `person`
+   * user field (added when the definition omits it, first in list, form and show), one live
+   * record per person, the person fixed after create (`422 E_PROFILE_PERSON_FIXED`). A person
+   * profile never copies the person's identity: the field keys `name`, `fullName`, `email`,
+   * `password`, `phone` and `disabledAt` are refused (`E_PROFILE_IDENTITY_FIELD`).
+   */
+  personProfile?: boolean
+  /**
    * Records are documents: draft, submit, cancel and amend-by-copy, with workflows.
    * @default false
    */

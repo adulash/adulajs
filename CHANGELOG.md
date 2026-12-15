@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* Applications attach their own data to a person (#253, ADR 058 §7). A resource declared
+  `personProfile: true` gets a required `person` user field (first in list, form and show),
+  one live record per person (a partial unique index created by the create-migration or added
+  by `adula:resource:migration`), and the person fixed after create
+  (`422 E_PROFILE_PERSON_FIXED`, the form shows it read-only). The registry refuses the identity
+  keys `name`, `fullName`, `email`, `password`, `phone` and `disabledAt`
+  (`E_PROFILE_IDENTITY_FIELD`) and a resource that is both a unit and a person profile.
+  `ResourceService.personProfiles` lists a person's profiles the reader may view, and
+  `navigation.hidden` no longer reports a `nav: false` person profile. The reference person
+  page (`/admin/users/:id`) shows one tab per readable profile, created and edited in a dialog,
+  through a `ProfileTabs` component the unit page now shares; systems created earlier copy
+  `inertia/components/profile-tabs.tsx`, `app/services/profiles.ts`, the person page and its
+  controller.
 * CI also runs on `merge_group`, ready for a merge queue once the repository can enable one
   (merging still updates the branch and reruns the checks), and the browser and packages jobs cache
   Chromium per Playwright version (docs/releasing.md).
