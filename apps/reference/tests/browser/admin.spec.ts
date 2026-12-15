@@ -98,7 +98,7 @@ test.group('Administration screens in the browser', (group) => {
       await page.waitForURL('**/admin/users?invite=1')
       // The dialog hides the page from assistive technology, so the list is found by its markup.
       assert.isTrue(await page.locator('main table').first().isVisible())
-      assert.include(await page.locator('main h1').first().innerText(), 'المستخدمون')
+      assert.include(await page.locator('main h1').first().innerText(), 'الأشخاص')
       // The long dialog pattern: fixed header and footer around a scrolling body.
       assert.equal(await dialog.getAttribute('data-long-dialog'), '')
       assert.equal(await dialog.locator('[data-slot="long-dialog-footer"]').count(), 1)
@@ -500,9 +500,13 @@ test.group('Administration screens in the browser', (group) => {
   }) => {
     await browserContext.loginAs(admin)
     const page = await visit('/admin/org-units')
+    const moveButton = page.getByRole('button', { name: `نقل ${moving}`, exact: true })
+    // «نقل» waits until another parent is chosen.
+    assert.isTrue(await moveButton.isDisabled())
     await page.getByRole('combobox', { name: `نقل ${moving} إلى`, exact: true }).click()
     await page.getByRole('option', { name: new RegExp(`الوجهة ${unique}$`) }).click()
-    await page.getByRole('button', { name: `نقل ${moving}`, exact: true }).click()
+    assert.isTrue(await moveButton.isEnabled())
+    await moveButton.click()
     const path = `${rootPath}.${targetId}.${movingId}`
     await page.getByText(path, { exact: true }).waitFor()
     const row = await knex()('org_units').where('id', movingId).first()
@@ -607,8 +611,8 @@ test.group('Administration screens in the browser', (group) => {
         .first()
     )
     // Back to the users through the section's tab (ADR 049).
-    await page.getByRole('tab', { name: 'المستخدمون', exact: true }).click()
-    await page.getByRole('heading', { name: 'المستخدمون', exact: true }).waitFor()
+    await page.getByRole('tab', { name: 'الأشخاص', exact: true }).click()
+    await page.getByRole('heading', { name: 'الأشخاص', exact: true }).waitFor()
   })
 
   test('authenticated navigation preserves the workspace and honors reduced motion', async ({
@@ -887,7 +891,7 @@ test.group('Administration screens in the browser', (group) => {
     await dialog.getByLabel('سبب الانتحال', { exact: true }).fill(reason)
     await start.click()
     await page.getByText(`أنت تتصفح باسم ${member.fullName}`).waitFor()
-    assert.equal(await page.getByRole('link', { name: 'المستخدمون', exact: true }).count(), 0)
+    assert.equal(await page.getByRole('link', { name: 'الأشخاص', exact: true }).count(), 0)
     await page.getByRole('button', { name: 'إنهاء الانتحال', exact: true }).click()
     await page.waitForURL(`**/admin/users/${member.id}`)
     await page.getByRole('heading', { name: member.fullName!, exact: true }).waitFor()

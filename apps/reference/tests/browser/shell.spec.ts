@@ -814,12 +814,12 @@ test.group('Workspace shell in the browser', (group) => {
     assert.equal(await people.getAttribute('aria-orientation'), 'horizontal')
     assert.equal(await people.getAttribute('data-slot'), 'tabs-list')
     assert.equal(await page.locator('main [role=tablist]').count(), 0)
-    const usersTab = people.getByRole('tab', { name: 'المستخدمون', exact: true })
+    const usersTab = people.getByRole('tab', { name: 'الأشخاص', exact: true })
     assert.equal(await usersTab.getAttribute('aria-selected'), 'true')
     // The page is the selected tab's panel.
     const panel = page.getByRole('tabpanel')
     assert.equal(await panel.getAttribute('aria-labelledby'), await usersTab.getAttribute('id'))
-    await page.assertVisible(panel.getByRole('heading', { name: 'المستخدمون', exact: true }))
+    await page.assertVisible(panel.getByRole('heading', { name: 'الأشخاص', exact: true }))
     // No reorder or restore control among the tabs.
     assert.equal(await people.getByRole('button').count(), 0)
     const shellHeader = (await page.locator('[data-shell-header]').boundingBox())!

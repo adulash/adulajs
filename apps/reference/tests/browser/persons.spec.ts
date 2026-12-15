@@ -40,6 +40,17 @@ test.group('Persons in the users screens', (group) => {
     const stored = await knex()('users').where('id', id).first()
     assert.isFalse(stored.sign_in_enabled)
     assert.isNull(stored.email)
+    // Without sign-in there are no sessions to end and no account to impersonate; «تفعيل
+    // الدخول» sits beside the state badge, not among the sensitive actions.
+    const danger = page.locator('[data-slot="card"]').filter({ hasText: 'إجراءات حساسة' })
+    await danger.waitFor()
+    for (const hidden of ['إنهاء الجلسات', 'انتحال الحساب', 'تفعيل الدخول'])
+      assert.equal(
+        await danger.getByRole('button', { name: hidden, exact: true }).count(),
+        0,
+        hidden
+      )
+    assert.equal(await page.getByRole('button', { name: 'تفعيل الدخول', exact: true }).count(), 1)
 
     // «تفعيل الدخول»: the person has no e-mail yet, so the inviter types it.
     const { mails } = mail.fake()
@@ -67,6 +78,8 @@ test.group('Persons in the users screens', (group) => {
     })
     const shown = await visit(`/admin/users/${worker.id}`)
     await shown.getByText('الدخول مفعّل', { exact: true }).first().waitFor()
+    for (const offered of ['إنهاء الجلسات', 'انتحال الحساب'])
+      assert.equal(await shown.getByRole('button', { name: offered, exact: true }).count(), 1)
     await shown.getByRole('button', { name: 'إيقاف الدخول', exact: true }).click()
     const confirm = shown.getByRole('alertdialog').or(shown.getByRole('dialog'))
     await confirm.getByRole('button', { name: 'إيقاف الدخول', exact: true }).click()

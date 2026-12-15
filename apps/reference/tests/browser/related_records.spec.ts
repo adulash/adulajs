@@ -123,6 +123,9 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await section.locator('tbody tr').first().getByRole('link').click()
     await page.waitForURL(/\/resources\/supplier_evaluations\/\d+$/)
     await page.assertVisible(page.getByText(notes.at(-1)!, { exact: true }))
+    // The evaluation's deferred props settle first: a late answer racing Back is the «رجوع»
+    // test's case, not this one.
+    await page.waitForLoadState('networkidle')
 
     await page.goBack()
     await section.waitFor()
@@ -135,6 +138,34 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await chips.getByRole('button', { name: 'إزالة تصفية المورد', exact: true }).click()
     await page.waitForURL((url) => !url.search.includes('related'))
     assert.equal(await chips.count(), 0)
+  })
+
+  test('over the list, a row swaps the dialog to its evaluation in place', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    await theme('light')
+    await browserContext.loginAs(evaluator.user)
+    const page = await visit(`/resources/suppliers?search=${encodeURIComponent(supplierName)}`)
+    await page.getByRole('link', { name: `عرض السجل ${supplierId}`, exact: true }).click()
+    await page.waitForURL(new RegExp(`/resources/suppliers/${supplierId}$`))
+    const section = page.getByRole('dialog').getByRole('region', { name: 'التقييمات', exact: true })
+    await section.waitFor()
+    // The row opens its evaluation in the same dialog: no page visit, the list stays mounted.
+    await page.evaluate(() => ((globalThis as unknown as { __kept: boolean }).__kept = true))
+    await section.locator('tbody tr').first().getByRole('link').click()
+    await page.waitForURL(/\/resources\/supplier_evaluations\/\d+$/)
+    await page.getByRole('dialog').getByText(notes.at(-1)!, { exact: true }).waitFor()
+    assert.isTrue(await page.evaluate(() => (globalThis as unknown as { __kept?: boolean }).__kept))
+    assert.equal(await page.locator('h1', { hasText: 'الموردون' }).count(), 1)
+    // Back returns to the supplier's dialog; closing returns to the suppliers list.
+    await page.goBack()
+    await page.waitForURL(new RegExp(`/resources/suppliers/${supplierId}$`))
+    await section.waitFor()
+    await page.keyboard.press('Escape')
+    await page.waitForURL((url) => url.pathname === '/resources/suppliers')
+    assert.equal(await page.getByRole('dialog').count(), 0)
   })
 
   test('«رجوع» while the evaluation still loads its deferred data stays on the supplier', async ({

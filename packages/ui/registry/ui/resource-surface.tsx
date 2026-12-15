@@ -550,6 +550,9 @@ function showOverlay(
   clientVisit('push', {
     url: href,
     props: (page: OverlayPage) => {
+      // A record opened from within an open dialog (a related record, ADR 060) replaces it
+      // and closes back to the same list, not to the record it was opened from.
+      if (page.overlay?.list) overlay.list = page.overlay.list
       const { childrenData: _children, relatedData: _related, activity: _activity, ...rest } = page
       return data
         ? {
