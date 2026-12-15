@@ -264,6 +264,10 @@ export function resourceContract(name: string, fixture: ResourceFixture) {
       const exposed = new Set([
         'id',
         ...(resource.serialize ?? [...resource.list, ...resource.show]),
+        // Related columns (ADR 062) the writer may read.
+        ...[...(resource.listColumns ?? []), ...(resource.showColumns ?? [])].filter((key) =>
+          key.includes('.')
+        ),
         ...(resource.scoped ? ['orgUnitId'] : []),
         ...(resource.version ? ['version'] : []),
         ...(resource.submittable ? ['docStatus'] : []),

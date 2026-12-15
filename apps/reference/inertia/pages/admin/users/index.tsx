@@ -11,6 +11,9 @@ import { Badge } from '~/components/ui/badge'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { InviteUserDialog, closeInvite, openInvite } from '~/components/invite-user-dialog'
+import { AddPersonDialog } from '~/components/add-person-dialog'
+import { SignInBadge } from '~/components/sign-in-badge'
+import { useDialogParam } from '~/components/ui/dialog_param'
 import {
   Table,
   TableBody,
@@ -20,9 +23,11 @@ import {
   TableRow,
 } from '~/components/ui/table'
 
-type Props = { users: UserPage; search: string }
+type Props = { users: UserPage; search: string; canCreatePerson?: boolean }
 
-export default function UsersIndex({ users, search }: Props) {
+export default function UsersIndex({ users, search, canCreatePerson }: Props) {
+  // `?person=new` opens «إضافة شخص» over the list (decision 30).
+  const adding = useDialogParam('person', (value) => (value === 'new' ? true : undefined))
   const page = usePage<{ canInviteUsers?: boolean }>()
   const { canInviteUsers } = page.props
   // `?invite=1` opens the invitation over the list, so the address can be shared or reloaded.
@@ -47,6 +52,11 @@ export default function UsersIndex({ users, search }: Props) {
     <>
       <Head title="المستخدمون" />
       <AdminHeader title="المستخدمون" description="الأدوار والوحدات وحالة الحساب لكل مستخدم.">
+        {canCreatePerson && (
+          <Button variant="outline" onClick={() => adding.open('new')}>
+            إضافة شخص
+          </Button>
+        )}
         {canInviteUsers && (
           <Button asChild>
             <Link href={inviteHref} onClick={openInvite}>
@@ -118,11 +128,7 @@ export default function UsersIndex({ users, search }: Props) {
                   </span>
                 </TableCell>
                 <TableCell>
-                  {user.disabledAt ? (
-                    <Badge variant="destructive">معطّل</Badge>
-                  ) : (
-                    <Badge>نشط</Badge>
-                  )}
+                  <SignInBadge state={user.signIn} />
                 </TableCell>
                 <TableCell>
                   <Button asChild size="sm" variant="ghost">
@@ -149,6 +155,14 @@ export default function UsersIndex({ users, search }: Props) {
         )}
       </section>
       <InviteUserDialog open={inviting} onClose={closeInvite} />
+      {canCreatePerson && (
+        <AddPersonDialog
+          open={adding.item !== null}
+          onOpenChange={(next) => {
+            if (!next) adding.close()
+          }}
+        />
+      )}
     </>
   )
 }
