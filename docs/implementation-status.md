@@ -42,7 +42,8 @@ All three share one version and are published together from a `v<version>` tag
   inherited scope (`scope: { from }`), `systemSave()` for module code.
 * `ResourceService`: list (equality, `in`, range and empty filters, full-text search, tags, sort, deleted records), show, save,
   delete, restore, CSV export of the filtered set, `aggregate()` (group, count, sum), titles, editor options, inline child rows,
-  related records of other resources in the record dialog (`related`, ADR 060).
+  related records of other resources in the record dialog (`related`, ADR 060), related
+  columns from a linked record (`'employee.jobTitle'`, ADR 062).
 * Lists (ADR 046): bulk actions with per-row authorization (`BulkActions`,
   `defineBulkActions`), a «المحذوفات» view with restore, and dashboards built on
   `aggregate()` (`defineDashboard`, `Dashboards`).

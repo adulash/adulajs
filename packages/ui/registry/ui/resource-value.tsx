@@ -264,6 +264,9 @@ export function parseValue(field: ResourceField, raw: string): unknown {
   }
 }
 
+/** A related column's value the reader may not view; a hidden and a missing record read alike. */
+const RELATED_UNAVAILABLE = 'غير متاح'
+
 export function displayValue(
   field: ResourceField,
   row: SerializedRecord,
@@ -273,6 +276,8 @@ export function displayValue(
   t: Translate = arabicText,
   language = 'ar'
 ) {
+  // A related column whose record or field the reader may not view (ADR 062).
+  if (field.relatedColumn && !(field.key in row)) return t(RELATED_UNAVAILABLE)
   const value = row[field.key]
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value) && !value.length) return '—'
@@ -364,6 +369,8 @@ export function ResourceValue({
 }): ReactNode {
   const { calendar } = useUiPreferences()
   const { t, locale } = useMessages()
+  if (field.relatedColumn && !(field.key in row))
+    return <span className="text-muted-foreground">{t(RELATED_UNAVAILABLE)}</span>
   const value = row[field.key]
   if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length))
     return <span className="text-muted-foreground">—</span>
