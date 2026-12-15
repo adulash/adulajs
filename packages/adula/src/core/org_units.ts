@@ -7,6 +7,12 @@ import { moveOrgUnit } from '../org/org_service.js'
 import { logActivity } from './activity.js'
 import { labelText } from '../languages/catalog.js'
 import { ORG_UNIT_CODE_INDEX } from '../database/schema.js'
+import {
+  parentPath,
+  structureRights,
+  type StructureAction,
+  type StructureRights,
+} from './org_structure.js'
 
 /** A declared unit type as the structure screen offers it (ADR 057 §1). */
 export type OrgUnitTypeOption = {
@@ -26,6 +32,16 @@ export type OrgUnitNode = {
   path: string
   depth: number
   members: number
+}
+
+/**
+ * A unit as the structure screen shows it to one person (ADR 057 §5): `actions` are allowed
+ * on the unit itself (at its parent's position), `childActions` under it (`create` a child,
+ * `move` a unit into it).
+ */
+export type StructureNode = OrgUnitNode & {
+  actions: StructureAction[]
+  childActions: StructureAction[]
 }
 
 const RESOURCE = 'core.org_units'
@@ -64,6 +80,14 @@ function text(value: unknown, field: string) {
     throw new AdulaError(422, 'E_ORG_INPUT', `${field} مطلوب (حتى 100 حرف)`)
   return trimmed
 }
+
+/** The structural rule's refusal (ADR 057 §5). */
+const structureRefusal = () =>
+  new AdulaError(
+    403,
+    'E_ORG_STRUCTURE',
+    'تغيير الهيكل هنا لمن يملك الصلاحية في الوحدة الأعلى من الوحدة الأم أو أعلى منها'
+  )
 
 export class OrgUnitsAdmin {
   constructor(
@@ -108,6 +132,57 @@ export class OrgUnitsAdmin {
     }))
   }
 
+  /** A person's structural rights as they are now (ADR 057 §5). */
+  rights(actorId: number): Promise<StructureRights> {
+    return structureRights(this.db, actorId)
+  }
+
+  /**
+   * The structure screen for one person (ADR 057 §5): `null` when they hold no structural
+   * action, so the screen refuses them. Otherwise the units in their scope (`scope` paths,
+   * `'all'` for a deployment-wide reader) and in the subtrees where they may act, each with
+   * the actions the rule allows there, and `rootActions` for the root level.
+   */
+  async structure(actorId: number, scope: readonly string[] | 'all') {
+    const rights = await this.rights(actorId)
+    if (!rights.any()) return null
+    const reach = rights.reach()
+    const within = (path: string, roots: readonly string[]) =>
+      roots.some((root) => path === root || path.startsWith(`${root}.`))
+    const nodes = await this.tree()
+    const units: StructureNode[] = nodes
+      .filter(
+        (node) =>
+          scope === 'all' || reach === null || within(node.path, scope) || within(node.path, reach)
+      )
+      .map((node) => ({
+        ...node,
+        actions: rights.actionsAt(parentPath(node.path)),
+        childActions: rights
+          .actionsAt(node.path)
+          .filter((action) => action === 'create' || action === 'move'),
+      }))
+    const rootActions = rights
+      .actionsAt(null)
+      .filter((action) => action === 'create' || action === 'move')
+    return { units, rootActions, administrator: rights.administrator }
+  }
+
+  /**
+   * The structural rule (ADR 057 §5), read fresh under the tree lock: the actor acts at every
+   * position, else 403 E_ORG_STRUCTURE.
+   */
+  private async authorize(
+    trx: Knex,
+    actorId: number,
+    action: StructureAction,
+    ...positions: (string | null)[]
+  ) {
+    const rights = await structureRights(trx, actorId)
+    if (positions.every((position) => rights.can(action, position))) return
+    throw structureRefusal()
+  }
+
   async create(
     actorId: number,
     input: { parentId: number | null; name: string; type: string; code?: string | null }
@@ -118,9 +193,10 @@ export class OrgUnitsAdmin {
     return this.db.transaction(async (trx) => {
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
       const parent =
-        input.parentId === null ? null : await trx('org_units').where('id', input.parentId).first()
-      if (input.parentId !== null && !parent)
-        throw new AdulaError(404, 'E_ORG_NOT_FOUND', 'الوحدة الأم غير موجودة')
+        input.parentId === null
+          ? null
+          : await this.locate(trx, actorId, input.parentId, 'الوحدة الأم غير موجودة')
+      await this.authorize(trx, actorId, 'create', parent ? String(parent.path) : null)
       this.requireParent(type, parent ? String(parent.type) : null)
       await this.requireFreeCode(trx, code, type)
       const [unit] = await trx('org_units')
@@ -151,7 +227,10 @@ export class OrgUnitsAdmin {
   async rename(actorId: number, id: number, value: string) {
     const name = text(value, 'الاسم')
     return this.db.transaction(async (trx) => {
-      const unit = await this.find(trx, id)
+      // The tree lock, so the rule below decides on the position the unit has now.
+      await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
+      const unit = await this.locate(trx, actorId, id)
+      await this.authorize(trx, actorId, 'rename', parentPath(String(unit.path)))
       await trx('org_units').where('id', id).update({ name })
       await logActivity(trx, {
         resource: RESOURCE,
@@ -167,8 +246,19 @@ export class OrgUnitsAdmin {
     return this.db.transaction(async (trx) => {
       // The same lock as moveOrgUnit (re-entrant), so a retype cannot change the types checked.
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
-      const unit = await this.find(trx, id)
-      const parent = parentId === null ? null : await trx('org_units').where('id', parentId).first()
+      const unit = await this.locate(trx, actorId, id)
+      const parent =
+        parentId === null
+          ? null
+          : await this.locate(trx, actorId, parentId, 'الوحدة الأم غير موجودة')
+      // Taking a unit out of one branch and into another needs the rule at both positions.
+      await this.authorize(
+        trx,
+        actorId,
+        'move',
+        parentPath(String(unit.path)),
+        parent ? String(parent.path) : null
+      )
       // A move under the unit itself or its descendant is left to moveOrgUnit's cycle refusal.
       const cycle =
         parent &&
@@ -197,7 +287,8 @@ export class OrgUnitsAdmin {
     const type = this.declared(text(value, 'النوع'))
     return this.db.transaction(async (trx) => {
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
-      const unit = await this.find(trx, id)
+      const unit = await this.locate(trx, actorId, id)
+      await this.authorize(trx, actorId, 'retype', parentPath(String(unit.path)))
       if (unit.type === type) return
       // Waits for writes that hold the unit (FOR SHARE while storing an orgUnit value), so
       // the reference check below sees every record they committed.
@@ -269,7 +360,8 @@ export class OrgUnitsAdmin {
     const code = unitCode(value)
     return this.db.transaction(async (trx) => {
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
-      const unit = await this.find(trx, id)
+      const unit = await this.locate(trx, actorId, id)
+      await this.authorize(trx, actorId, 'code', parentPath(String(unit.path)))
       const from = (unit.code as string | null) ?? null
       if (from === code) return
       await this.requireFreeCode(trx, code, String(unit.type), id)
@@ -309,7 +401,8 @@ export class OrgUnitsAdmin {
   async delete(actorId: number, id: number) {
     return this.db.transaction(async (trx) => {
       await trx.raw('SELECT pg_advisory_xact_lock(?)', [TREE_LOCK])
-      const unit = await this.find(trx, id)
+      const unit = await this.locate(trx, actorId, id)
+      await this.authorize(trx, actorId, 'delete', parentPath(String(unit.path)))
       if (await trx('org_units').where('parent_id', id).first())
         throw new AdulaError(409, 'E_ORG_HAS_CHILDREN', 'انقل الوحدات الفرعية أولاً')
       if (
@@ -393,6 +486,23 @@ export class OrgUnitsAdmin {
   private label(type: string) {
     const declared = this.registry.orgUnitTypes()?.find((candidate) => candidate.key === type)
     return `وحدة من نوع «${declared ? labelText(declared.label) : type}»`
+  }
+
+  /**
+   * A unit for a structural write. Only the administrator learns that an id is missing (404);
+   * anyone else gets the rule's refusal, so a narrow grant cannot probe which units exist.
+   */
+  private async locate(
+    trx: Knex,
+    actorId: number,
+    id: number,
+    message = 'الوحدة التنظيمية غير موجودة'
+  ) {
+    const unit = await trx('org_units').where('id', id).first()
+    if (unit) return unit
+    const rights = await structureRights(trx, actorId)
+    if (rights.administrator) throw new AdulaError(404, 'E_ORG_NOT_FOUND', message)
+    throw structureRefusal()
   }
 
   private async find(db: Knex, id: number) {

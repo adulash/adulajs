@@ -13,7 +13,15 @@ type WireField<F> = F extends unknown ? Omit<F, 'default'> & { default?: Scalar 
  * A field as forms and pages receive it. A function default is left out (the create form
  * receives its value in `defaults`), and date limits are resolved for today (#115).
  */
-export type ResourceField = WireField<Field> & { key: string }
+export type ResourceField = WireField<Field> & {
+  key: string
+  /**
+   * Set on a related column (`'employee.jobTitle'`, ADR 062): a display-only column showing
+   * `field` of the record `link` points to. Rows carry the value under `key` only when the
+   * reader may view that record and field; otherwise the key is absent («غير متاح»).
+   */
+  relatedColumn?: { link: string; field: string; resource: string }
+}
 /** Per-record permissions; `restore` appears on rows of a trashed list (ADR 046). */
 export type RecordPermissions = Partial<Record<Action | 'restore', boolean>>
 /**

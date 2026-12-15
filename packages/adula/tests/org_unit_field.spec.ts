@@ -12,7 +12,7 @@ import {
   type Module,
   type Resource,
 } from '../index.js'
-import { admin, db, setup } from './helpers.js'
+import { admin, db, grantAdministrator, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 
 const label = (ar: string) => ({ ar })
@@ -61,6 +61,7 @@ const branchA: Actor = {
 test.group('The orgUnit field type (ADR 057 §4)', (group) => {
   group.setup(async () => {
     await setup()
+    await grantAdministrator(1)
     // Facility FA under A, facility FB under B; A itself is of type unit.
     await db('org_units').insert([
       { id: 5, parent_id: 2, name: 'منشأة أ', type: 'facility', path: '1.2.5', code: 'FA' },

@@ -6,6 +6,7 @@ import { conditionSql } from '../auth/sql.js'
 import { resolveActorConditions, usesActor } from '../auth/conditions.js'
 import { AdulaError } from '../admin/errors.js'
 import { logActivity } from './activity.js'
+import { STRUCTURE_ACTIONS, STRUCTURE_SUBJECT } from './org_structure.js'
 import { administrationGuard } from './administration_guard.js'
 
 export type RoleSummary = {
@@ -307,8 +308,11 @@ export class RolesAdmin {
     const union = ACTION_ORDER.filter((action) =>
       resources.some((resource) => resource.actions.includes(action))
     )
+    // The structure's own actions follow the resource actions (ADR 057 §5); `create` and
+    // `delete` already sit there when any resource declares them.
+    const structural = STRUCTURE_ACTIONS.filter((action) => !union.includes(action as Action))
     return {
-      actions: [...union, 'invite', 'use', 'manage'],
+      actions: [...union, ...structural, 'invite', 'use', 'manage'],
       subjects: [
         {
           name: 'all',
@@ -322,6 +326,14 @@ export class RolesAdmin {
           // create adds a person without sign-in (ADR 058 §2), deployment-wide only.
           label: { ar: 'الأشخاص والدعوات', en: 'People and invitations' },
           actions: ['create', 'invite', 'manage'],
+          fields: [],
+          conditionFields: [],
+        },
+        {
+          // The structural rule (ADR 057 §5): granted at a unit, it acts two levels below.
+          name: STRUCTURE_SUBJECT,
+          label: { ar: 'الهيكل التنظيمي', en: 'Organization structure' },
+          actions: [...STRUCTURE_ACTIONS, 'manage'],
           fields: [],
           conditionFields: [],
         },
@@ -490,7 +502,12 @@ export class RolesAdmin {
   private validateRule(input: RuleInput) {
     const subject = typeof input.subject === 'string' ? input.subject : ''
     let resource: Resource | undefined
-    if (subject !== 'all' && subject !== 'core.users' && subject !== 'core.ai') {
+    if (
+      subject !== 'all' &&
+      subject !== 'core.users' &&
+      subject !== 'core.ai' &&
+      subject !== STRUCTURE_SUBJECT
+    ) {
       try {
         resource = this.registry.get(subject)
       } catch {
@@ -503,14 +520,16 @@ export class RolesAdmin {
         ? ['create', 'invite', 'manage']
         : subject === 'core.ai'
           ? ['use']
-          : resource
-            ? [...resource.actions, 'manage']
-            : [
-                ...new Set(this.registry.all().flatMap((r) => [...r.actions])),
-                'invite',
-                'use',
-                'manage',
-              ]
+          : subject === STRUCTURE_SUBJECT
+            ? [...STRUCTURE_ACTIONS, 'manage']
+            : resource
+              ? [...resource.actions, 'manage']
+              : [
+                  ...new Set(this.registry.all().flatMap((r) => [...r.actions])),
+                  'invite',
+                  'use',
+                  'manage',
+                ]
     if (!allowed.includes(action as Action))
       throw new AdulaError(422, 'E_RULE_ACTION', 'الإجراء غير متاح لهذا الكيان')
     const inverted = Boolean(input.inverted)

@@ -481,7 +481,14 @@ export type {
   UserOrgUnit,
 } from './src/core/users.js'
 export { OrgUnitsAdmin } from './src/core/org_units.js'
-export type { OrgUnitNode, OrgUnitTypeOption } from './src/core/org_units.js'
+export {
+  STRUCTURE_ACTIONS,
+  STRUCTURE_SUBJECT,
+  StructureRights,
+  structureRights,
+  type StructureAction,
+} from './src/core/org_structure.js'
+export type { OrgUnitNode, OrgUnitTypeOption, StructureNode } from './src/core/org_units.js'
 export { SavedViews } from './src/core/saved_views.js'
 export type { SavedView, SavedViewQuery } from './src/core/saved_views.js'
 export { NotificationsAdmin, notificationLinkHref } from './src/core/notifications.js'

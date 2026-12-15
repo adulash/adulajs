@@ -309,6 +309,28 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       updated: { ...values, notes: `تقييم محدث ${unique}` },
     }
   },
+  // The related columns consumer (ADR 062): an employee file, and a leave linked to one.
+  staff_files: ({ orgUnitId, unique }) => {
+    const values = { name: `موظف ${unique}`, jobTitle: 'محاسب', phone: '+966500000001' }
+    return {
+      input: { ...values, orgUnitId },
+      expected: values,
+      update: { ...values, orgUnitId, jobTitle: 'محاسب أول' },
+      updated: { ...values, jobTitle: 'محاسب أول' },
+    }
+  },
+  staff_leaves: async ({ userId, orgUnitId, unique }) => {
+    const runtime = adula()
+    const actor = await runtime.actors.load(userId)
+    const employee = await runtime.resources.save('staff_files', actor, {
+      name: `موظف مجاز ${unique}`,
+      jobTitle: 'ممرض',
+      orgUnitId,
+    })
+    const values = { employee: Number(employee.id), startsOn: '2026-12-20', days: 3 }
+    // The response carries the related column the writer may read (ADR 062).
+    return { input: values, expected: { ...values, 'employee.jobTitle': 'ممرض' } }
+  },
 }
 /**
  * A unit profile holds one live record per unit of its types (ADR 057 §2): each contract

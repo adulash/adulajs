@@ -85,7 +85,10 @@ export function ResourceShow({
   const offers = (feature: RecordFeature) => !resource.features || resource.features.includes(feature)
   const fields = resource.fields.filter(
     (field) =>
-      resource.show.includes(field.key) && field.type !== 'hasMany' && field.key in result.data
+      resource.show.includes(field.key) &&
+      field.type !== 'hasMany' &&
+      // A related column shows «غير متاح» rather than disappearing (ADR 062).
+      (field.key in result.data || field.relatedColumn !== undefined)
   )
   const children = resource.fields.filter(
     (field) => field.type === 'hasMany' && resource.show.includes(field.key)

@@ -17,6 +17,33 @@
     declares `features` to name exactly those.
   - `RECORD_FEATURES`, `featuresOf` and `hasFeature` are public.
 
+* Who changes the organization structure (#249, ADR 057 §5). A unit is created, renamed,
+  coded, retyped, moved or deleted only by someone holding that action on the new
+  `core.org_units` roles-matrix subject («الهيكل التنظيمي»: `create`, `rename`, `code`,
+  `retype`, `move`, `delete`, `manage`) through a role assigned at the unit above its parent
+  or higher, or deployment-wide; the parent itself, siblings and children never qualify, and
+  the root level and units directly under a root belong to the system administrator. Every
+  `OrgUnitsAdmin` write (rename included) takes the tree lock and reads the actor's roles
+  fresh, a move checks both positions, disabled persons and persons without sign-in never
+  qualify, and a refusal is `403 E_ORG_STRUCTURE`. `OrgUnitsAdmin.structure` and `rights`
+  (and the exported `StructureRights`) give the screen each unit's allowed actions.
+  `adula:doctor` adds `org.structure_roles`. The reference moves `/admin/org-units` out of the
+  administrator-only group behind a `structure` middleware, filters the screen to the
+  reader's scope and reach, hides refused actions and links the screen from the sidebar for
+  non-administrators (`canManageStructure`); systems created earlier copy those files. Out of
+  the box only the administrator holds the permission, so behaviour is unchanged until a role
+  is granted.
+* CI also runs on `merge_group`, ready for a merge queue once the repository can enable one
+  (merging still updates the branch and reruns the checks), and the browser and packages jobs cache
+  Chromium per Playwright version (docs/releasing.md).
+* Related columns (#262, ADR 062): `list` and `show` accept `'<belongsTo>.<field>'`, for
+  example `list: ['employee', 'employee.jobTitle']`, so an application shows a linked record's
+  field instead of copying it. The value shows only when the reader may view that record and
+  field under the linked resource's own rules, conditions and scope (owner, 2026-12-13);
+  otherwise «غير متاح», the same for a hidden and a missing record. Values load with the
+  related rows, one query per relation, and are display-only (no sort, filter or search).
+  `defineResource` keeps `list`/`show` as own fields and adds `listColumns`/`showColumns`;
+  `describe()` marks the columns with `relatedColumn`.
 * Administrators add a person without sign-in, activate it by invitation and stop it again
   (#247, ADR 058 §2, §4, §5). `UsersAdmin.createPerson(actorId, { fullName, email? })` adds a
   person with no password (`core.users: create`, deployment-wide; `409 E_PERSON_MIGRATION`
