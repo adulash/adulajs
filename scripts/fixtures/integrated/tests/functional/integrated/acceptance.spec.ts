@@ -31,7 +31,9 @@ test.group('Phase 6 acceptance: employees, operations, leaves', (group) => {
       password: SCENARIO_PASSWORD,
       fullName: 'مدير النظام',
     })
-    const [role] = await knex('roles').insert({ name: `acceptance-admin-${randomUUID()}` }).returning('id')
+    const [role] = await knex('roles')
+      .insert({ name: `acceptance-admin-${randomUUID()}` })
+      .returning('id')
     await knex('role_rules').insert({ role_id: role.id, subject: 'all', action: 'manage' })
     await knex('user_roles').insert({ user_id: admin.id, role_id: role.id })
     scenario = await seedScenario(admin.id, randomUUID().slice(0, 8).toUpperCase())
@@ -47,11 +49,17 @@ test.group('Phase 6 acceptance: employees, operations, leaves', (group) => {
     const { registry } = adula()
     // The person is core `users`; the only person profile is the employees application's.
     assert.deepEqual(
-      registry.all().filter((resource) => resource.personProfile).map((resource) => resource.name),
+      registry
+        .all()
+        .filter((resource) => resource.personProfile)
+        .map((resource) => resource.name),
       ['employees']
     )
     assert.deepEqual(
-      registry.all().map((resource) => resource.name).sort(),
+      registry
+        .all()
+        .map((resource) => resource.name)
+        .sort(),
       ['employees', 'leaves']
     )
     assert.deepEqual(Object.keys(registry.get('leaves').fields).sort(), [
@@ -82,7 +90,9 @@ test.group('Phase 6 acceptance: employees, operations, leaves', (group) => {
       page.data.map((row) => Number(row.id)),
       [scenario.leaves.ahmad]
     )
-    const hidden = await refusal(() => resources.show('leaves', scenario.leaves.saeed, actors.khobar))
+    const hidden = await refusal(() =>
+      resources.show('leaves', scenario.leaves.saeed, actors.khobar)
+    )
     assert.equal(hidden.status, 403)
     const created = await resources.save('leaves', actors.khobar, {
       employee: scenario.employees.ahmad,
@@ -201,7 +211,11 @@ test.group('Phase 6 acceptance: employees, operations, leaves', (group) => {
       .where({ user_id: scenario.users.ahmad, org_unit_id: scenario.units.khobar })
       .first()
     assert.exists(membership)
-    const employee = await adula().resources.show('employees', scenario.employees.ahmad, actors.admin)
+    const employee = await adula().resources.show(
+      'employees',
+      scenario.employees.ahmad,
+      actors.admin
+    )
     assert.equal(employee.data.person, scenario.users.ahmad)
     const login = await client
       .post('/login')

@@ -45,8 +45,11 @@ const ace = (name, ...args) => step(name, process.execPath, ['ace', ...args])
 
 // 1. «الموظفين»: a new application (rung 5), created with the framework's generator.
 await ace('app', 'adula:app', 'employees', '--label-ar=الموظفين', '--label-en=Employees')
-// The generator's example resource is replaced by the approved definitions: its create
-// migration and contract fixture describe fields the architect did not choose.
+// The generator's example resource is replaced by the approved definitions before any
+// migration ran: its create-migration (a scoped table with a required `title`) and contract
+// fixture describe a table the architect did not choose, and adula:resource:migration only
+// adds to an existing table. The fixture carries the create-migrations of the approved
+// definitions instead, written like the generator's (createResourceTable snapshots).
 await rm(join(target, 'app/modules/employees/migrations'), { recursive: true, force: true })
 await mkdir(join(target, 'app/modules/employees/migrations'))
 for (const file of await readdir(join(target, 'tests/functional')))
@@ -64,9 +67,16 @@ const EmployeesOperationsController = () =>
 router.get('/employees/operations', [EmployeesOperationsController, 'index']).use(middleware.auth())
 `
 )
-await ace('migration-employees', 'adula:resource:migration', 'employees')
-await ace('migration-leaves', 'adula:resource:migration', 'leaves')
 await ace('migrate', 'migration:run', '--force')
+// The tables now match the definitions: the additive migration command finds nothing to add.
+for (const name of ['employees', 'leaves']) {
+  const drift = await ace(`migration-${name}`, 'adula:resource:migration', name)
+  assert.match(
+    drift.output,
+    /already has every column, join table and unique index/,
+    `${name} drifts from its table`
+  )
+}
 await ace('install', 'adula:install')
 // 3. No duplicate employee resource, every resource in the approved model, every check green.
 const doctor = await ace('doctor', 'adula:doctor')
