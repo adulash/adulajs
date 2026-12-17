@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Security: the reference application and the official starter's dev server use Vite 8.2.6
+* Security: the reference application uses Vite 8.2.6
   (GHSA-p4f5-76q4-ffq7, critical: a network-exposed development server could be abused).
 
 * Design review fixes before release. A related record row opens its record in the same
