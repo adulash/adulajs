@@ -132,6 +132,91 @@ export function actorConditionField(
   return field === 'createdBy' || field === 'updatedBy' || resource.fields[field]?.type === 'user'
 }
 
+/**
+ * Role rule operand naming the organization unit the role is assigned at, with its
+ * descendants: `{ unit: '$role.unit' }` on a resource with an `orgUnit` field `unit`, or
+ * `{ 'parent.unit': '$role.unit' }` across its belongsTo `parent`, lets one role assigned at
+ * many units act in each on the records of that unit only. It is accepted only on `orgUnit`
+ * fields (own or across one belongsTo level), alone (`'$role.unit'` or `{ $eq: '$role.unit' }`).
+ * `ActorStore` replaces it per assignment with `{ $in: [unit ids] }`; a deployment-wide
+ * assignment names no unit, so its rule is dropped (fail closed). ADR 064.
+ */
+export const ROLE_UNIT = '$role.unit'
+
+/** Whether a condition object uses the ROLE_UNIT placeholder anywhere. */
+export function usesRoleUnit(conditions: Conditions | undefined | null): boolean {
+  const found = (value: unknown): boolean =>
+    value === ROLE_UNIT ||
+    (Array.isArray(value)
+      ? value.some(found)
+      : value !== null && typeof value === 'object' && Object.values(value).some(found))
+  return found(conditions ?? {})
+}
+
+/**
+ * Fields whose conditions may name the role's unit: `orgUnit` fields of the resource or,
+ * through `lookup`, of the target of a belongsTo (`'parent.unit'`).
+ */
+export function roleUnitConditionField(
+  resource: Pick<Resource, 'name' | 'fields'> | undefined,
+  field: string,
+  lookup?: ResourceLookup
+): boolean {
+  if (resource === undefined) return false
+  if (field.includes('.')) {
+    try {
+      const { target, key } = relationTarget(resource, field, lookup)
+      return roleUnitConditionField(target, key)
+    } catch {
+      return false
+    }
+  }
+  return Object.hasOwn(resource.fields, field) && resource.fields[field]?.type === 'orgUnit'
+}
+
+/**
+ * Checks every use of ROLE_UNIT in `conditions` and returns a message for the first misuse:
+ * a field that is not an `orgUnit` field, or a form other than the bare placeholder or
+ * `{ $eq: placeholder }`. Undefined when the conditions are valid or do not use it.
+ */
+export function roleUnitMisuse(
+  resource: Pick<Resource, 'name' | 'fields'> | undefined,
+  conditions: Conditions | undefined | null,
+  lookup?: ResourceLookup
+): string | undefined {
+  for (const [field, condition] of Object.entries(conditions ?? {})) {
+    if (!usesRoleUnit({ [field]: condition } as Conditions)) continue
+    if (!roleUnitConditionField(resource, field, lookup))
+      return `${ROLE_UNIT} needs an orgUnit field: ${field}`
+    const bare =
+      condition === ROLE_UNIT ||
+      (condition !== null &&
+        typeof condition === 'object' &&
+        !Array.isArray(condition) &&
+        Object.keys(condition).length === 1 &&
+        (condition as Record<string, unknown>).$eq === ROLE_UNIT)
+    if (!bare) return `${ROLE_UNIT} is used alone, without other operators: ${field}`
+  }
+  return undefined
+}
+
+/**
+ * Replaces each ROLE_UNIT condition with `{ $in: unitIds }`, the assignment's unit and its
+ * descendants. Call only after roleUnitMisuse accepted the conditions.
+ */
+export function resolveRoleUnitConditions(
+  conditions: Conditions | undefined,
+  unitIds: readonly number[]
+): Conditions | undefined {
+  if (!conditions || !usesRoleUnit(conditions)) return conditions
+  return Object.fromEntries(
+    Object.entries(conditions).map(([field, condition]) => [
+      field,
+      usesRoleUnit({ [field]: condition } as Conditions) ? { $in: [...unitIds] } : condition,
+    ])
+  ) as Conditions
+}
+
 /** Whether a condition object uses the ACTOR_ID placeholder as an operand. */
 export function usesActor(conditions: Conditions | undefined | null): boolean {
   const found = (value: unknown): boolean =>

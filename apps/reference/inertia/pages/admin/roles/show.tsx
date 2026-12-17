@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
-import { ArrowRight, Check, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { ArrowRight, Building2, Check, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
 import type { MatrixField, MatrixSubject, RoleDetail, RoleMatrix, RoleRule } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
@@ -52,15 +52,18 @@ const OPERATORS: [string, string][] = [
   ['$gt', 'أكبر من'],
   ['$like', 'يشبه'],
 ]
-const NUMERIC = new Set(['integer', 'belongsTo', 'user'])
+const NUMERIC = new Set(['integer', 'belongsTo', 'user', 'orgUnit'])
 /** Replaced by the signed-in user's id when rules are evaluated. */
 const CURRENT_USER = '$actor.id'
+/** Replaced by the unit the role is assigned at, with its descendants (ADR 064). */
+const ROLE_UNIT = '$role.unit'
 
 function convert(field: MatrixField | undefined, operator: string, raw: string): Scalar | Scalar[] {
   const one = (text: string): Scalar => {
     const value = text.trim()
     if (value === 'null') return null
     if (value === CURRENT_USER && field?.actor) return CURRENT_USER
+    if (value === ROLE_UNIT && field?.unit) return ROLE_UNIT
     if (field?.type === 'boolean') return value === 'true'
     if (field && NUMERIC.has(field.type)) return Number(value)
     return value
@@ -181,9 +184,13 @@ function RuleEditor({
                         onChange={(field) =>
                           update(index, {
                             field,
-                            // Only user fields and the creator/updater take the current user.
-                            ...(predicate.value === CURRENT_USER &&
-                            !subject.conditionFields.find((entry) => entry.key === field)?.actor
+                            // Only user fields and the creator/updater take the current user,
+                            // and only orgUnit fields the role's unit.
+                            ...((predicate.value === CURRENT_USER &&
+                              !subject.conditionFields.find((entry) => entry.key === field)
+                                ?.actor) ||
+                            (predicate.value === ROLE_UNIT &&
+                              !subject.conditionFields.find((entry) => entry.key === field)?.unit)
                               ? { value: '' }
                               : {}),
                           })
@@ -205,12 +212,15 @@ function RuleEditor({
                           (entry) => entry.key === predicate.field
                         )
                         const current = predicate.value === CURRENT_USER
+                        const unit = predicate.value === ROLE_UNIT
                         return (
                           <div className="flex gap-1">
                             <Input
                               aria-label={`قيمة الشرط ${index + 1}`}
-                              value={current ? 'المستخدم الحالي' : predicate.value}
-                              readOnly={current}
+                              value={
+                                current ? 'المستخدم الحالي' : unit ? 'وحدة الدور' : predicate.value
+                              }
+                              readOnly={current || unit}
                               placeholder={
                                 predicate.operator === '$in' ? 'قيم مفصولة بفواصل' : 'القيمة'
                               }
@@ -229,6 +239,19 @@ function RuleEditor({
                                 }
                               >
                                 <UserRound size={15} />
+                              </Button>
+                            )}
+                            {field?.unit && predicate.operator === '$eq' && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant={unit ? 'default' : 'outline'}
+                                aria-pressed={unit}
+                                aria-label={`وحدة الدور للشرط ${index + 1}`}
+                                title="وحدة الدور: الوحدة التي أسندت إليها الدور وما تحتها"
+                                onClick={() => update(index, { value: unit ? '' : ROLE_UNIT })}
+                              >
+                                <Building2 size={15} />
                               </Button>
                             )}
                           </div>

@@ -6,6 +6,7 @@ import {
   relationPath,
   relationTarget,
   usesActor,
+  usesRoleUnit,
   type ResourceLookup,
 } from './conditions.js'
 import type { RecordData, Resource } from '../resource/types.js'
@@ -40,6 +41,9 @@ export function buildAbility(
     // An unresolved placeholder would compare as text: `$ne` and inverted rules would fail open.
     if (usesActor(rule.conditions))
       throw new Error('Rule conditions use $actor.id; resolve them with resolveActorConditions')
+    // The role's unit is resolved per assignment by ActorStore; unresolved it means nothing.
+    if (usesRoleUnit(rule.conditions))
+      throw new Error('Rule conditions use $role.unit; resolve them with resolveRoleUnitConditions')
     if (rule.fields?.length === 0) throw new Error('An empty fields rule is invalid')
     // A missing or deleted link matches no relation condition, so a denial on one would
     // lift itself; only allow rules may cross a relation (ADR 059).

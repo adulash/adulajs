@@ -8,6 +8,7 @@ import {
   relationTarget,
   resolveActorConditions,
   usesActor,
+  usesRoleUnit,
   type Conditions,
   type Predicate,
   type ResourceLookup,
@@ -41,6 +42,8 @@ export function conditionSql(
   // The current user is bound as an integer; an unresolved placeholder must not reach SQL.
   if (usesActor(conditions))
     throw new Error('Rule conditions use $actor.id; resolve them with resolveActorConditions')
+  if (usesRoleUnit(conditions))
+    throw new Error('Rule conditions use $role.unit; resolve them with resolveRoleUnitConditions')
   const bindings: Knex.RawBinding[] = []
   const text = parts
     .map((predicate) => {

@@ -5,7 +5,10 @@ import { choiceSql, conditionSql } from '../auth/sql.js'
 import {
   actorConditionField,
   resolveActorConditions,
+  resolveRoleUnitConditions,
+  roleUnitMisuse,
   usesActor,
+  usesRoleUnit,
   type Conditions,
 } from '../auth/conditions.js'
 import { yearlySequence } from '../services/settings.js'
@@ -158,16 +161,31 @@ export class ResourceRegistry {
       for (const role of module.defaultRoles ?? [])
         for (const rule of role.rules)
           for (const [field, value] of Object.entries(rule.conditions ?? {})) {
+            const condition = { [field]: value } as Conditions
+            // '$role.unit' names the unit a role is assigned at (ADR 064): an orgUnit field,
+            // alone, in an allow rule.
+            if (usesRoleUnit(condition)) {
+              const misuse = rule.inverted
+                ? 'inverted rules cannot use $role.unit'
+                : roleUnitMisuse(lookup(rule.subject), condition, lookup)
+              if (misuse)
+                throw new Error(
+                  `Module ${module.name}: role ${role.key} condition ${field}: ${misuse}`
+                )
+            }
             if (!field.includes('.')) continue
             try {
               const subject = lookup(rule.subject)
               if (!subject) throw new Error('relation conditions need a resource subject')
               if (rule.inverted) throw new Error('inverted rules cannot use relation conditions')
-              const condition = { [field]: value } as Conditions
               if (usesActor(condition) && !actorConditionField(subject, field, lookup))
                 throw new Error('$actor.id needs a user, createdBy or updatedBy target field')
               // The current user is an id at request time; validate the placeholder as one.
-              conditionSql(resolveActorConditions(condition, 1), subject, lookup)
+              conditionSql(
+                resolveRoleUnitConditions(resolveActorConditions(condition, 1), [1]),
+                subject,
+                lookup
+              )
             } catch (error) {
               throw new Error(
                 `Module ${module.name}: role ${role.key} condition ${field}: ${(error as Error).message}`

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* Role rules can name the unit a role is assigned at (ADR 064). `'$role.unit'` (`ROLE_UNIT`)
+  on an `orgUnit` field, of the resource or across one belongsTo level, means the
+  assignment's unit and its descendants: with `{ 'parent.unit': '$role.unit' }` one role,
+  assigned at several units, acts in each on the records whose linked parent lies in that
+  unit, without a role per unit and without copying the unit onto the record.
+  - `ActorStore` resolves it per assignment to `{ $in: [unit ids] }`; such a rule applies to
+    resources that are not scoped too. A deployment-wide assignment grants nothing through it.
+  - `RolesAdmin.setRule` and module registration refuse it on another field type, with another
+    operator or in a deny rule (422 `E_RULE_CONDITIONS`); the role matrix marks orgUnit
+    fields with `unit`, and the rule dialog offers «وحدة الدور» beside «المستخدم الحالي».
+    Systems created earlier copy `inertia/pages/admin/roles/show.tsx`.
+
 * Resources choose their record features (#272, ADR 063). `defineResource({ features })`
   lists the features a resource offers: `comments`, `follow`, `tags`, `assignments`,
   `history`, `activity`, `print`, `savedViews`, `import` and `export`.

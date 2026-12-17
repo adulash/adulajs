@@ -19,6 +19,7 @@
     "test:consumer": "node scripts/test-consumer.mjs",
     "test:medical": "node scripts/test-medical-consumer.mjs",
     "test:create": "node scripts/test-create.mjs",
+    "test:integrated": "node scripts/test-integrated.mjs",
     "test:upgrade": "node scripts/test-upgrade.mjs",
     "test:upgrade:synthetic": "node scripts/test-upgrade.mjs --synthetic",
     "test:s3": "node scripts/test-s3.mjs",
