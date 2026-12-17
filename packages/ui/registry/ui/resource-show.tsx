@@ -1,4 +1,4 @@
-import { Deferred, router } from '@inertiajs/react'
+import { Deferred, router, usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { History, Pencil, Plus } from 'lucide-react'
 import type {
@@ -24,7 +24,12 @@ import { RecordCollaboration } from '~/components/ui/record-collaboration'
 import { RecordAssignments } from '~/components/ui/record-assignments'
 import { RecordWorkflows } from '~/components/ui/record-workflows'
 import { RecordPrint } from '~/components/ui/record-print'
-import { RecordFooter, RecordFooterClose } from '~/components/ui/resource-surface'
+import {
+  RecordFooter,
+  RecordFooterClose,
+  openRecord,
+  plainClick,
+} from '~/components/ui/resource-surface'
 import {
   Table,
   TableBody,
@@ -356,8 +361,9 @@ function plain(row: SerializedRecord, key: string) {
 
 /**
  * One related section (ADR 060): the newest records of another resource that link to this
- * one, as the actor's own list returns them. Rows open their records; «عرض الكل» opens that
- * list filtered to this record; «إضافة» opens its create form linked to this record.
+ * one, as the actor's own list returns them. Rows open their records, in the same dialog when
+ * this record is shown in one; «عرض الكل» opens that list filtered to this record; «إضافة»
+ * opens its create form linked to this record, which returns here after saving.
  */
 function RelatedRecords({
   section,
@@ -369,6 +375,8 @@ function RelatedRecords({
   description?: ResourceDescription
 }) {
   const { t, label } = useMessages()
+  // Shown in a record dialog over a list: a row swaps the dialog to its record in place.
+  const inDialog = Boolean(usePage<{ overlay?: unknown }>().props.overlay)
   const columns = description
     ? description.fields.filter(
         (entry) =>
@@ -440,6 +448,13 @@ function RelatedRecords({
                       {index === 0 ? (
                         <Link
                           href={`${list}/${String(row.id)}`}
+                          onClick={(event) => {
+                            if (!inDialog || !plainClick(event)) return
+                            event.preventDefault()
+                            void openRecord(section.resource, String(row.id), 'show', {
+                              label: description?.label ?? title,
+                            })
+                          }}
                           className="font-medium underline-offset-4 hover:underline focus-visible:underline"
                         >
                           {value}

@@ -175,14 +175,15 @@ export default function UserShow({
   profiles,
 }: Props) {
   const self = usePage<{ account?: { id: number } }>().props.account?.id === user.id
+  // Sessions, devices and impersonation exist only for a person who can sign in (ADR 058 §6).
+  const signInEnabled = !user.disabledAt && (user.signIn ?? 'enabled') === 'enabled'
+  const canActivate = !user.disabledAt && (user.signIn === 'none' || user.signIn === 'invited')
   const formatDateTime = useDateTimeFormatter()
   const { confirm, confirmation } = useConfirmAction()
   const [impersonating, setImpersonating] = useState(false)
   // `?activate=1` opens «تفعيل الدخول» while the person has no sign-in (decision 30).
   const activating = useDialogParam('activate', (value) =>
-    value === '1' && !user.disabledAt && (user.signIn === 'none' || user.signIn === 'invited')
-      ? true
-      : undefined
+    value === '1' && canActivate ? true : undefined
   )
   // No role is preselected: the bootstrap administrator role sorts first and would make
   // granting full administration a single click.
@@ -241,14 +242,30 @@ export default function UserShow({
         className="mb-6 inline-flex items-center gap-2 text-xs text-muted-foreground"
       >
         <ArrowRight size={15} />
-        العودة إلى المستخدمين
+        العودة إلى الأشخاص
       </Link>
-      <AdminHeader title={user.fullName || user.email} description={user.email} />
+      <AdminHeader
+        title={user.fullName || user.email}
+        {...(user.email ? { description: user.email } : {})}
+      />
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         {user.disabledAt ? (
           <SignInBadge state="disabled">{`معطّل منذ ${formatDateTime(user.disabledAt)}`}</SignInBadge>
         ) : (
           <SignInBadge state={user.signIn} />
+        )}
+        {canActivate && (
+          <>
+            <span className="text-muted-foreground">
+              {user.signIn === 'invited'
+                ? 'دُعي ولم يقبل بعد. تُلغي دعوة جديدة الرابط السابق.'
+                : 'يبقى الشخص في وحداته وأدواره بلا دخول حتى يقبل دعوة ويختار كلمة مروره.'}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => activating.open()}>
+              <LogIn size={16} />
+              تفعيل الدخول
+            </Button>
+          </>
         )}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -512,21 +529,7 @@ export default function UserShow({
               </Button>
             )}
           </DangerRow>
-          {!user.disabledAt && (user.signIn === 'none' || user.signIn === 'invited') && (
-            <DangerRow
-              description={
-                user.signIn === 'invited'
-                  ? 'دُعي ولم يقبل بعد. تُلغي دعوة جديدة الرابط السابق.'
-                  : 'يبقى الشخص في وحداته وأدواره بلا دخول حتى يقبل دعوة ويختار كلمة مروره.'
-              }
-            >
-              <Button variant="outline" onClick={() => activating.open()}>
-                <LogIn size={16} />
-                تفعيل الدخول
-              </Button>
-            </DangerRow>
-          )}
-          {!user.disabledAt && user.signIn === 'enabled' && !self && (
+          {signInEnabled && !self && (
             <DangerRow description="يمنع الدخول وينهي الجلسات ورموز الوصول، ويبقى الشخص في وحداته وأدواره وسجلاته.">
               <Button
                 variant="outline"
@@ -546,6 +549,7 @@ export default function UserShow({
               </Button>
             </DangerRow>
           )}
+          {signInEnabled && (
           <DangerRow description="يُطلب منه تسجيل الدخول مجددًا على كل الأجهزة، وتُلغى رموز الوصول الخاصة به.">
             <Button
               variant="outline"
@@ -563,6 +567,7 @@ export default function UserShow({
               إنهاء الجلسات
             </Button>
           </DangerRow>
+          )}
           <DangerRow description="تتوقف رموز الوصول البرمجي لهذا المستخدم فورًا، ولا يمكن التراجع.">
             <Button
               variant="outline"
@@ -600,12 +605,10 @@ export default function UserShow({
               </Button>
             </DangerRow>
           )}
-          {!self && (
+          {signInEnabled && !self && (
             <DangerRow description="تتصفح النظام بصلاحياته لتشخيص مشكلة. يُطلب سبب مكتوب، ويُسجَّل البدء والمدة.">
               <Button
                 variant="outline"
-                // Nothing of a person without sign-in can be seen through their eyes (ADR 058 §6).
-                disabled={Boolean(user.disabledAt) || (user.signIn ?? 'enabled') !== 'enabled'}
                 onClick={() => setImpersonating(true)}
               >
                 <UserCog size={16} />

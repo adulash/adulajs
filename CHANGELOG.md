@@ -13,6 +13,15 @@
     operator or in a deny rule (422 `E_RULE_CONDITIONS`); the role matrix marks orgUnit
     fields with `unit`, and the rule dialog offers «وحدة الدور» beside «المستخدم الحالي».
     Systems created earlier copy `inertia/pages/admin/roles/show.tsx`.
+* Design review fixes before release. A related record row opens its record in the same
+  dialog over the list (`openRecord` keeps the open dialog's list). The record collaboration
+  panel shows a heading instead of a single tab. The person screen offers «إنهاء الجلسات»
+  and «انتحال الحساب» only to a person who signs in, and moves «تفعيل الدخول» beside the state
+  badge. The users screen is now «الأشخاص». The profile dialog has a description. The org
+  unit screens say «الوحدة الأم» and count members with Arabic number agreement. «نقل» stays
+  disabled until another parent is chosen. Systems created earlier copy
+  `inertia/pages/admin/users/{index,show}.tsx`, `inertia/pages/admin/org_units/{index,show}.tsx`,
+  `inertia/components/profile-tabs.tsx` and `inertia/components/member_count.ts`.
 
 * Resources choose their record features (#272, ADR 063). `defineResource({ features })`
   lists the features a resource offers: `comments`, `follow`, `tags`, `assignments`,

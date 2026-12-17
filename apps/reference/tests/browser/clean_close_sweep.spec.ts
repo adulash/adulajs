@@ -408,7 +408,7 @@ test.group('Clean close sweep: every dialog closes at once while untouched', (gr
   })
 
   const targets: Target[] = [
-    { label: 'المستخدمون', url: () => '/admin/users' },
+    { label: 'الأشخاص', url: () => '/admin/users' },
     { label: 'مستخدم', url: () => `/admin/users/${memberId}` },
     { label: 'الأدوار', url: () => '/admin/roles' },
     {

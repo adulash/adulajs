@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '~/components/ui/dialog'
 import { useDialogParam } from '~/components/ui/dialog_param'
+import { memberCount } from '~/components/member_count'
 
 /**
  * `types` is null when the system declares no unit types and the type is free text. Each
@@ -176,7 +177,7 @@ export default function OrgUnitsIndex({ units, rootActions, types }: Props) {
                 <span dir="ltr">{unit.path}</span>
               </span>
             </span>
-            <Badge variant="outline">{unit.members} عضو</Badge>
+            <Badge variant="outline">{memberCount(unit.members)}</Badge>
             {unit.actions.includes('move') && (
               <span className="flex items-center gap-1">
                 <ResourceSelect
@@ -191,6 +192,8 @@ export default function OrgUnitsIndex({ units, rootActions, types }: Props) {
                   size="sm"
                   variant="outline"
                   aria-label={`نقل ${unit.name}`}
+                  // Nothing to move until another parent is chosen.
+                  disabled={(targets[unit.id] ?? String(unit.parentId ?? '')) === String(unit.parentId ?? '')}
                   onClick={() => move(unit)}
                 >
                   <CornerDownLeft size={14} />
