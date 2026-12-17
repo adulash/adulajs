@@ -29,6 +29,8 @@ assert(
   `The scenario is already applied to ${target}; run pnpm test:create first`
 )
 const env = childEnvironment()
+// adula:install creates the administrator; the scenario uses a test-only address.
+env.ADULA_ADMIN_EMAIL = 'integrated-admin@example.test'
 async function step(name, command, args, options = {}) {
   const result = await run(command, args, {
     cwd: target,
