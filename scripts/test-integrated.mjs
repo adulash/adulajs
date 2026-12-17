@@ -44,6 +44,7 @@ async function step(name, command, args, options = {}) {
   return result
 }
 const ace = (name, ...args) => step(name, process.execPath, ['ace', ...args])
+const runPnpm = (name, args) => step(name, pnpm[0], [...pnpm.slice(1), ...args])
 
 // 1. «الموظفين»: a new application (rung 5), created with the framework's generator.
 await ace('app', 'adula:app', 'employees', '--label-ar=الموظفين', '--label-en=Employees')
@@ -83,10 +84,10 @@ await ace('install', 'adula:install')
 // 3. No duplicate employee resource, every resource in the approved model, every check green.
 const doctor = await ace('doctor', 'adula:doctor')
 assert.doesNotMatch(doctor.output, /\bFAIL\b/, 'adula:doctor reports a failure')
-await step('typecheck', ...pnpm, ['typecheck'])
-await step('lint', ...pnpm, ['lint'])
+await runPnpm('typecheck', ['typecheck'])
+await runPnpm('lint', ['lint'])
 // 4. The functional criteria, on the system's own *_test database.
-await step('acceptance-spec', ...pnpm, [
+await runPnpm('acceptance-spec', [
   'test',
   '--files',
   'tests/functional/integrated/acceptance.spec.ts',
