@@ -37,8 +37,9 @@ manager's unit «بشرط عبر العلاقة». In AdulaJS such a manager is 
    rule that cannot be resolved denies the subject entirely. Unresolved, the operand is refused
    by `buildAbility` and `conditionSql`. `RolesAdmin.setRule` (422 `E_RULE_CONDITIONS`) and
    `ResourceRegistry.register` (module default roles) refuse every misuse of decisions 1 and 2.
-6. **Role screen.** The matrix marks `orgUnit` fields, own and «relation › field», with
-   `unit: true`, as it marks user fields with `actor`; the rule dialog offers «وحدة الدور».
+6. **Role screen.** The rule dialog offers «وحدة الدور» on `orgUnit` fields, own and
+   «relation › field», which the matrix already lists with their type; `MatrixField` is
+   unchanged.
 
 ## Consequences
 

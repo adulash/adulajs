@@ -254,13 +254,29 @@ test.group('Role conditions on the role unit ($role.unit)', (group) => {
       assert.equal(hidden.status, 403)
       const created = await service.save('ru_requests', manager, { member: ids.inA, days: 2 })
       assert.equal(created.member, ids.inA)
-      const refused = await failure(() =>
+      // The manager may not view another unit's member, so linking to it is the uniform 422
+      // of a missing or unviewable record (#234), before any rule on the request is checked.
+      const unseen = await failure(() =>
         service.save('ru_requests', manager, { member: ids.inB, days: 2 })
       )
-      assert.equal(refused.status, 403)
-      // Relinking a request to another unit's member is refused on the new state.
-      const relinked = await failure(() =>
+      assert.equal(unseen.status, 422)
+      const relinkUnseen = await failure(() =>
         service.save('ru_requests', manager, { id: created.id, member: ids.inB, days: 2 })
+      )
+      assert.equal(relinkUnseen.status, 422)
+      // With every member visible, the link passes and the role unit itself refuses (403):
+      // creating for, and relinking to, another unit's member.
+      const roles = new RolesAdmin(db, registry)
+      const viewer = await roles.create(1, { name: 'عرض كل الأعضاء' })
+      await roles.setRule(1, viewer.id, { subject: 'ru_members', action: 'view' })
+      await db('user_roles').insert({ user_id: 5, role_id: viewer.id, org_unit_id: null })
+      const seeing = await new ActorStore(db, registry).load(5)
+      const refused = await failure(() =>
+        service.save('ru_requests', seeing, { member: ids.inB, days: 2 })
+      )
+      assert.equal(refused.status, 403)
+      const relinked = await failure(() =>
+        service.save('ru_requests', seeing, { id: created.id, member: ids.inB, days: 2 })
       )
       assert.equal(relinked.status, 403)
     } finally {

@@ -63,7 +63,7 @@ function convert(field: MatrixField | undefined, operator: string, raw: string):
     const value = text.trim()
     if (value === 'null') return null
     if (value === CURRENT_USER && field?.actor) return CURRENT_USER
-    if (value === ROLE_UNIT && field?.unit) return ROLE_UNIT
+    if (value === ROLE_UNIT && field?.type === 'orgUnit') return ROLE_UNIT
     if (field?.type === 'boolean') return value === 'true'
     if (field && NUMERIC.has(field.type)) return Number(value)
     return value
@@ -190,7 +190,7 @@ function RuleEditor({
                               !subject.conditionFields.find((entry) => entry.key === field)
                                 ?.actor) ||
                             (predicate.value === ROLE_UNIT &&
-                              !subject.conditionFields.find((entry) => entry.key === field)?.unit)
+                              subject.conditionFields.find((entry) => entry.key === field)?.type !== 'orgUnit')
                               ? { value: '' }
                               : {}),
                           })
@@ -241,7 +241,7 @@ function RuleEditor({
                                 <UserRound size={15} />
                               </Button>
                             )}
-                            {field?.unit && predicate.operator === '$eq' && (
+                            {field?.type === 'orgUnit' && predicate.operator === '$eq' && (
                               <Button
                                 type="button"
                                 size="icon"

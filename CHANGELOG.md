@@ -10,8 +10,8 @@
   - `ActorStore` resolves it per assignment to `{ $in: [unit ids] }`; such a rule applies to
     resources that are not scoped too. A deployment-wide assignment grants nothing through it.
   - `RolesAdmin.setRule` and module registration refuse it on another field type, with another
-    operator or in a deny rule (422 `E_RULE_CONDITIONS`); the role matrix marks orgUnit
-    fields with `unit`, and the rule dialog offers «وحدة الدور» beside «المستخدم الحالي».
+    operator or in a deny rule (422 `E_RULE_CONDITIONS`); the rule dialog offers
+    «وحدة الدور» beside «المستخدم الحالي» on orgUnit fields.
     Systems created earlier copy `inertia/pages/admin/roles/show.tsx`.
 * Design review fixes before release. A related record row opens its record in the same
   dialog over the list (`openRecord` keeps the open dialog's list). The record collaboration

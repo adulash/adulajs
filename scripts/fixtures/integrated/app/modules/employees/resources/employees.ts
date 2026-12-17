@@ -15,6 +15,7 @@ export default defineResource({
     employeeNo: {
       type: 'string',
       required: true,
+      unique: true,
       searchable: true,
       sortable: true,
       label: { ar: 'الرقم الوظيفي', en: 'Employee number' },
@@ -33,7 +34,6 @@ export default defineResource({
     },
     hiredOn: { type: 'date', label: { ar: 'تاريخ التعيين', en: 'Hired on' } },
   },
-  unique: [['employeeNo']],
   list: ['person', 'employeeNo', 'jobTitle', 'facility'],
   form: ['person', 'employeeNo', 'jobTitle', 'facility', 'hiredOn'],
   show: ['person', 'employeeNo', 'jobTitle', 'facility', 'hiredOn'],

@@ -49,9 +49,9 @@ export default defineResource({
     },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' } },
   },
-  list: ['employee', 'employee.facility', 'startsOn', 'endsOn', 'kind', 'status'],
+  list: ['employee', 'employee.jobTitle', 'startsOn', 'endsOn', 'kind', 'status'],
   form: ['employee', 'startsOn', 'endsOn', 'kind', 'status', 'notes'],
-  show: ['employee', 'employee.facility', 'startsOn', 'endsOn', 'kind', 'status', 'notes'],
+  show: ['employee', 'employee.jobTitle', 'startsOn', 'endsOn', 'kind', 'status', 'notes'],
   actions: ['view', 'create', 'update'],
   // Reasons in docs/domain-model.md (ADR 063).
   features: ['history', 'export'],

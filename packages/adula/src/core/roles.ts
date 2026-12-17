@@ -49,8 +49,6 @@ export type MatrixField = {
   conditionable: boolean
   /** Accepts the current user ("$actor.id") as a condition value: user fields, createdBy, updatedBy. */
   actor?: boolean
-  /** Accepts the role's unit ("$role.unit") as a condition value: orgUnit fields (ADR 064). */
-  unit?: boolean
 }
 export type MatrixSubject = {
   name: string
@@ -92,7 +90,6 @@ function matrixFields(resource: Resource): MatrixField[] {
       field.type
     ),
     ...(field.type === 'user' ? { actor: true } : {}),
-    ...(field.type === 'orgUnit' ? { unit: true } : {}),
   }))
 }
 /**
@@ -597,7 +594,10 @@ export class RolesAdmin {
               'المستخدم الحالي يقبل عوامل يساوي ولا يساوي وضمن قائمة فقط'
             )
         }
-      const unitFields = new Set(offered.filter((field) => field.unit).map((field) => field.key))
+      // The role's unit ("$role.unit") is accepted on orgUnit fields, own or across a relation.
+      const unitFields = new Set(
+        offered.filter((field) => field.type === 'orgUnit').map((field) => field.key)
+      )
       for (const [field, condition] of Object.entries(input.conditions))
         if (usesRoleUnit({ [field]: condition } as Conditions)) {
           if (!unitFields.has(field))
