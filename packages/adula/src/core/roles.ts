@@ -3,7 +3,12 @@ import type { ResourceRegistry } from '../resource/registry.js'
 import type { Action, Label, ModuleRole, Resource } from '../resource/types.js'
 import type { Conditions } from '../auth/conditions.js'
 import { conditionSql } from '../auth/sql.js'
-import { resolveActorConditions, usesActor } from '../auth/conditions.js'
+import {
+  resolveActorConditions,
+  resolveRoleUnitConditions,
+  usesActor,
+  usesRoleUnit,
+} from '../auth/conditions.js'
 import { AdulaError } from '../admin/errors.js'
 import { logActivity } from './activity.js'
 import { STRUCTURE_ACTIONS, STRUCTURE_SUBJECT } from './org_structure.js'
@@ -589,10 +594,44 @@ export class RolesAdmin {
               'المستخدم الحالي يقبل عوامل يساوي ولا يساوي وضمن قائمة فقط'
             )
         }
+      // The role's unit ("$role.unit") is accepted on orgUnit fields, own or across a relation.
+      const unitFields = new Set(
+        offered.filter((field) => field.type === 'orgUnit').map((field) => field.key)
+      )
+      for (const [field, condition] of Object.entries(input.conditions))
+        if (usesRoleUnit({ [field]: condition } as Conditions)) {
+          if (!unitFields.has(field))
+            throw new AdulaError(
+              422,
+              'E_RULE_CONDITIONS',
+              `وحدة الدور تُستخدم مع حقول الوحدات التنظيمية فقط: ${field}`
+            )
+          if (!(
+            condition === '$role.unit' ||
+            (condition !== null &&
+              typeof condition === 'object' &&
+              Object.keys(condition).length === 1 &&
+              (condition as Record<string, unknown>).$eq === '$role.unit')
+          ))
+            throw new AdulaError(
+              422,
+              'E_RULE_CONDITIONS',
+              'وحدة الدور تُستخدم وحدها بعامل يساوي، فتشمل الوحدة وما تحتها'
+            )
+          // A denial on the role's unit would deny nothing on a deployment-wide assignment.
+          if (inverted)
+            throw new AdulaError(
+              422,
+              'E_RULE_CONDITIONS',
+              'قاعدة المنع لا تقبل وحدة الدور: الإسناد على مستوى النظام لا يحدد وحدة'
+            )
+        }
       try {
-        // The placeholder is an integer id at request time; validate it as one.
-        conditionSql(resolveActorConditions(input.conditions, 1), resource, (target) =>
-          this.registry.has(target) ? this.registry.get(target) : undefined
+        // The placeholders are integer ids at request time; validate them as such.
+        conditionSql(
+          resolveRoleUnitConditions(resolveActorConditions(input.conditions, 1), [1]),
+          resource,
+          (target) => (this.registry.has(target) ? this.registry.get(target) : undefined)
         )
       } catch (error) {
         throw new AdulaError(422, 'E_RULE_CONDITIONS', `شرط غير مدعوم: ${(error as Error).message}`)

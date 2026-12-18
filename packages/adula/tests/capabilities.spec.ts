@@ -12,6 +12,7 @@ import { registry } from './helpers.js'
 const NOT_CATALOG_SERVICES: Record<string, string[]> = {
   'Constants and limits of a catalog service': [
     'ACTOR_ID',
+    'ROLE_UNIT',
     'ADULA_VERSION',
     'ALL_SUBJECT_LABEL',
     'APPEARANCE_LOGO_OWNER',

@@ -344,6 +344,18 @@ or soft-deleted matches no predicate, `$ne` and `null` included; for that reason
 rule cannot use a relation path. Paths deeper than one level, a first segment that is not a belongsTo field, an
 unknown target field or `orgPath` are refused when the role is saved (422 `E_RULE_CONDITIONS`) or when
 a module shipping the role is registered. The role screen offers each such path as «الخطة › الطبيب».
+
+`'$role.unit'` (`ROLE_UNIT`, ADR 064) names the organization unit a role is assigned at, with its
+descendants. A role assigned at several units, with `{ 'parent.unit': '$role.unit' }` on a
+resource whose belongsTo `parent` links to records with an `orgUnit` field `unit`, acts in each
+unit on the records whose parent lies there: one role instead of one per unit, and no copy of
+the unit on the record. It is accepted on `orgUnit` fields, of the
+resource or across one belongsTo level, alone (`'$role.unit'` or `{ $eq: '$role.unit' }`) and in
+allow rules only. When the actor loads, each unit assignment replaces it with
+`{ $in: [the unit and its descendants] }`, so SQL and record checks compare plain ids, and a unit
+added under the assignment joins at once (every structure change refreshes permissions). The rule
+then applies to a resource that is not `scoped` as well; on a scoped one the organization scope is
+still added. A deployment-wide assignment names no unit, so its rule grants nothing.
 Field choices (`choices.where`) and `aggregate()` conditions stay on the resource's own fields. Module
 code that calls `canRecord` on records it read itself passes them through `loadRelated(db, resource,
 records, ability)` first; an unloaded or stale link makes the check throw rather than answer.

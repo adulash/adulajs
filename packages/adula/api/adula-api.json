@@ -1968,6 +1968,10 @@
       "kind": "FunctionDeclaration",
       "type": "(resource: Resource) => { validate(data: unknown): Promise<RecordData>; }"
     },
+    "ROLE_UNIT": {
+      "kind": "VariableDeclaration",
+      "type": "\"$role.unit\""
+    },
     "RoleDetail": {
       "kind": "TypeAliasDeclaration",
       "type": "Omit<RoleSummary, \"rules\"> & { rules: RoleRule[]; }"

@@ -181,7 +181,9 @@ files['pnpm-workspace.yaml'] = (await readFile(join(root, 'pnpm-workspace.yaml')
 )
 files['.gitignore'] =
   'node_modules/\nbuild/\n.adonisjs/\n.env*\n!.env.example\ntmp/\nstorage/\npublic/assets/\n*.log\n'
-files['.prettierignore'] = '.adonisjs\nnode_modules\nbuild\n.adula-packages\n'
+// database/schema.ts is generated: Lucid rewrites it on every migration:run, so the system's
+// own lint must not fail after a migration adds a table (the test teardown still formats it).
+files['.prettierignore'] = '.adonisjs\nnode_modules\nbuild\n.adula-packages\ndatabase/schema.ts\n'
 await writeFile(join(output, 'template.json'), JSON.stringify({ version: own.version, files }))
 await cp(join(root, 'packages/adula/LICENSE.md'), join(here, 'LICENSE'))
 console.log(`Built create-adulajs ${own.version} with ${Object.keys(files).length} application files`)

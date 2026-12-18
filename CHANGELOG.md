@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+* A new system's lint keeps passing after a migration adds a table. Lucid regenerates
+  `database/schema.ts` on every `migration:run`; the starter's `.prettierignore` now lists it,
+  so the generated file is not checked for formatting. Systems created earlier add the line
+  `database/schema.ts` to their `.prettierignore`.
+
+* Role rules can name the unit a role is assigned at (ADR 064). `'$role.unit'` (`ROLE_UNIT`)
+  on an `orgUnit` field, of the resource or across one belongsTo level, means the
+  assignment's unit and its descendants: with `{ 'parent.unit': '$role.unit' }` one role,
+  assigned at several units, acts in each on the records whose linked parent lies in that
+  unit, without a role per unit and without copying the unit onto the record.
+  - `ActorStore` resolves it per assignment to `{ $in: [unit ids] }`; such a rule applies to
+    resources that are not scoped too. A deployment-wide assignment grants nothing through it.
+  - `RolesAdmin.setRule` and module registration refuse it on another field type, with another
+    operator or in a deny rule (422 `E_RULE_CONDITIONS`); the rule dialog offers
+    «وحدة الدور» beside «المستخدم الحالي» on orgUnit fields.
+    Systems created earlier copy `inertia/pages/admin/roles/show.tsx`.
 * Security: the reference application uses Vite 8.2.6
   (GHSA-p4f5-76q4-ffq7, critical: a network-exposed development server could be abused).
 
