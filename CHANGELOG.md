@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* A new system's lint keeps passing after a migration adds a table. Lucid regenerates
+  `database/schema.ts` on every `migration:run`; the starter's `.prettierignore` now lists it,
+  so the generated file is not checked for formatting. Systems created earlier add the line
+  `database/schema.ts` to their `.prettierignore`.
+
 * Role rules can name the unit a role is assigned at (ADR 064). `'$role.unit'` (`ROLE_UNIT`)
   on an `orgUnit` field, of the resource or across one belongsTo level, means the
   assignment's unit and its descendants: with `{ 'parent.unit': '$role.unit' }` one role,

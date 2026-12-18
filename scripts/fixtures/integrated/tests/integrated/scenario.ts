@@ -32,9 +32,11 @@ export async function seedScenario(adminId: number, tag: string): Promise<Scenar
   await seedModules(knex, runtime.registry, adminId)
   const units = new OrgUnitsAdmin(knex, runtime.registry)
   const users = new UsersAdmin(knex)
-  const root =
-    (await knex('org_units').whereNull('parent_id').first('id'))?.id ??
-    (await units.create(adminId, { parentId: null, name: 'الشركة', type: 'root' })).id
+  const existingRoot = await knex('org_units').whereNull('parent_id').first('id')
+  const createdRoot = existingRoot
+    ? undefined
+    : await units.create(adminId, { parentId: null, name: 'الشركة', type: 'root' })
+  const root = existingRoot?.id ?? createdRoot!.id
   const region = await units.create(adminId, {
     parentId: Number(root),
     name: `المنطقة الشرقية ${tag}`,
@@ -53,7 +55,10 @@ export async function seedScenario(adminId: number, tag: string): Promise<Scenar
     type: 'facility',
     code: `DMM${tag}`,
   })
-  const role = async (key: string) => Number((await knex('roles').where('key', key).first('id')).id)
+  const role = async (key: string) => {
+    const row = await knex('roles').where('key', key).first('id')
+    return Number(row.id)
+  }
   const emails = {
     regionalManager: `regional-${tag}@example.test`.toLowerCase(),
     khobarManager: `khobar-${tag}@example.test`.toLowerCase(),
@@ -79,35 +84,31 @@ export async function seedScenario(adminId: number, tag: string): Promise<Scenar
   await users.assignOrgUnit(adminId, ahmad, khobar.id)
   await users.assignOrgUnit(adminId, saeed, dammam.id)
   const admin = await runtime.actors.load(adminId)
-  const employee = async (person: number, no: string, facility: number) =>
-    Number(
-      (
-        await runtime.resources.save('employees', admin, {
-          person,
-          employeeNo: `${no}-${tag}`,
-          jobTitle: 'فني تشغيل',
-          facility,
-          hiredOn: '2024-01-01',
-        })
-      ).id
-    )
+  const employee = async (person: number, no: string, facility: number) => {
+    const saved = await runtime.resources.save('employees', admin, {
+      person,
+      employeeNo: `${no}-${tag}`,
+      jobTitle: 'فني تشغيل',
+      facility,
+      hiredOn: '2024-01-01',
+    })
+    return Number(saved.id)
+  }
   const employees = {
     ahmad: await employee(ahmad, 'E1', khobar.id),
     saeed: await employee(saeed, 'E2', dammam.id),
   }
   const today = new Date().toISOString().slice(0, 10)
-  const leave = async (employeeId: number, status: string) =>
-    Number(
-      (
-        await runtime.resources.save('leaves', admin, {
-          employee: employeeId,
-          startsOn: today,
-          endsOn: today,
-          kind: 'annual',
-          status,
-        })
-      ).id
-    )
+  const leave = async (employeeId: number, status: string) => {
+    const saved = await runtime.resources.save('leaves', admin, {
+      employee: employeeId,
+      startsOn: today,
+      endsOn: today,
+      kind: 'annual',
+      status,
+    })
+    return Number(saved.id)
+  }
   return {
     units: { root: Number(root), region: region.id, khobar: khobar.id, dammam: dammam.id },
     users: {
