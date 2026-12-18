@@ -34,10 +34,11 @@ export default defineResource({
     },
     hiredOn: { type: 'date', label: { ar: 'تاريخ التعيين', en: 'Hired on' } },
   },
-  list: ['person', 'employeeNo', 'jobTitle', 'facility'],
-  form: ['person', 'employeeNo', 'jobTitle', 'facility', 'hiredOn'],
-  show: ['person', 'employeeNo', 'jobTitle', 'facility', 'hiredOn'],
+  list: ['employeeNo', 'jobTitle', 'facility'],
+  form: ['employeeNo', 'jobTitle', 'facility', 'hiredOn'],
+  show: ['employeeNo', 'jobTitle', 'facility', 'hiredOn'],
   actions: ['view', 'create', 'update'],
-  // Reasons in docs/domain-model.md (ADR 063).
+  // The person profile shows its `person` first in list, form and show (ADR 058 §7).
+  // Reasons for the features in docs/domain-model.md (ADR 063).
   features: ['history', 'export'],
 })

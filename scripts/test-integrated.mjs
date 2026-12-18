@@ -84,6 +84,9 @@ await ace('install', 'adula:install')
 // 3. No duplicate employee resource, every resource in the approved model, every check green.
 const doctor = await ace('doctor', 'adula:doctor')
 assert.doesNotMatch(doctor.output, /\bFAIL\b/, 'adula:doctor reports a failure')
+// The build runs the indexPages hook, so «التشغيل» joins the typed Inertia pages, and
+// bundles it for the browser checks below.
+await runPnpm('build', ['build'])
 await runPnpm('typecheck', ['typecheck'])
 await runPnpm('lint', ['lint'])
 // 4. The functional criteria, on the system's own *_test database.
