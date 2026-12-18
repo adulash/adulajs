@@ -8,7 +8,7 @@ import leaves from './resources/leaves.js'
  * Roles: the structure rule (ADR 057 §5) gives unit creation to the regional manager at the
  * region, never to the facility manager; both see the employees of their unit (ADR 064).
  */
-export default {
+const employeesModule: Module = {
   name: 'employees',
   label: { ar: 'الموظفين', en: 'Employees' },
   dependsOn: [],
@@ -78,4 +78,6 @@ export default {
       ],
     },
   ],
-} satisfies Module
+}
+
+export default employeesModule
