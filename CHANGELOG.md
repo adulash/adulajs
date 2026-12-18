@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.7.0 — 2026-12-18
+
 * A new system's lint keeps passing after a migration adds a table. Lucid regenerates
   `database/schema.ts` on every `migration:run`; the starter's `.prettierignore` now lists it,
   so the generated file is not checked for formatting. Systems created earlier add the line
