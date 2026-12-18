@@ -98,7 +98,7 @@ await runPnpm('acceptance-spec', [
 
 // 5. The browser: the scenario on the application database, as the live demo shows it.
 const seeded = await ace('seed', 'db:seed', '--files', 'database/seeders/integrated_scenario.ts')
-const scenario = JSON.parse(seeded.output.slice(seeded.output.indexOf('{')))
+const scenario = JSON.parse(/^SCENARIO (.+)$/m.exec(seeded.output)[1])
 const appEnv = parseEnv(await readFile(join(target, '.env'), 'utf8'))
 const password = /^Password: (.+)$/m.exec(await readFile(join(target, 'tmp/dev-admin.txt'), 'utf8'))[1]
 const serverLog = await open(join(work, 'integrated-server.log'), 'w')

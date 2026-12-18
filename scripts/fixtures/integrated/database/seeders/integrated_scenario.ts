@@ -19,6 +19,6 @@ export default class extends BaseSeeder {
       .first()
     if (!admin) throw new Error('Install the system first: no administrator was found')
     const scenario = await seedScenario(Number(admin.user_id), 'DEMO')
-    console.log(JSON.stringify(scenario, null, 2))
+    console.log(`SCENARIO ${JSON.stringify(scenario)}`)
   }
 }
