@@ -37,6 +37,12 @@ export async function seedScenario(adminId: number, tag: string): Promise<Scenar
     ? undefined
     : await units.create(adminId, { parentId: null, name: 'الشركة', type: 'root' })
   const root = existingRoot?.id ?? createdRoot!.id
+  // The administrator belongs to the company, as the installer makes it: a user field accepts
+  // only persons inside the saving user's organization scope (eligibleUsers).
+  const adminInRoot = await knex('user_org_units')
+    .where({ user_id: adminId, org_unit_id: Number(root) })
+    .first('user_id')
+  if (!adminInRoot) await users.assignOrgUnit(adminId, adminId, Number(root))
   const region = await units.create(adminId, {
     parentId: Number(root),
     name: `المنطقة الشرقية ${tag}`,
