@@ -27,6 +27,23 @@
     "./types Module": "same as . Module",
     ". Resource": "optional nav: false leaves the list out of the navigation (#217)",
     "./types Resource": "same as . Resource",
-    ". ApplicationNavigation": "each entry gains links, the shortcuts resolved for the actor (#239); a returned value, so existing readers are unaffected"
+    ". capabilityCatalog": "optional surfaces option (ADR 063 record features)",
+    ". conditionSql": "the resource parameter also accepts the fields a condition needs, and an optional trailing lookup for relation conditions (ADR 059)",
+    ". createResourceController": "the page data the framework returns gains orgUnitFixed and personFixed (ADR 057, ADR 058); existing readers are unaffected",
+    ". createResourceTable": "optional orgUnitProfile and personProfile of the resource it builds (ADR 057, ADR 058)",
+    ". defineResource": "list and show also accept one-level related columns 'link.field' (ADR 062)",
+    ". ExportOptions": "optional related filter (ADR 060)",
+    ". Field": "a new orgUnit field type (#252) and optional related.label on belongsTo (ADR 060); existing field definitions are unchanged",
+    "./types Field": "same as . Field",
+    ". ListOptions": "optional related filter (ADR 060)",
+    ". OrgUnitNode": "optional code of a unit the framework returns (ADR 057)",
+    ". RecordCollaborationState": "features of a state the framework returns (ADR 063); existing readers are unaffected",
+    ". ResourceDescription": "optional features of a description the framework returns (ADR 063)",
+    ". ResourceEditor": "orgUnitFixed and personFixed of editor data the framework returns (ADR 057, ADR 058)",
+    ". ResourceField": "follows . Field; optional relatedColumn of a field the framework returns (ADR 062)",
+    ". ResourceInput": "list and show also accept one-level related columns 'link.field' (ADR 062)",
+    "./types ResourceInput": "same as . ResourceInput",
+    ". ResourceTableDefinition": "optional orgUnitProfile and personProfile (ADR 057, ADR 058)",
+    ". UserSummary": "optional signIn of a summary the framework returns (ADR 058)"
   }
 }
