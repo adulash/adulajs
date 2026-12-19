@@ -58,18 +58,7 @@ export function isConflict(error: unknown) {
   return axios.isAxiosError(error) && error.response?.status === 409
 }
 
-/** Version travels with every transition so a stale page cannot delete or approve a changed record. */
-export function ResourceActions({
-  resource,
-  id,
-  version,
-  permissions,
-  label,
-  requireReason = false,
-  size = 'default',
-  variant = 'outline',
-  onDone,
-}: {
+type ResourceActionsProps = {
   resource: string
   id: number | string
   version?: unknown
@@ -80,9 +69,43 @@ export function ResourceActions({
   size?: 'default' | 'sm'
   variant?: 'outline' | 'ghost'
   onDone?: (action: TransitionAction) => void
-}) {
+  /**
+   * The interface text, from a parent that already has it (a list row, #104): the actions then
+   * do not read the page, so a page change alone does not render them again.
+   */
+  t?: Translate
+}
+
+/** Version travels with every transition so a stale page cannot delete or approve a changed record. */
+export function ResourceActions(props: ResourceActionsProps) {
+  return props.t ? (
+    <TransitionActions {...props} t={props.t} />
+  ) : (
+    <ResourceActionsWithMessages {...props} />
+  )
+}
+
+function ResourceActionsWithMessages(props: ResourceActionsProps) {
   const { t } = useMessages()
+  return <TransitionActions {...props} t={t} />
+}
+
+function TransitionActions({
+  resource,
+  id,
+  version,
+  permissions,
+  label,
+  requireReason = false,
+  size = 'default',
+  variant = 'outline',
+  onDone,
+  t,
+}: ResourceActionsProps & { t: Translate }) {
   const [pending, setPending] = useState<TransitionAction | null>(null)
+  // The confirmation dialog mounts at the first action and stays for its closing animation: a
+  // list renders these actions on every row, and a closed dialog still follows the page (#104).
+  const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -166,6 +189,7 @@ export function ResourceActions({
             className={action === 'delete' ? 'text-destructive' : undefined}
             aria-label={label ? namedLabels[action](label, t) : undefined}
             onClick={() => {
+              setAsked(true)
               setPending(action)
               setReason('')
               setReasonError('')
@@ -177,77 +201,82 @@ export function ResourceActions({
           </Button>
         </Can>
       ))}
-      <Dialog open={pending !== null} onOpenChange={(open) => !open && !busy && setPending(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{pending ? t(transitionLabels[pending]) : ''}</DialogTitle>
-            <DialogDescription>
-              {pending ? t(descriptions[pending]) : ''}
-              {label ? ` (${label})` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          {pending === 'cancel' && (
-            <div className="grid gap-2">
-              {/* The marker stays outside the label so the box's accessible name is the label alone. */}
-              <div className="flex items-center gap-1">
-                <Label htmlFor={reasonId}>{t('سبب الإلغاء')}</Label>
-                {requireReason ? (
-                  <span className="text-destructive" aria-hidden="true">
-                    *
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">({t('اختياري')})</span>
+      {asked && (
+        <Dialog open={pending !== null} onOpenChange={(open) => !open && !busy && setPending(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{pending ? t(transitionLabels[pending]) : ''}</DialogTitle>
+              <DialogDescription>
+                {pending ? t(descriptions[pending]) : ''}
+                {label ? ` (${label})` : ''}
+              </DialogDescription>
+            </DialogHeader>
+            {pending === 'cancel' && (
+              <div className="grid gap-2">
+                {/* The marker stays outside the label so the box's accessible name is the label alone. */}
+                <div className="flex items-center gap-1">
+                  <Label htmlFor={reasonId}>{t('سبب الإلغاء')}</Label>
+                  {requireReason ? (
+                    <span className="text-destructive" aria-hidden="true">
+                      *
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">({t('اختياري')})</span>
+                  )}
+                </div>
+                <Textarea
+                  id={reasonId}
+                  value={reason}
+                  rows={3}
+                  maxLength={2000}
+                  disabled={busy}
+                  aria-required={requireReason || undefined}
+                  aria-invalid={reasonError ? true : undefined}
+                  aria-describedby={reasonError ? `${reasonId}-error` : undefined}
+                  onChange={(event) => {
+                    setReason(event.target.value)
+                    setReasonError('')
+                  }}
+                />
+                {reasonError && (
+                  <p role="alert" id={`${reasonId}-error`} className="text-sm text-destructive">
+                    {reasonError}
+                  </p>
                 )}
               </div>
-              <Textarea
-                id={reasonId}
-                value={reason}
-                rows={3}
-                maxLength={2000}
-                disabled={busy}
-                aria-required={requireReason || undefined}
-                aria-invalid={reasonError ? true : undefined}
-                aria-describedby={reasonError ? `${reasonId}-error` : undefined}
-                onChange={(event) => {
-                  setReason(event.target.value)
-                  setReasonError('')
-                }}
-              />
-              {reasonError && (
-                <p role="alert" id={`${reasonId}-error`} className="text-sm text-destructive">
-                  {reasonError}
-                </p>
-              )}
-            </div>
-          )}
-          {failure && (
-            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
-              {failure}
-              {conflict && (
-                <Button type="button" variant="outline" size="sm" onClick={() => router.reload()}>
-                  {t('إعادة التحميل')}
+            )}
+            {failure && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 text-sm text-destructive"
+              >
+                {failure}
+                {conflict && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => router.reload()}>
+                    {t('إعادة التحميل')}
+                  </Button>
+                )}
+              </div>
+            )}
+            <DialogFooter>
+              {/* Closing through the dialog asks before dropping a typed reason. */}
+              <DialogClose asChild>
+                <Button type="button" variant="outline" disabled={busy}>
+                  {t('تراجع')}
                 </Button>
-              )}
-            </div>
-          )}
-          <DialogFooter>
-            {/* Closing through the dialog asks before dropping a typed reason. */}
-            <DialogClose asChild>
-              <Button type="button" variant="outline" disabled={busy}>
-                {t('تراجع')}
+              </DialogClose>
+              <Button
+                type="button"
+                variant={pending === 'delete' ? 'destructive' : 'default'}
+                disabled={busy || conflict}
+                onClick={() => void execute()}
+              >
+                {busy ? t('جارٍ التنفيذ...') : t('تأكيد')}
               </Button>
-            </DialogClose>
-            <Button
-              type="button"
-              variant={pending === 'delete' ? 'destructive' : 'default'}
-              disabled={busy || conflict}
-              onClick={() => void execute()}
-            >
-              {busy ? t('جارٍ التنفيذ...') : t('تأكيد')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   )
 }

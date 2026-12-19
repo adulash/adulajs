@@ -8,6 +8,13 @@
   history move ends as a cancelled visit, so the restored page and the history stay.
   Systems created earlier run `node ace adula:ui add shell` and wrap `resolve`
   in `inertia/app.tsx`: `resolve: dropSupersededPages((name) => …)`.
+* The list under a record dialog no longer renders again when the dialog opens, switches
+  between the details and the form, saves or closes (#104). `DataTable` reads the page once
+  and passes a memoised body its list address (the dialog's `overlay.list` while one is
+  open), the created record and the interface text; each row is memoised and its cells and
+  actions no longer read the page. Changing the search, a filter or the sort still renders
+  the rows. `ResourceActions` takes an optional `t`. Systems created earlier copy
+  `inertia/components/ui/data-table.tsx` and `inertia/components/ui/resource-actions.tsx`.
 * A record dialog, and the record page, renders complete on its first frame and no longer
   grows and jumps after it appears (#103). The record's view (`/resources/:name/:id/view` and
   the show page's `view` prop) now carries `collaboration`, `assignments` and `workflows`,
