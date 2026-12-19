@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* «رجوع» pressed while a record's late deferred answer was still loading its page component
+  no longer returns to the record just left (#280). `inertia/components/superseded_visits.ts`
+  adds `dropSupersededPages(resolve)`: a page whose component finished loading after a
+  history move ends as a cancelled visit, so the restored page and the history stay.
+  Systems created earlier run `node ace adula:ui add shell` and wrap `resolve`
+  in `inertia/app.tsx`: `resolve: dropSupersededPages((name) => …)`.
 * A record dialog, and the record page, renders complete on its first frame and no longer
   grows and jumps after it appears (#103). The record's view (`/resources/:name/:id/view` and
   the show page's `view` prop) now carries `collaboration`, `assignments` and `workflows`,
