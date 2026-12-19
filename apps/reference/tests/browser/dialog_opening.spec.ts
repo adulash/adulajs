@@ -1,10 +1,14 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { chromium, type BrowserContext, type Page, type Request, type Route } from 'playwright'
+import { BaseModel } from '@adonisjs/lucid/orm'
+import { createResourceTable, defineResource, type RecordData } from 'adula'
 import { adula } from '#services/adula'
+import { modules, registry } from '#start/modules'
 import {
   installSampleResources,
   removeSampleResources,
+  sampleModule,
   seedActor,
   type UiActor,
 } from '#tests/helpers/ui_fixtures'
@@ -1000,4 +1004,183 @@ test.group('Dialogs open over the mounted page', (group) => {
     await page.goto('/admin/users?invite=1')
     await dialog.waitFor()
   }).timeout(60_000)
+})
+
+/**
+ * Samples the open dialog's layout box and its body's content height every animation frame,
+ * from the page's first script on (so a page visited directly is measured from its first frame
+ * too). A tall dialog has a fixed size, so a section that grows after mount shows in the content
+ * height, which moves what the user is reading. `ready` marks the frames where its body is
+ * loaded: no loading body and the record's sections in place.
+ */
+const stillnessProbe = `(() => {
+  const samples = (window.__stillness = [])
+  const frame = () => {
+    const dialog = document.querySelector('[role=dialog][data-state=open]')
+    if (dialog)
+      samples.push({
+        height: dialog.offsetHeight,
+        top: dialog.offsetTop,
+        content: dialog.querySelector('[data-long-dialog-body] [data-slot=scroll-area-viewport] > div')
+          ?.offsetHeight ?? null,
+        ready: !dialog.querySelector('[data-slot="record-loading"]') &&
+          !!dialog.querySelector('section[aria-label="التعاون حول السجل"]'),
+      })
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+})()`
+
+type Stillness = { height: number; top: number; content: number | null; ready: boolean }[]
+
+/** The frames from the first one with the loaded body on, after `ms` more milliseconds. */
+async function framesOnceLoaded(page: Page, ms: number) {
+  // A function, not a string: the page's CSP refuses eval. It runs in the page (globalThis is window).
+  await page.waitForFunction(() =>
+    ((globalThis as unknown as { __stillness?: Stillness }).__stillness ?? []).some(
+      (sample) => sample.ready
+    )
+  )
+  await page.waitForTimeout(ms)
+  const samples = await page.evaluate<Stillness>('window.__stillness')
+  const frames = samples.slice(samples.findIndex((sample) => sample.ready))
+  console.log(
+    `[stillness] ${JSON.stringify({ all: samples.length, first: samples[0], loaded: frames[0], last: frames.at(-1) })}`
+  )
+  return frames
+}
+
+/** Requests the record's sections would send after mount. */
+const sectionRequest = /\/resources\/[^/]+\/\d+\/(collaboration|assignments|workflows)(\?|$)/
+
+test.group('A record dialog renders complete and stays still (#103)', (group) => {
+  let admin: UiActor
+  let sampleId: number
+  let requestId: number
+  const requests = defineResource({
+    name: 'ui_still_requests',
+    label: { ar: 'طلبات الثبات', en: 'Steady requests' },
+    recordLabel: { ar: 'طلب', en: 'Request' },
+    model: BaseModel,
+    scoped: true,
+    submittable: true,
+    fields: {
+      subject: { type: 'string', required: true, label: { ar: 'الموضوع', en: 'Subject' } },
+    },
+    list: ['subject'],
+    form: ['subject'],
+    show: ['subject'],
+    actions: ['view', 'create', 'update', 'submit', 'cancel'],
+    validator: { validate: async (data: unknown) => data as RecordData },
+  })
+  group.setup(async () => {
+    admin = await seedActor([{ subject: 'all', action: 'manage' }], { fullName: 'مدير الثبات' })
+    await installSampleResources()
+    const knex = db.connection().getWriteClient()
+    await knex.raw('DROP TABLE IF EXISTS ui_still_requests CASCADE')
+    await createResourceTable(knex, requests)
+    registry.register([
+      ...modules,
+      sampleModule,
+      {
+        name: 'ui_still',
+        label: { ar: 'طلبات الثبات', en: 'Steady requests' },
+        dependsOn: [],
+        resources: [requests],
+      },
+    ])
+    const actor = await adula().actors.load(admin.user.id)
+    // A short record: a title only, with one comment and one task in its sections.
+    const sample = await adula().resources.save('ui_samples', actor, {
+      orgUnitId: admin.orgUnitId,
+      title: 'عينة الثبات',
+    })
+    sampleId = Number(sample.id)
+    await adula().collaboration.comment('ui_samples', sampleId, actor, { body: 'تعليق الثبات' })
+    await adula().assignments.assign('ui_samples', sampleId, actor, {
+      assigneeId: admin.user.id,
+      title: 'مهمة الثبات',
+    })
+    const request = await adula().resources.save('ui_still_requests', actor, {
+      orgUnitId: admin.orgUnitId,
+      subject: 'طلب قصير',
+    })
+    requestId = Number(request.id)
+    return async () => {
+      await removeSampleResources()
+      await db.connection().getWriteClient().raw('DROP TABLE IF EXISTS ui_still_requests CASCADE')
+    }
+  })
+
+  for (const [name, idOf] of [
+    ['ui_samples', () => sampleId],
+    ['ui_still_requests', () => requestId],
+  ] as const) {
+    test(`${name}: the dialog opened from the list keeps its height and top once loaded`, async ({
+      browserContext,
+      visit,
+      assert,
+    }) => {
+      await browserContext.loginAs(admin.user)
+      const page = await visit(`/resources/${name}`)
+      await page.setViewportSize({ width: 1440, height: 1400 })
+      await page.locator('main table tbody tr[data-row-id]').first().waitFor()
+      await page.waitForLoadState('networkidle')
+      const watch = watchRequests(page)
+      await page.evaluate(stillnessProbe)
+      await page.locator(`main tbody a[href="/resources/${name}/${idOf()}"]`).first().click()
+      const frames = await framesOnceLoaded(page, 500)
+      watch.stop()
+      const first = frames[0]
+      for (const frame of frames) {
+        assert.equal(frame.height, first.height, `height ${JSON.stringify(frames)}`)
+        assert.equal(frame.top, first.top, `top ${JSON.stringify(frames)}`)
+        assert.equal(frame.content, first.content, `content ${JSON.stringify(frames)}`)
+      }
+      assert.deepEqual(
+        watch.sent.filter((request) => sectionRequest.test(request)),
+        [],
+        'the sections came with the record'
+      )
+      if (name === 'ui_samples') {
+        const dialog = page.locator('[role=dialog][data-state=open]')
+        assert.isTrue(await dialog.getByText('تعليق الثبات').first().isVisible(), 'تعليق الثبات')
+        assert.isTrue(await dialog.getByText('مهمة الثبات').first().isVisible(), 'مهمة الثبات')
+      }
+    }).timeout(60_000)
+
+    test(`${name}: the record page visited directly keeps its height and top once loaded`, async ({
+      browserContext,
+      visit,
+      assert,
+    }) => {
+      await browserContext.loginAs(admin.user)
+      await browserContext.addInitScript(stillnessProbe)
+      const page = await visit('/')
+      await page.setViewportSize({ width: 1440, height: 1400 })
+      const watch = watchRequests(page)
+      const details = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/resources/${name}/${idOf()}` &&
+          !!response.request().headers()['x-inertia-partial-data']
+      )
+      await page.goto(`/resources/${name}/${idOf()}`)
+      // The related lists and activity load deferred, by design (#31): measured from there on.
+      await details
+      await page.evaluate('window.__stillness.length = 0')
+      const frames = await framesOnceLoaded(page, 500)
+      watch.stop()
+      const first = frames[0]
+      for (const frame of frames) {
+        assert.equal(frame.height, first.height, `height ${JSON.stringify(frames)}`)
+        assert.equal(frame.top, first.top, `top ${JSON.stringify(frames)}`)
+        assert.equal(frame.content, first.content, `content ${JSON.stringify(frames)}`)
+      }
+      assert.deepEqual(
+        watch.sent.filter((request) => sectionRequest.test(request)),
+        [],
+        'the sections came with the page'
+      )
+    }).timeout(60_000)
+  }
 })

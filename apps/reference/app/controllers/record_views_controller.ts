@@ -1,8 +1,14 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { AdulaError } from 'adula'
+import type { ResourceDescription } from 'adula'
 import { adula, requestActor } from '#services/adula'
 import { positiveId } from '#controllers/admin/support'
-import { childDescriptions, pageFor, relatedDescriptions } from '#controllers/resources_controller'
+import {
+  childDescriptions,
+  pageFor,
+  recordSummaries,
+  relatedDescriptions,
+} from '#controllers/resources_controller'
 import { localizeResource, requestLanguage } from '#services/languages'
 
 /**
@@ -110,24 +116,36 @@ export default class RecordViewsController {
           },
         }
       }
-      const { children, relatedRecords, activity, ...result } = await runtime.resources.record(
-        resource.name,
-        id,
-        actor
-      )
+      // The record read decides the answer (404 for a hidden record); what the view needs
+      // besides is read alongside it.
+      const reading = runtime.resources.record(resource.name, id, actor)
       const language = requestLanguage(ctx)
-      const description = localizeResource(
-        runtime.resources.describe(resource.name, actor),
-        language
-      )
+      let description: ResourceDescription
+      try {
+        description = localizeResource(runtime.resources.describe(resource.name, actor), language)
+      } catch (error) {
+        await reading
+        throw error
+      }
+      // The sections that used to load after the dialog opened come with the record, so the
+      // dialog's first frame is its final size (#103). Each summary authorizes the record
+      // itself and is omitted when it fails.
+      const besides = Promise.all([
+        runtime.resources.lookups(resource.name, actor),
+        recordSummaries(description, id, actor),
+      ])
+      besides.catch(() => {})
+      const { children, relatedRecords, activity, ...result } = await reading
+      const [lookups, summaries] = await besides
       return {
         view: {
           mode: 'show' as const,
           resource: description,
           result,
-          lookups: await runtime.resources.lookups(resource.name, actor),
+          lookups,
           childResources: childDescriptions(description, actor, language),
           relatedResources: relatedDescriptions(resource.name, actor, language),
+          ...summaries,
         },
         childrenData: children,
         relatedData: relatedRecords,

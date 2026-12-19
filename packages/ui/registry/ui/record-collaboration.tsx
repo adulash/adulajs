@@ -51,18 +51,28 @@ function shown(value: unknown) {
 /**
  * Comments with mentions, following, tags and field history for one record.
  * The server re-authorizes the record on every request; this panel only renders
- * what the current user may read.
+ * what the current user may read. `initial`, read by the server with the record, renders the
+ * panel complete on its first frame with no request (#103); without it the panel loads itself.
  */
 export function RecordCollaboration({
   resource,
   id,
+  initial,
 }: {
   resource: ResourceDescription
   id: number | string
+  initial?: RecordCollaborationState
 }) {
   const { calendar } = useUiPreferences()
   const base = `/resources/${resource.name}/${id}`
-  const [state, setState] = useState<RecordCollaborationState | null>(null)
+  const [state, setState] = useState<RecordCollaborationState | null>(initial ?? null)
+  // A newer view of the same record (after an action) brings a newer summary.
+  const [seed, setSeed] = useState(initial)
+  if (seed !== initial) {
+    setSeed(initial)
+    if (initial) setState(initial)
+  }
+  const preloaded = initial !== undefined
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [body, setBody] = useState('')
@@ -79,8 +89,8 @@ export function RecordCollaboration({
     }
   }, [base])
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!preloaded) void load()
+  }, [load, preloaded])
 
   const run = async (action: () => Promise<unknown>, fallback: string) => {
     setBusy(true)

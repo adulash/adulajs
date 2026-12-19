@@ -2,13 +2,16 @@ import { Deferred, router, usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { History, Pencil, Plus } from 'lucide-react'
 import type {
+  Assignment,
   RelatedSection,
+  RecordCollaborationState,
   RecordFeature,
   ResourceActivity,
   ResourceChildren as Children,
   ResourceDescription,
   ResourceShow as Show,
   SerializedRecord,
+  WorkflowRun,
 } from 'adula'
 import { Badge } from '~/components/ui/badge'
 import { UserAvatar } from '~/components/ui/user-avatar'
@@ -65,6 +68,9 @@ export function ResourceShow({
   relatedResources = {},
   relatedData,
   activity,
+  collaboration,
+  assignments,
+  workflows,
   onEdit,
   onAction,
 }: {
@@ -78,6 +84,10 @@ export function ResourceShow({
   /** Records of other resources linked to this one, each through the actor's own list. */
   relatedData?: RelatedSection[]
   activity?: ResourceActivity
+  /** Read with the record (#103): the sections render complete and fetch nothing on mount. */
+  collaboration?: RecordCollaborationState
+  assignments?: Assignment[]
+  workflows?: WorkflowRun[]
   /** Replaces the edit link (record dialogs switch to the form in place). */
   onEdit?: () => void
   /** Called after a record action instead of reloading or leaving the page. */
@@ -277,17 +287,26 @@ export function ResourceShow({
         </Deferred>
       )}
       {resource.submittable && (
-        <RecordWorkflows resource={resource.name} id={result.data.id as number} />
+        <RecordWorkflows
+          resource={resource.name}
+          id={result.data.id as number}
+          initial={workflows}
+        />
       )}
       {offers('assignments') && (
         <RecordAssignments
           resource={resource.name}
           id={result.data.id as number}
           canAssign={Boolean(result.permissions.update)}
+          initial={assignments}
         />
       )}
       {(['comments', 'follow', 'tags', 'history'] as const).some(offers) && (
-        <RecordCollaboration resource={resource} id={result.data.id as number} />
+        <RecordCollaboration
+          resource={resource}
+          id={result.data.id as number}
+          initial={collaboration}
+        />
       )}
       {offers('activity') && (
         <Deferred data="activity" fallback={<SectionSkeleton title={t('سجل النشاط')} rows={4} />}>

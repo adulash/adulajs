@@ -1,11 +1,15 @@
 import { test } from '@japa/runner'
 import { randomUUID } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
+import { BaseModel } from '@adonisjs/lucid/orm'
+import { createResourceTable, defineResource, type RecordData } from 'adula'
 import { adula } from '#services/adula'
+import { modules, registry } from '#start/modules'
 import { pageFor } from '#controllers/resources_controller'
 import {
   installSampleResources,
   removeSampleResources,
+  sampleModule,
   seedActor,
   type UiActor,
 } from '#tests/helpers/ui_fixtures'
@@ -342,6 +346,119 @@ test.group('Generic pages for scoped and versioned resources', (group) => {
       .loginAs(outsider.user)
       .headers(json)
     hidden.assertStatus(404)
+  })
+
+  test('a record view carries its collaboration, assignments and workflows, as each actor reads them', async ({
+    client,
+    assert,
+  }) => {
+    // #103: the dialog and the show page render these sections complete on the first frame,
+    // so the record's view brings them, each exactly as its own route answers that actor.
+    const json = { Accept: 'application/json' }
+    const runtime = adula()
+    const loaded = await runtime.actors.load(admin.user.id)
+    const reader = await seedActor([{ subject: 'ui_samples', action: 'view' }], {
+      orgUnitId: admin.orgUnitId,
+    })
+    await runtime.collaboration.comment('ui_samples', sampleId, loaded, { body: 'تعليق العرض' })
+    await runtime.assignments.assign('ui_samples', sampleId, loaded, {
+      assigneeId: reader.user.id,
+      title: 'مهمة العرض',
+    })
+    const base = `/resources/ui_samples/${sampleId}`
+    for (const user of [admin.user, reader.user]) {
+      const shown = await client.get(`${base}/view`).loginAs(user).headers(json)
+      shown.assertStatus(200)
+      const view = shown.body().view
+      const collaboration = await client.get(`${base}/collaboration`).loginAs(user).headers(json)
+      const assignments = await client.get(`${base}/assignments`).loginAs(user).headers(json)
+      assert.deepEqual(view.collaboration, collaboration.body())
+      assert.deepEqual(view.assignments, assignments.body().data)
+      assert.equal(view.collaboration.comments[0].body, 'تعليق العرض')
+      assert.equal(view.assignments[0].title, 'مهمة العرض')
+      // Not submittable: no workflow runs are read.
+      assert.notProperty(view, 'workflows')
+      // The show page's view carries the same summaries.
+      const page = await client.get(base).loginAs(user).headers(html).withInertia()
+      page.assertStatus(200)
+      assert.deepEqual(page.body().props.view.collaboration, view.collaboration)
+      assert.deepEqual(page.body().props.view.assignments, view.assignments)
+    }
+    // A submittable resource brings its workflow runs (none yet here).
+    const order = await client
+      .get(`/resources/orders/${orderId}/view`)
+      .loginAs(admin.user)
+      .headers(json)
+    order.assertStatus(200)
+    assert.isArray(order.body().view.workflows)
+    const runs = await client
+      .get(`/resources/orders/${orderId}/workflows`)
+      .loginAs(admin.user)
+      .headers(json)
+    assert.deepEqual(order.body().view.workflows, runs.body().data)
+
+    // A record outside the actor's scope answers 404, with nothing of its sections.
+    const outsider = await seedActor([{ subject: 'all', action: 'manage' }])
+    const hidden = await client.get(`${base}/view`).loginAs(outsider.user).headers(json)
+    hidden.assertStatus(404)
+    assert.notProperty(hidden.body(), 'view')
+  })
+
+  test('a record view omits the sections its resource does not offer', async ({
+    client,
+    assert,
+  }) => {
+    const plain = defineResource({
+      name: 'ui_plain_records',
+      label: { ar: 'سجلات بسيطة', en: 'Plain records' },
+      model: BaseModel,
+      scoped: true,
+      fields: { title: { type: 'string', required: true, label: { ar: 'العنوان', en: 'Title' } } },
+      list: ['title'],
+      form: ['title'],
+      show: ['title'],
+      actions: ['view', 'create', 'update', 'delete'],
+      features: ['activity'],
+      validator: { validate: async (data: unknown) => data as RecordData },
+    })
+    const knex = db.connection().getWriteClient()
+    await knex.raw('DROP TABLE IF EXISTS ui_plain_records CASCADE')
+    await createResourceTable(knex, plain)
+    registry.register([
+      ...modules,
+      sampleModule,
+      {
+        name: 'ui_plain',
+        label: { ar: 'سجلات بسيطة', en: 'Plain' },
+        dependsOn: [],
+        resources: [plain],
+      },
+    ])
+    try {
+      const saved = await adula().resources.save(
+        'ui_plain_records',
+        await adula().actors.load(admin.user.id),
+        { title: 'سجل بلا تعاون', orgUnitId: admin.orgUnitId }
+      )
+      const shown = await client
+        .get(`/resources/ui_plain_records/${saved.id}/view`)
+        .loginAs(admin.user)
+        .headers({ Accept: 'application/json' })
+      shown.assertStatus(200)
+      for (const key of ['collaboration', 'assignments', 'workflows'])
+        assert.notProperty(shown.body().view, key)
+      const page = await client
+        .get(`/resources/ui_plain_records/${saved.id}`)
+        .loginAs(admin.user)
+        .headers(html)
+        .withInertia()
+      page.assertStatus(200)
+      for (const key of ['collaboration', 'assignments', 'workflows'])
+        assert.notProperty(page.body().props.view, key)
+    } finally {
+      registry.register([...modules, sampleModule])
+      await knex.raw('DROP TABLE IF EXISTS ui_plain_records CASCADE')
+    }
   })
 
   test('the create form is served as JSON for the dialog over the list, authorized', async ({

@@ -259,10 +259,29 @@ export function WorkflowDecision({
   )
 }
 
-/** Workflow runs of one submittable record with their step history. */
-export function RecordWorkflows({ resource, id }: { resource: string; id: number | string }) {
+/**
+ * Workflow runs of one submittable record with their step history. `initial`, read by the
+ * server with the record, renders the runs (or nothing) on the first frame with no request
+ * (#103); without it the runs load themselves.
+ */
+export function RecordWorkflows({
+  resource,
+  id,
+  initial,
+}: {
+  resource: string
+  id: number | string
+  initial?: WorkflowRun[]
+}) {
   const { calendar } = useUiPreferences()
-  const [runs, setRuns] = useState<WorkflowRun[] | null>(null)
+  const [runs, setRuns] = useState<WorkflowRun[] | null>(initial ?? null)
+  // A newer view of the same record (after an action) brings newer runs.
+  const [seed, setSeed] = useState(initial)
+  if (seed !== initial) {
+    setSeed(initial)
+    if (initial) setRuns(initial)
+  }
+  const preloaded = initial !== undefined
   const load = useCallback(async () => {
     try {
       const response = await axios.get<{ data: WorkflowRun[] }>(
@@ -275,8 +294,8 @@ export function RecordWorkflows({ resource, id }: { resource: string; id: number
     }
   }, [resource, id])
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!preloaded) void load()
+  }, [load, preloaded])
   if (runs !== null && runs.length === 0) return null
   return (
     <section aria-label="سير العمل" className="rounded-xl border bg-card">

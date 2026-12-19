@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* A record dialog, and the record page, renders complete on its first frame and no longer
+  grows and jumps after it appears (#103). The record's view (`/resources/:name/:id/view` and
+  the show page's `view` prop) now carries `collaboration`, `assignments` and `workflows`,
+  each read with the record only when the resource offers it, under the same authorization
+  as its own route, and omitted if it fails. `RecordCollaboration`, `RecordAssignments` and
+  `RecordWorkflows` take an optional `initial` prop and send no request on mount when it is
+  given; `ResourceShow` passes them through. Systems created earlier copy
+  `app/controllers/record_views_controller.ts` and `app/controllers/resources_controller.ts`
+  (the new `recordSummaries`), and update the UI components through `adula:ui`.
+
 ## 2.7.0 — 2026-12-18
 
 * A new system's lint keeps passing after a migration adds a table. Lucid regenerates

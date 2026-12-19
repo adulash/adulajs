@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
 import { createResourceController } from 'adula'
-import type { Actor, ResourceDescription } from 'adula'
+import type { Actor, RecordFeature, ResourceDescription } from 'adula'
 import { adula, requestActor } from '#services/adula'
 import { testFixturesEnabled } from '#start/test_fixtures'
 import { localizeResource, requestLanguage } from '#services/languages'
@@ -88,6 +88,35 @@ export function relatedDescriptions(name: string, actor: Actor, language = 'ar')
   return related
 }
 
+/**
+ * The record's collaboration, assignments and workflow runs, read with the record so its
+ * dialog or page renders complete on the first frame and never grows afterwards (#103). Each
+ * is read only when the resource offers it (ADR 063), under the same authorization as its own
+ * route; a failed read omits its field and the section loads it itself.
+ */
+export async function recordSummaries(description: ResourceDescription, id: number, actor: Actor) {
+  const runtime = adula()
+  const offers = (feature: RecordFeature) =>
+    !description.features || description.features.includes(feature)
+  const omitted = () => undefined
+  const [collaboration, assignments, workflows] = await Promise.all([
+    (['comments', 'follow', 'tags', 'history'] as const).some(offers)
+      ? runtime.collaboration.state(description.name, id, actor).catch(omitted)
+      : undefined,
+    offers('assignments')
+      ? runtime.assignments.forRecord(description.name, id, actor).catch(omitted)
+      : undefined,
+    description.submittable
+      ? runtime.workflows.runsFor(description.name, id, actor).catch(omitted)
+      : undefined,
+  ])
+  return {
+    ...(collaboration ? { collaboration } : {}),
+    ...(assignments ? { assignments } : {}),
+    ...(workflows ? { workflows } : {}),
+  }
+}
+
 export default createResourceController(
   async (ctx) => {
     const runtime = adula()
@@ -143,14 +172,21 @@ export default createResourceController(
     let pending: ReturnType<typeof runtime.resources.details> | undefined
     const details = () => (pending ??= runtime.resources.details(resource.name, id, actor))
     return ctx.inertia.render(generic(pageFor(resource.name, 'show')), {
-      view: async () => ({
-        mode: 'show' as const,
-        resource: description,
-        result,
-        lookups: await runtime.resources.lookups(resource.name, actor),
-        childResources: childDescriptions(description, actor, language),
-        relatedResources: relatedDescriptions(resource.name, actor, language),
-      }),
+      view: async () => {
+        const [lookups, summaries] = await Promise.all([
+          runtime.resources.lookups(resource.name, actor),
+          recordSummaries(description, id, actor),
+        ])
+        return {
+          mode: 'show' as const,
+          resource: description,
+          result,
+          lookups,
+          childResources: childDescriptions(description, actor, language),
+          relatedResources: relatedDescriptions(resource.name, actor, language),
+          ...summaries,
+        }
+      },
       // One deferred request and one record read serve both sections (#31).
       childrenData: ctx.inertia.defer(() => details().then((loaded) => loaded.children), 'details'),
       relatedData: ctx.inertia.defer(

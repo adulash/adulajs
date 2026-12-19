@@ -27,19 +27,32 @@ const statusLabel: Record<Assignment['status'], string> = {
   cancelled: 'ملغاة',
 }
 
-/** Tasks assigned on one record, with an assignment dialog for users who may update it. */
+/**
+ * Tasks assigned on one record, with an assignment dialog for users who may update it.
+ * `initial`, read by the server with the record, renders the list on its first frame with no
+ * request (#103); without it the list loads itself.
+ */
 export function RecordAssignments({
   resource,
   id,
   canAssign,
+  initial,
 }: {
   resource: string
   id: number | string
   canAssign: boolean
+  initial?: Assignment[]
 }) {
   const { calendar } = useUiPreferences()
   const base = `/resources/${resource}/${id}`
-  const [rows, setRows] = useState<Assignment[] | null>(null)
+  const [rows, setRows] = useState<Assignment[] | null>(initial ?? null)
+  // A newer view of the same record (after an action) brings a newer list.
+  const [seed, setSeed] = useState(initial)
+  if (seed !== initial) {
+    setSeed(initial)
+    if (initial) setRows(initial)
+  }
+  const preloaded = initial !== undefined
   const [open, setOpen] = useState(false)
   const [people, setPeople] = useState<MentionCandidate[]>([])
   const [assigneeId, setAssigneeId] = useState('')
@@ -58,8 +71,8 @@ export function RecordAssignments({
     }
   }, [base])
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!preloaded) void load()
+  }, [load, preloaded])
   useEffect(() => {
     if (!open) return
     // Each opening starts from an empty draft, so «إغلاق دون حفظ» really discards it.
