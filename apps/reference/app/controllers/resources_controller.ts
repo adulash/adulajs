@@ -2,7 +2,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
-import { createResourceController } from 'adula'
+import logger from '@adonisjs/core/services/logger'
+import { AdulaError, createResourceController } from 'adula'
 import type { Actor, RecordFeature, ResourceDescription } from 'adula'
 import { adula, requestActor } from '#services/adula'
 import { testFixturesEnabled } from '#start/test_fixtures'
@@ -98,16 +99,24 @@ export async function recordSummaries(description: ResourceDescription, id: numb
   const runtime = adula()
   const offers = (feature: RecordFeature) =>
     !description.features || description.features.includes(feature)
-  const omitted = () => undefined
+  // A refusal (the record is hidden, or the actor may not read the section) is expected; any
+  // other failure is logged, since its section then loads itself.
+  const omitted = (section: string) => (error: unknown) => {
+    const context = { resource: description.name, id, section, err: error }
+    if (error instanceof AdulaError && error.status < 500)
+      logger.debug(context, 'record summary omitted')
+    else logger.warn(context, 'record summary failed')
+    return undefined
+  }
   const [collaboration, assignments, workflows] = await Promise.all([
     (['comments', 'follow', 'tags', 'history'] as const).some(offers)
-      ? runtime.collaboration.state(description.name, id, actor).catch(omitted)
+      ? runtime.collaboration.state(description.name, id, actor).catch(omitted('collaboration'))
       : undefined,
     offers('assignments')
-      ? runtime.assignments.forRecord(description.name, id, actor).catch(omitted)
+      ? runtime.assignments.forRecord(description.name, id, actor).catch(omitted('assignments'))
       : undefined,
     description.submittable
-      ? runtime.workflows.runsFor(description.name, id, actor).catch(omitted)
+      ? runtime.workflows.runsFor(description.name, id, actor).catch(omitted('workflows'))
       : undefined,
   ])
   return {

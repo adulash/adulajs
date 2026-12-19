@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { ListChecks, Plus } from 'lucide-react'
 import type { Assignment, MentionCandidate } from 'adula'
@@ -37,11 +37,15 @@ export function RecordAssignments({
   id,
   canAssign,
   initial,
+  onChange,
 }: {
   resource: string
   id: number | string
   canAssign: boolean
   initial?: Assignment[]
+  // Called with the fresh summary after this section changed it, so the page or dialog keeps
+  // it for Back/Forward, which render from history without a request.
+  onChange?: (rows: Assignment[]) => void
 }) {
   const { calendar } = useUiPreferences()
   const base = `/resources/${resource}/${id}`
@@ -62,10 +66,15 @@ export function RecordAssignments({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
+  const changed = useRef(onChange)
+  useEffect(() => {
+    changed.current = onChange
+  })
+  const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<{ data: Assignment[] }>(`${base}/assignments`, json)
       setRows(response.data.data)
+      if (after) changed.current?.(response.data.data)
     } catch {
       setRows([])
     }
@@ -98,7 +107,7 @@ export function RecordAssignments({
         json
       )
       setOpen(false)
-      await load()
+      await load(true)
     } catch (caught) {
       setError(
         axios.isAxiosError(caught) && caught.response?.data?.error?.message

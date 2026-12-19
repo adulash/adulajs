@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AtSign, Bell, BellOff, MessageSquare, Pencil, Tag, Trash2, X } from 'lucide-react'
 import type {
@@ -58,10 +58,14 @@ export function RecordCollaboration({
   resource,
   id,
   initial,
+  onChange,
 }: {
   resource: ResourceDescription
   id: number | string
   initial?: RecordCollaborationState
+  // Called with the fresh summary after this section changed it, so the page or dialog keeps
+  // it for Back/Forward, which render from history without a request.
+  onChange?: (state: RecordCollaborationState) => void
 }) {
   const { calendar } = useUiPreferences()
   const base = `/resources/${resource.name}/${id}`
@@ -80,10 +84,15 @@ export function RecordCollaboration({
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null)
   const [tagText, setTagText] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  const changed = useRef(onChange)
+  useEffect(() => {
+    changed.current = onChange
+  })
+  const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<RecordCollaborationState>(`${base}/collaboration`, json)
       setState(response.data)
+      if (after) changed.current?.(response.data)
     } catch (caught) {
       setError(failure(caught, 'تعذر تحميل التعليقات.'))
     }
@@ -97,7 +106,7 @@ export function RecordCollaboration({
     setError('')
     try {
       await action()
-      await load()
+      await load(true)
       return true
     } catch (caught) {
       setError(failure(caught, fallback))

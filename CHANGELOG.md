@@ -14,7 +14,9 @@
   each read with the record only when the resource offers it, under the same authorization
   as its own route, and omitted if it fails. `RecordCollaboration`, `RecordAssignments` and
   `RecordWorkflows` take an optional `initial` prop and send no request on mount when it is
-  given; `ResourceShow` passes them through. Systems created earlier copy
+  given, and an optional `onChange` with their fresh data after a comment, task or decision;
+  `ResourceShow` passes them through and writes that data back into the record's view in
+  history, so Back and Forward still show it. Systems created earlier copy
   `app/controllers/record_views_controller.ts` and `app/controllers/resources_controller.ts`
   (the new `recordSummaries`), and update the UI components through `adula:ui`.
 

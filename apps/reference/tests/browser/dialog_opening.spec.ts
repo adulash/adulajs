@@ -1075,6 +1075,11 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
   })
   group.setup(async () => {
     admin = await seedActor([{ subject: 'all', action: 'manage' }], { fullName: 'مدير الثبات' })
+    // A colleague who may read the samples: someone to assign a task to.
+    await seedActor([{ subject: 'ui_samples', action: 'view' }], {
+      orgUnitId: admin.orgUnitId,
+      fullName: 'زميل الثبات',
+    })
     await installSampleResources()
     const knex = db.connection().getWriteClient()
     await knex.raw('DROP TABLE IF EXISTS ui_still_requests CASCADE')
@@ -1183,4 +1188,88 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
       )
     }).timeout(60_000)
   }
+
+  /** A new short sample, so these tests leave the others' records as they were. */
+  async function freshSample(title: string) {
+    const actor = await adula().actors.load(admin.user.id)
+    const saved = await adula().resources.save('ui_samples', actor, {
+      orgUnitId: admin.orgUnitId,
+      title,
+    })
+    return Number(saved.id)
+  }
+
+  /** Adds a comment and assigns a task in the open record, through its own sections. */
+  async function commentAndAssign(page: Page, scope: ReturnType<Page['locator']>) {
+    const collaboration = scope.getByRole('region', { name: 'التعاون حول السجل' })
+    await collaboration.getByLabel('تعليق جديد').fill('تعليق بعد الفتح')
+    await collaboration.getByRole('button', { name: 'إضافة تعليق' }).click()
+    await collaboration.getByText('تعليق بعد الفتح').waitFor()
+    const tasks = scope.getByRole('region', { name: 'المهام المسندة' })
+    await tasks.getByRole('button', { name: 'إسناد مهمة' }).click()
+    const assign = page.getByRole('dialog', { name: 'إسناد مهمة' })
+    await assign.getByRole('combobox', { name: 'المكلف' }).click()
+    await page.getByRole('option', { name: 'زميل الثبات' }).click()
+    await assign.getByLabel('عنوان المهمة').fill('مهمة بعد الفتح')
+    await assign.getByRole('button', { name: 'إسناد', exact: true }).click()
+    await assign.waitFor({ state: 'hidden' })
+    await tasks.getByText('مهمة بعد الفتح').waitFor()
+    // The written-back view is in history before the test leaves the page.
+    await page.waitForTimeout(200)
+  }
+
+  test('a comment and a task added in the dialog are still there after Back and Forward', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const id = await freshSample('عينة العودة في النافذة')
+    await browserContext.loginAs(admin.user)
+    const page = await visit('/resources/ui_samples')
+    await page.setViewportSize({ width: 1440, height: 1400 })
+    await page.locator(`main tbody a[href="/resources/ui_samples/${id}"]`).first().click()
+    const dialog = page.locator('[role=dialog][data-state=open]').first()
+    await dialog.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await commentAndAssign(page, dialog)
+    // Back closes the dialog; Forward opens it again from history, without a request.
+    await page.goBack()
+    await page.locator('[role=dialog]').first().waitFor({ state: 'detached' })
+    await page.goForward()
+    const restored = page.locator('[role=dialog][data-state=open]').first()
+    await restored.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await page.waitForTimeout(300)
+    assert.isTrue(
+      await restored.getByText('تعليق بعد الفتح').isVisible(),
+      'the new comment is shown'
+    )
+    assert.isTrue(await restored.getByText('مهمة بعد الفتح').isVisible(), 'the new task is shown')
+  }).timeout(60_000)
+
+  test('a comment and a task added on the record page are still there after leaving and Back', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const id = await freshSample('عينة العودة في الصفحة')
+    await browserContext.loginAs(admin.user)
+    const page = await visit(`/resources/ui_samples/${id}`)
+    await page.setViewportSize({ width: 1440, height: 1400 })
+    const dialog = page.locator('[role=dialog][data-state=open]').first()
+    await dialog.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await commentAndAssign(page, dialog)
+    // Closing goes to the list; Back renders the record page from history.
+    await page.keyboard.press('Escape')
+    await page.waitForURL((url) => url.pathname === '/resources/ui_samples')
+    await page.locator('main table').waitFor()
+    await page.goBack()
+    await page.waitForURL((url) => url.pathname === `/resources/ui_samples/${id}`)
+    const restored = page.locator('[role=dialog][data-state=open]').first()
+    await restored.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await page.waitForTimeout(300)
+    assert.isTrue(
+      await restored.getByText('تعليق بعد الفتح').isVisible(),
+      'the new comment is shown'
+    )
+    assert.isTrue(await restored.getByText('مهمة بعد الفتح').isVisible(), 'the new task is shown')
+  }).timeout(60_000)
 })

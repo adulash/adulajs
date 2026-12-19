@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AlarmClock, CheckCircle2, GitBranch, UserRoundCheck, XCircle } from 'lucide-react'
 import type { SlaState, WorkflowRun } from 'adula'
@@ -268,10 +268,14 @@ export function RecordWorkflows({
   resource,
   id,
   initial,
+  onChange,
 }: {
   resource: string
   id: number | string
   initial?: WorkflowRun[]
+  // Called with the fresh summary after this section changed it, so the page or dialog keeps
+  // it for Back/Forward, which render from history without a request.
+  onChange?: (runs: WorkflowRun[]) => void
 }) {
   const { calendar } = useUiPreferences()
   const [runs, setRuns] = useState<WorkflowRun[] | null>(initial ?? null)
@@ -282,13 +286,18 @@ export function RecordWorkflows({
     if (initial) setRuns(initial)
   }
   const preloaded = initial !== undefined
-  const load = useCallback(async () => {
+  const changed = useRef(onChange)
+  useEffect(() => {
+    changed.current = onChange
+  })
+  const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<{ data: WorkflowRun[] }>(
         `/resources/${resource}/${id}/workflows`,
         json
       )
       setRuns(response.data.data)
+      if (after) changed.current?.(response.data.data)
     } catch {
       setRuns([])
     }
@@ -334,7 +343,7 @@ export function RecordWorkflows({
                   <WorkflowDecision
                     run={run}
                     onDecided={() => {
-                      void load()
+                      void load(true)
                     }}
                   />
                 </span>
