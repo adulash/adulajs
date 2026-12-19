@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* «رجوع» pressed while a record's late deferred answer was still loading its page component
+  no longer returns to the record just left (#280). `inertia/components/superseded_visits.ts`
+  adds `dropSupersededPages(resolve)`: a page whose component finished loading after a
+  history move ends as a cancelled visit, so the restored page and the history stay.
+  Systems created earlier run `node ace adula:ui add shell` and wrap `resolve`
+  in `inertia/app.tsx`: `resolve: dropSupersededPages((name) => …)`.
 * The list under a record dialog no longer renders again when the dialog opens, switches
   between the details and the form, saves or closes (#104). `DataTable` reads the page once
   and passes a memoised body its list address (the dialog's `overlay.list` while one is

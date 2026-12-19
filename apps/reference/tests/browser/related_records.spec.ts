@@ -231,6 +231,97 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     )
   })
 
+  for (const mode of ['light', 'dark'] as const)
+    test(`«رجوع» while a late deferred answer resolves the evaluation's page stays on the supplier (${mode})`, async ({
+      browserContext,
+      visit,
+      assert,
+    }) => {
+      // #280: the evaluation's deferred answers arrive before «رجوع» and pass the response
+      // check (#264), but loading the page component for them is held until the user has gone
+      // back. They must neither show the evaluation again nor add it to the history.
+      await browserContext.addInitScript(`(() => {
+        const held = []
+        window.__deferred = { held: 0, settled: 0, release: () => held.splice(0).forEach((deliver) => deliver()) }
+        const open = XMLHttpRequest.prototype.open
+        const setHeader = XMLHttpRequest.prototype.setRequestHeader
+        const send = XMLHttpRequest.prototype.send
+        XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+          this.__url = String(url)
+          return open.call(this, method, url, ...rest)
+        }
+        XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+          if (name.toLowerCase() === 'x-inertia-partial-data') this.__partial = true
+          return setHeader.call(this, name, value)
+        }
+        XMLHttpRequest.prototype.send = function (...args) {
+          if (this.__partial && this.__url.includes('/resources/supplier_evaluations/')) {
+            const load = this.onload
+            this.onload = (event) => {
+              window.__deferred.held++
+              held.push(() => load.call(this, event))
+            }
+          }
+          return send.apply(this, args)
+        }
+        document.addEventListener('inertia:finish', (event) => {
+          if (event.detail.visit.deferredProps) window.__deferred.settled++
+        })
+      })()`)
+      type Gated = Probe & {
+        __deferred: { release: () => void }
+        __resolveGate?: { held: number; wait: Promise<unknown> }
+        __openGate: () => void
+      }
+      await theme(mode)
+      await browserContext.loginAs(evaluator.user)
+      const page = await visit(`/resources/suppliers/${supplierId}`)
+      assert.equal(
+        await page.evaluate<boolean>('document.documentElement.classList.contains("dark")'),
+        mode === 'dark'
+      )
+      const section = page.getByRole('region', { name: 'التقييمات', exact: true })
+      await section.waitFor()
+      await page.waitForFunction(() => (globalThis as unknown as Probe).__deferred.settled >= 2)
+      const before = await page.evaluate(() => (globalThis as unknown as Probe).history.length)
+      await section.locator('tbody tr').first().getByRole('link').click()
+      await page.waitForURL(/\/resources\/supplier_evaluations\/\d+$/)
+      await page.assertVisible(page.getByText(notes.at(-1)!, { exact: true }))
+      await page.waitForFunction(() => (globalThis as unknown as Probe).__deferred.held === 2)
+
+      // The answers arrive while the evaluation is still the page; Inertia handles them one
+      // at a time, so the first one's page component waits at the gate and the second waits
+      // behind it.
+      await page.evaluate(() => {
+        const probe = globalThis as unknown as Gated
+        probe.__resolveGate = {
+          held: 0,
+          wait: new Promise<void>((open) => (probe.__openGate = open)),
+        }
+        probe.__deferred.release()
+      })
+      await page.waitForFunction(() => (globalThis as unknown as Gated).__resolveGate?.held === 1)
+      // «رجوع» restores the supplier without waiting at the gate.
+      await page.evaluate(() => delete (globalThis as unknown as Gated).__resolveGate)
+      await page.goBack()
+      await page.waitForURL(new RegExp(`/resources/suppliers/${supplierId}$`))
+      await section.waitFor()
+      // The held resolutions finish after the user left; their visits end.
+      await page.evaluate(() => (globalThis as unknown as Gated).__openGate())
+      await page.waitForFunction(() => (globalThis as unknown as Probe).__deferred.settled >= 4)
+      // Let a stale page swap, if any, reach the history and the screen.
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+
+      assert.match(page.url(), new RegExp(`/resources/suppliers/${supplierId}$`))
+      await page.assertVisible(section.getByRole('link', { name: 'عرض الكل', exact: true }))
+      assert.equal(await page.getByText(notes.at(-1)!, { exact: true }).count(), 0)
+      // No entry for the evaluation was pushed over the supplier's.
+      assert.equal(
+        await page.evaluate(() => (globalThis as unknown as Probe).history.length),
+        before + 1
+      )
+    })
+
   test('«إضافة سجل» saves and returns to the supplier over its list', async ({
     browserContext,
     visit,

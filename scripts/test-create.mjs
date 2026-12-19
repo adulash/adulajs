@@ -230,6 +230,11 @@ try {
     await readFile(join(target, 'inertia/layouts/default.tsx'), 'utf8'),
     /^dropSupersededResponses\(\)$/m
   )
+  // inertia/app.tsx drops a page whose component finished loading after «رجوع» (#280).
+  assert.match(
+    await readFile(join(target, 'inertia/app.tsx'), 'utf8'),
+    /^  resolve: dropSupersededPages\(/m
+  )
   const createdPkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
   const createdReact = JSON.parse(
     await readFile(join(target, 'node_modules/@inertiajs/react/package.json'), 'utf8')

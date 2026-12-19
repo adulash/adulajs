@@ -11,6 +11,7 @@ import { TooltipProvider } from '~/components/ui/tooltip'
 import { applyTheme, isTheme } from '~/components/theme'
 import { preferenceOverride } from '~/components/preferences'
 import { applyAppearance, appearanceCompany, type SharedAppearance } from '~/components/appearance'
+import { dropSupersededPages } from '~/components/superseded_visits'
 import './css/adula.css'
 
 const appName = import.meta.env.VITE_APP_NAME || 'أدولا'
@@ -44,13 +45,14 @@ createInertiaApp({
     const name = appearanceCompany() ?? appName
     return title ? `${title} - ${name}` : name
   },
-  resolve: (name) => {
+  // A page whose component loads after «رجوع» or «تقدم» is not shown over the restored one (#280).
+  resolve: dropSupersededPages((name: string) => {
     return resolvePageComponent<ResolvedComponent>(
       `./pages/${name}.tsx`,
       { ...import.meta.glob<ResolvedComponent>('./pages/**/*.tsx'), ...fixturePages },
       (page: ReactElement<Data.SharedProps>) => <Layout children={page} />
     )
-  },
+  }),
   setup({ el, App, props }) {
     syncDocument(props.initialPage.props)
     router.on('navigate', (event) => syncDocument(event.detail.page.props))
