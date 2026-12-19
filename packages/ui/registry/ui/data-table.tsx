@@ -1,6 +1,11 @@
 import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentRef,
@@ -43,7 +48,9 @@ import type {
   ResourceList,
   SavedView,
   SavedViewQuery,
+  RecordPermissions,
   SerializedRecord,
+  UiPreferences,
 } from 'adula'
 import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Badge } from '~/components/ui/badge'
@@ -118,6 +125,22 @@ export const VIRTUAL_ROWS = 200
 const ROW_HEIGHT = 52
 const PAGE_SIZE = 100
 const features = tableFeatures({})
+const noLookups: LookupOptions = {}
+const noSavedViews: SavedView[] = []
+const noPermissions: RecordPermissions = {}
+
+/**
+ * The interface text and calendar for the list, read from the page once by DataTable (#104).
+ * Rows and cells read them here, not through usePage, so a page change that leaves them as
+ * they were (a record dialog opening, switching or closing) does not render the rows.
+ */
+type ListText = ReturnType<typeof useMessages> & { calendar: UiPreferences['calendar'] }
+const ListTextContext = createContext<ListText | null>(null)
+function useListText() {
+  const text = useContext(ListTextContext)
+  if (!text) throw new Error('useListText must be used inside DataTable')
+  return text
+}
 
 /**
  * List-layer keys of the description (ADR 046). Older servers omit them: no «المحذوفات»
@@ -262,14 +285,7 @@ function attachmentName(header: unknown) {
   return header.match(/filename="?([^";]+)"?/i)?.[1] ?? null
 }
 
-export function DataTable({
-  resource,
-  result,
-  lookups = {},
-  savedViews = [],
-  trashed = false,
-  bulkActions: initialBulkActions,
-}: {
+type DataTableProps = {
   resource: ResourceDescription
   result: ResourceList
   lookups?: LookupOptions
@@ -281,13 +297,45 @@ export function DataTable({
    * after mounting and the selection column appears in a second render.
    */
   bulkActions?: BulkAction[]
-}) {
+}
+
+/**
+ * The page's list. It reads the page here only: every visit changes the page, a record
+ * dialog's too, and what the list needs from it (its own URL, which stays the list's while a
+ * dialog is open, the created record, the interface text) does not change then, so the memoised
+ * body and its rows do not render again (#104).
+ */
+export function DataTable(props: DataTableProps) {
   const { calendar } = useUiPreferences()
-  const { t, label, locale } = useMessages()
+  const messages = useMessages()
   const page = usePage<{ overlay?: { list?: unknown }; created?: string }>()
   const url = listUrl(page.url, page.props.overlay)
+  const text = useMemo(() => ({ ...messages, calendar }), [messages, calendar])
+  return (
+    <ListTextContext.Provider value={text}>
+      <DataTableBody {...props} url={url} created={page.props.created} />
+    </ListTextContext.Provider>
+  )
+}
+
+const DataTableBody = memo(function DataTableBody({
+  resource,
+  result,
+  lookups = noLookups,
+  savedViews = noSavedViews,
+  trashed = false,
+  bulkActions: initialBulkActions,
+  url,
+  created,
+}: DataTableProps & {
+  /** The list's address, also while a record dialog is open over it. */
+  url: string
+  /** The record just created from this list, pinned first and highlighted. */
+  created?: string
+}) {
+  const { t, label, locale, calendar } = useListText()
   const description = resource as ListDescription
-  const query = new URL(url, 'http://localhost').searchParams
+  const query = useMemo(() => new URL(url, 'http://localhost').searchParams, [url])
   const listPath = `/resources/${resource.name}${trashed ? '/trash' : ''}`
   const [search, setSearch] = useState(query.get('search') ?? '')
   const [failure, setFailure] = useState('')
@@ -338,8 +386,12 @@ export function DataTable({
     }
   }
   const { permissions, related, total } = store.current
-  const fields = resource.fields.filter(
-    (field) => resource.list.includes(field.key) && field.type !== 'hasMany'
+  const fields = useMemo(
+    () =>
+      resource.fields.filter(
+        (field) => resource.list.includes(field.key) && field.type !== 'hasMany'
+      ),
+    [resource]
   )
   const filterable = fields.filter((field) => field.filterable)
   const filters = readFilters(
@@ -362,7 +414,6 @@ export function DataTable({
   const rows = table.getRowModel().rows
   // A record created from this list is pinned first (closeCreated, pinCreated): highlighted
   // for a moment and scrolled into view, whatever the sort and however far the list scrolled.
-  const created = page.props.created
   const [highlighted, setHighlighted] = useState<string | null>(null)
   useEffect(() => {
     if (!created) return
@@ -518,14 +569,21 @@ export function DataTable({
       setExporting(false)
     }
   }
-  const refresh = () => router.visit(url, { preserveScroll: true })
+  const refresh = useCallback(() => router.visit(url, { preserveScroll: true }), [url])
   // Records open in a dialog over this list, which stays mounted (#31); modified clicks
   // (new tab, new window) keep the link's own behavior.
-  const overlay = (event: MouseEvent, id: string, mode: 'show' | 'edit') => {
-    if (!plainClick(event)) return
-    event.preventDefault()
-    void openRecord(resource.name, id, mode)
-  }
+  const overlay = useCallback(
+    (event: MouseEvent, id: string, mode: 'show' | 'edit') => {
+      if (!plainClick(event)) return
+      event.preventDefault()
+      void openRecord(resource.name, id, mode)
+    },
+    [resource.name]
+  )
+  const toggle = useCallback(
+    (id: string, value: boolean) => setSelected((current) => toggleSelection(current, id, value)),
+    []
+  )
   const currentQuery = (): SavedViewQuery => {
     const view: SavedViewQuery = {}
     const text = query.get('search')
@@ -912,104 +970,26 @@ export function DataTable({
               {items.map(({ index }) => {
                 const row = rows[index].original
                 const id = String(row.id)
-                const checked = selected.has(id)
                 return (
-                  <TableRow
+                  <DataTableRow
                     key={id}
-                    ref={virtualized ? virtual.measureElement : undefined}
-                    data-index={index}
-                    data-row-id={id}
-                    data-created={highlighted === id ? '' : undefined}
-                    aria-rowindex={index + 2}
-                    aria-selected={selectable ? checked : undefined}
-                    data-state={checked ? 'selected' : undefined}
-                    className={`group duration-700 hover:bg-background ${highlighted === id ? 'bg-primary/10' : ''}`}
-                    style={{ height: ROW_HEIGHT }}
-                  >
-                    {selectable && (
-                      <TableCell className="w-10 ps-5 pe-1">
-                        <Checkbox
-                          aria-label={t('تحديد السجل {id}', { id })}
-                          checked={checked}
-                          onCheckedChange={(value) =>
-                            setSelected((current) => toggleSelection(current, id, value === true))
-                          }
-                        />
-                      </TableCell>
-                    )}
-                    {fields.map((field) => (
-                      <Cell
-                        key={field.key}
-                        field={field}
-                        row={row}
-                        related={related}
-                        lookups={lookups}
-                      />
-                    ))}
-                    {/* Pinned at the inline end, with a shadow, only while the columns overflow. */}
-                    <TableCell
-                      className={`border-s bg-card px-5 text-xs group-data-[state=selected]:bg-muted group-hover:bg-background ${overflowing ? pinned : ''}`}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        {trashed ? (
-                          // Restore is authorized by the delete rule on the deleted record (ADR 046).
-                          (permissions[id] as Record<string, boolean | undefined> | undefined)
-                            ?.restore === true && (
-                            <RestoreAction
-                              resource={resource.name}
-                              id={id}
-                              version={row.version ?? undefined}
-                              label={t('السجل {id}', { id })}
-                              onDone={refresh}
-                            />
-                          )
-                        ) : (
-                          <>
-                            <Button variant="ghost" size="sm" asChild>
-                              <Link
-                                href={`/resources/${resource.name}/${id}`}
-                                aria-label={t('عرض السجل {id}', { id })}
-                                // Fetched on hover or focus, so the details open complete.
-                                onPointerEnter={() => prefetchRecord(resource.name, id, 'show')}
-                                onFocus={() => prefetchRecord(resource.name, id, 'show')}
-                                onClick={(event) => overlay(event, id, 'show')}
-                              >
-                                {t('عرض')}
-                              </Link>
-                            </Button>
-                            <Can permissions={permissions[id] ?? {}} action="update">
-                              <Button variant="ghost" size="sm" asChild>
-                                <Link
-                                  href={`/resources/${resource.name}/${id}/edit`}
-                                  aria-label={t('تعديل السجل {id}', { id })}
-                                  onPointerEnter={() => prefetchRecord(resource.name, id, 'edit')}
-                                  onFocus={() => prefetchRecord(resource.name, id, 'edit')}
-                                  onClick={(event) => overlay(event, id, 'edit')}
-                                >
-                                  {t('تعديل')}
-                                </Link>
-                              </Button>
-                            </Can>
-                            <ResourceActions
-                              resource={resource.name}
-                              id={id}
-                              version={row.version ?? undefined}
-                              permissions={permissions[id] ?? {}}
-                              requireReason={resource.requireCancelReason}
-                              label={
-                                typeof row._title === 'string' && row._title
-                                  ? row._title
-                                  : t('السجل {id}', { id })
-                              }
-                              size="sm"
-                              variant="ghost"
-                              onDone={refresh}
-                            />
-                          </>
-                        )}
-                      </span>
-                    </TableCell>
-                  </TableRow>
+                    row={row}
+                    index={index}
+                    resource={resource}
+                    fields={fields}
+                    related={related}
+                    lookups={lookups}
+                    permissions={permissions[id] ?? noPermissions}
+                    selectable={selectable}
+                    checked={selected.has(id)}
+                    highlighted={highlighted === id}
+                    overflowing={overflowing}
+                    trashed={trashed}
+                    measure={virtualized ? virtual.measureElement : undefined}
+                    onToggle={toggle}
+                    onOpen={overlay}
+                    onDone={refresh}
+                  />
                 )
               })}
               {after > 0 && (
@@ -1055,7 +1035,140 @@ export function DataTable({
       </InfiniteScroll>
     </section>
   )
-}
+})
+
+/**
+ * One row of the list, memoised: it renders when its record, permissions, selection or
+ * highlight change, never because the page did (#104).
+ */
+const DataTableRow = memo(function DataTableRow({
+  row,
+  index,
+  resource,
+  fields,
+  related,
+  lookups,
+  permissions,
+  selectable,
+  checked,
+  highlighted,
+  overflowing,
+  trashed,
+  measure,
+  onToggle,
+  onOpen,
+  onDone,
+}: {
+  row: SerializedRecord
+  index: number
+  resource: ResourceDescription
+  fields: ResourceField[]
+  related: ResourceList['related']
+  lookups: LookupOptions
+  permissions: RecordPermissions
+  selectable: boolean
+  checked: boolean
+  highlighted: boolean
+  overflowing: boolean
+  trashed: boolean
+  /** The virtualizer's measure, while the list is virtualized. */
+  measure?: (node: HTMLTableRowElement | null) => void
+  onToggle: (id: string, selected: boolean) => void
+  onOpen: (event: MouseEvent, id: string, mode: 'show' | 'edit') => void
+  onDone: () => void
+}) {
+  const { t } = useListText()
+  const id = String(row.id)
+  return (
+    <TableRow
+      ref={measure}
+      data-index={index}
+      data-row-id={id}
+      data-created={highlighted ? '' : undefined}
+      aria-rowindex={index + 2}
+      aria-selected={selectable ? checked : undefined}
+      data-state={checked ? 'selected' : undefined}
+      className={`group duration-700 hover:bg-background ${highlighted ? 'bg-primary/10' : ''}`}
+      style={{ height: ROW_HEIGHT }}
+    >
+      {selectable && (
+        <TableCell className="w-10 ps-5 pe-1">
+          <Checkbox
+            aria-label={t('تحديد السجل {id}', { id })}
+            checked={checked}
+            onCheckedChange={(value) => onToggle(id, value === true)}
+          />
+        </TableCell>
+      )}
+      {fields.map((field) => (
+        <Cell key={field.key} field={field} row={row} related={related} lookups={lookups} />
+      ))}
+      {/* Pinned at the inline end, with a shadow, only while the columns overflow. */}
+      <TableCell
+        className={`border-s bg-card px-5 text-xs group-data-[state=selected]:bg-muted group-hover:bg-background ${overflowing ? pinned : ''}`}
+      >
+        <span className="inline-flex items-center gap-1">
+          {trashed ? (
+            // Restore is authorized by the delete rule on the deleted record (ADR 046).
+            (permissions as Record<string, boolean | undefined>).restore === true && (
+              <RestoreAction
+                resource={resource.name}
+                id={id}
+                version={row.version ?? undefined}
+                label={t('السجل {id}', { id })}
+                onDone={onDone}
+              />
+            )
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" asChild>
+                <Link
+                  href={`/resources/${resource.name}/${id}`}
+                  aria-label={t('عرض السجل {id}', { id })}
+                  // Fetched on hover or focus, so the details open complete.
+                  onPointerEnter={() => prefetchRecord(resource.name, id, 'show')}
+                  onFocus={() => prefetchRecord(resource.name, id, 'show')}
+                  onClick={(event) => onOpen(event, id, 'show')}
+                >
+                  {t('عرض')}
+                </Link>
+              </Button>
+              <Can permissions={permissions} action="update">
+                <Button variant="ghost" size="sm" asChild>
+                  <Link
+                    href={`/resources/${resource.name}/${id}/edit`}
+                    aria-label={t('تعديل السجل {id}', { id })}
+                    onPointerEnter={() => prefetchRecord(resource.name, id, 'edit')}
+                    onFocus={() => prefetchRecord(resource.name, id, 'edit')}
+                    onClick={(event) => onOpen(event, id, 'edit')}
+                  >
+                    {t('تعديل')}
+                  </Link>
+                </Button>
+              </Can>
+              <ResourceActions
+                resource={resource.name}
+                id={id}
+                version={row.version ?? undefined}
+                permissions={permissions}
+                requireReason={resource.requireCancelReason}
+                label={
+                  typeof row._title === 'string' && row._title
+                    ? row._title
+                    : t('السجل {id}', { id })
+                }
+                size="sm"
+                variant="ghost"
+                onDone={onDone}
+                t={t}
+              />
+            </>
+          )}
+        </span>
+      </TableCell>
+    </TableRow>
+  )
+})
 
 /** Presets over the same query keys the list already accepts; AdulaJS validates every one. */
 function SavedViewsBar({
@@ -1073,7 +1186,7 @@ function SavedViewsBar({
   onChanged: () => void
   onFailure: (message: string) => void
 }) {
-  const { t } = useMessages()
+  const { t } = useListText()
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const [shared, setShared] = useState(false)
@@ -1204,8 +1317,7 @@ function Cell({
   related: ResourceList['related']
   lookups: LookupOptions
 }) {
-  const { calendar } = useUiPreferences()
-  const { t, locale } = useMessages()
+  const { calendar, t, locale } = useListText()
   const text = displayValue(field, row, related, lookups, calendar, t, locale)
   const numeric = ['money', 'integer', 'decimal', 'percent', 'date', 'datetime'].includes(
     field.type
