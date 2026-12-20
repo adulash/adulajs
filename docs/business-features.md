@@ -41,6 +41,12 @@ create assignments of kind `approval`. A due date must be a real calendar day
 `sla: 'overdue'` after its last day in the system time zone. The open counts cover
 only items on records the user can still read.
 
+The assigner follows the tasks they assigned in «مهامي» → «أسندتها»
+(`/my-tasks?tab=by_me`): `mine(actor, { role: 'assigner', status: 'all', kind: 'task' })`
+lists manual tasks by `assigned_by`, open and closed, with the assignee, closing date and
+closing note, under the same record re-check and cursor (#129). Workflow approvals stay
+out of that tab because they record the submitter as the assigner.
+
 ## Notifications, templates, e-mail and realtime
 
 - `notifyWithTemplate(db, userId, key, variables)` writes a notification from a
