@@ -24,6 +24,10 @@ panel automatically.
 - Tags require update permission; lists filter with `?tag=<name>`. Tag suggestions
   name only tags of records the user may view, and simultaneous saves of one
   record's tags keep the last one.
+- Tags may be typed with harakat; they are stored without Arabic marks or tatweel.
+  Tags compare on a normalized key (letter case folded, أ إ آ ٱ written as ا), so
+  «Case A» and «case a», or «إدارة» and «ادارة», are one tag shown in the spelling
+  saved first; `?tag=` and tag suggestions use the same key. ى/ي and ة/ه stay apart.
 - Every update stores before/after values in `field_changes` inside the save
   transaction. Readers only see changes of fields they may read.
 - `followerListeners(registry, () => adula().collaboration)` notifies followers of

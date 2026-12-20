@@ -7,6 +7,7 @@ import { featuresOf, hasFeature } from '../resource/features.js'
 import type { DomainEvent, Listener } from '../events/outbox.js'
 import { jsonValue } from '../admin/contracts.js'
 import { AdulaError, assertFeature } from '../admin/errors.js'
+import { tagKey, tagName } from './tag_key.js'
 
 /** The record features the collaboration panel serves (ADR 063). */
 const COLLABORATION_FEATURES: readonly RecordFeature[] = ['comments', 'follow', 'tags', 'history']
@@ -71,7 +72,13 @@ export type MentionCandidate = { id: number; name: string }
 const BODY_LIMIT = 5000
 const MENTION_LIMIT = 20
 const TAG_LIMIT = 20
-const TAG_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,59}$/u
+/**
+ * A tag as shown (tagName): letters, digits, spaces, `_` and `-`. Marks are allowed so
+ * harakat typed with a tag never refuse it; tagName drops the Arabic ones (#121).
+ */
+const TAG_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _-]{0,59}$/u
+/** Input before normalization: room for harakat on every letter of a 60-letter tag. */
+const TAG_INPUT_LIMIT = 240
 /** Neutral excerpts that replace a comment's text in its notifications. */
 const DELETED_EXCERPT = DELETED_COMMENT_BODY
 const EDITED_EXCERPT = 'عُدّل هذا التعليق؛ افتح السجل لقراءته.'
@@ -428,29 +435,31 @@ export class RecordCollaboration {
     await this.resources.access(name, id, actor, 'update')
     if (!Array.isArray(input) || input.length > TAG_LIMIT)
       throw new AdulaError(422, 'E_TAGS', 'الوسوم قائمة لا تتجاوز 20 وسماً')
-    const names = [
-      ...new Set(
-        input.map((tag) => {
-          const value = typeof tag === 'string' ? tag.trim() : ''
-          if (!TAG_PATTERN.test(value))
-            throw new AdulaError(422, 'E_TAGS', 'الوسم حروف وأرقام ومسافات فقط ولا يتجاوز 60 حرفاً')
-          return value
-        })
-      ),
-    ].sort()
+    // One tag per key (tagKey): «Case A» and «case a», or «إدارة» and «ادارة», are one tag,
+    // shown in the spelling typed first.
+    const byKey = new Map<string, string>()
+    for (const tag of input) {
+      const value = typeof tag === 'string' && tag.length <= TAG_INPUT_LIMIT ? tagName(tag) : ''
+      if (!TAG_PATTERN.test(value))
+        throw new AdulaError(422, 'E_TAGS', 'الوسم حروف وأرقام ومسافات فقط ولا يتجاوز 60 حرفاً')
+      const key = tagKey(value)
+      if (!byKey.has(key)) byKey.set(key, value)
+    }
+    const keys = [...byKey.keys()].sort()
     await this.db.transaction(async (trx) => {
       // Saves of one record's tags run one at a time, so the last save wins instead of the
-      // second insert failing on rows the first one added. Names are inserted in sorted
-      // order, so saves on different records cannot deadlock on new tag names.
+      // second insert failing on rows the first one added. Keys are inserted in sorted
+      // order, so saves on different records cannot deadlock on new tags. A key that
+      // exists keeps its first spelling.
       await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [
         `adula.tags:${name}:${id}`,
       ])
-      if (names.length)
+      if (keys.length)
         await trx('tags')
-          .insert(names.map((tag) => ({ name: tag })))
-          .onConflict('name')
+          .insert(keys.map((key) => ({ name: byKey.get(key), key })))
+          .onConflict('key')
           .ignore()
-      const ids = names.length ? await trx('tags').whereIn('name', names).pluck('id') : []
+      const ids = keys.length ? await trx('tags').whereIn('key', keys).pluck('id') : []
       await trx('taggables').where({ resource: name, record_id: id }).del()
       if (ids.length)
         await trx('taggables').insert(

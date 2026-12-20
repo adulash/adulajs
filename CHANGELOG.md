@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Record tags accept harakat and compare on a normalized key. A tag typed as «مُرَاجَعَة»
+  is saved as «مراجعة» instead of being refused; «Case A» and «case a», or «إدارة» and
+  «ادارة», are one tag shown in the spelling saved first, and `?tag=` and tag suggestions
+  match either spelling. Migration `1770000000060_tag_keys` adds `tags.key` and merges
+  existing tags that differ only by harakat, tatweel, letter case or alef form into the
+  oldest one, keeping every record they were on; run `node ace migration:run` (#121).
 * «مهامي» has a «أسندتها» tab (`/my-tasks?tab=by_me`) listing the manual tasks the user
   assigned to others, open and closed, with the assignee, the status, the closing date and
   the closing note; open ones can be cancelled there (#129). `Assignments.mine()` takes

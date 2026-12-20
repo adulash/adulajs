@@ -35,6 +35,7 @@ import {
   loadRelated,
 } from './shared.js'
 import { access, preload, titler, withRelatedColumns } from './read.js'
+import { tagKey } from '../../collaboration/tag_key.js'
 
 /** Per-process cache of planner row estimates for identical list queries. */
 const estimates = new Map<string, { rows: number; at: number }>()
@@ -485,15 +486,17 @@ function listQuery(
   applyFilters(query, resource, options.filters ?? {}, queryable)
   if (options.tag !== undefined && options.tag !== null && options.tag !== '') {
     assertFeature(resource, 'tags')
-    if (typeof options.tag !== 'string' || options.tag.length > 60)
+    // Compared on the tag's key, as setTags stores it: «ادارة» finds «إدارة» (#121).
+    if (typeof options.tag !== 'string' || options.tag.length > 240)
       throw invalidFilter('Invalid tag filter')
+    const key = tagKey(options.tag)
     query.whereExists((exists) =>
       exists
         .from('taggables as tg')
         .join('tags as tn', 'tn.id', 'tg.tag_id')
         .where('tg.resource', name)
         .whereRaw('tg.record_id = r.id')
-        .where('tn.name', options.tag as string)
+        .where('tn.key', key)
     )
   }
   return { resource, ability, trashed, limit, sort, direction, sortColumn, query }
@@ -524,6 +527,7 @@ export async function countUpTo(
  * Distinct tag names on records list() would return to the actor, for tag suggestions
  * (RecordCollaboration.tagOptions): the same rules, organization scope and soft-delete
  * filter apply, so a suggestion never names a tag found only on records the actor cannot see.
+ * Tags are unique by key (tagKey), so each suggestion is one spelling of one tag.
  */
 export async function tagNames(
   ctx: ResourceContext,

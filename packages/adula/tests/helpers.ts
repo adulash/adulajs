@@ -33,6 +33,7 @@ import {
   createOrgUnitCodeSchema,
   createCloudBackupsSchema,
   createCommentNotificationsSchema,
+  createTagKeysSchema,
 } from '../src/database/schema.js'
 import { createNotificationChannelsSchema, createChannelConfirmationsSchema } from '../index.js'
 
@@ -204,6 +205,7 @@ export async function setup() {
   await createAppearanceSchema(db)
   await createNotificationLinksSchema(db)
   await createOrgUnitCodeSchema(db)
+  await createTagKeysSchema(db)
   await db('org_units').insert([
     { id: 1, name: 'Root', type: 'root', path: '1' },
     { id: 2, parent_id: 1, name: 'A', type: 'unit', path: '1.2' },
