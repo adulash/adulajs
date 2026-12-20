@@ -27,7 +27,7 @@ import { RecordOverlayDialog } from '~/components/ui/resource-page'
 import { useUiPreferences } from '~/components/ui/ui-preferences'
 import { OnBehalfOf, SlaBadge, WorkflowDecision } from '~/components/ui/record-workflows'
 
-type Tab = 'all' | 'approvals' | 'assigned' | 'closed'
+type Tab = 'all' | 'approvals' | 'assigned' | 'closed' | 'by_me'
 /** Approval runs waiting for this user's decision, by workflow run id. */
 type Props = {
   assignments: AssignmentPage
@@ -42,6 +42,7 @@ const empty: Record<Tab, string> = {
   approvals: 'لا موافقات بانتظار قرارك.',
   assigned: 'لا مهام مسندة إليك مفتوحة.',
   closed: 'لا مهام مغلقة بعد.',
+  by_me: 'لم تُسند مهام إلى أحد بعد.',
 }
 
 const statusLabel: Record<Assignment['status'], string> = {
@@ -168,6 +169,7 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
             </TabsTrigger>
             <TabsTrigger value="assigned">مهام مسندة{tasks ? ` (${tasks})` : ''}</TabsTrigger>
             <TabsTrigger value="closed">المغلقة</TabsTrigger>
+            <TabsTrigger value="by_me">أسندتها</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -220,22 +222,43 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
                 <p className="text-sm text-muted-foreground">سبب الإغلاق: {item.closeReason}</p>
               )}
               <p className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  {item.kind === 'approval' ? 'طلبها' : 'أسندها'}:{' '}
-                  {/* «النظام» has no picture; a person does. */}
-                  {item.assignedBy !== null && item.assignedByName ? (
+                {tab === 'by_me' ? (
+                  // The user assigned these: who holds the task matters, not who gave it.
+                  <span className="inline-flex items-center gap-1.5">
+                    المكلف:{' '}
                     <UserAvatar
                       user={{
-                        id: item.assignedBy,
-                        name: item.assignedByName,
-                        avatarUrl: item.assignedByAvatarUrl,
+                        id: item.assigneeId,
+                        name: item.assigneeName ?? `#${item.assigneeId}`,
+                        avatarUrl: item.assigneeAvatarUrl,
                       }}
                       size="xs"
                     />
-                  ) : null}
-                  {item.assignedByName ?? 'النظام'}
-                </span>
+                    {item.assigneeName ?? `#${item.assigneeId}`}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    {item.kind === 'approval' ? 'طلبها' : 'أسندها'}:{' '}
+                    {/* «النظام» has no picture; a person does. */}
+                    {item.assignedBy !== null && item.assignedByName ? (
+                      <UserAvatar
+                        user={{
+                          id: item.assignedBy,
+                          name: item.assignedByName,
+                          avatarUrl: item.assignedByAvatarUrl,
+                        }}
+                        size="xs"
+                      />
+                    ) : null}
+                    {item.assignedByName ?? 'النظام'}
+                  </span>
+                )}
                 <span>{formatDateTime(item.createdAt)}</span>
+                {item.status !== 'open' && item.completedAt && (
+                  <span>
+                    أُغلقت <bdi className="tabular-nums">{formatDateTime(item.completedAt)}</bdi>
+                  </span>
+                )}
                 {item.status === 'open' && item.sla && item.dueAt ? (
                   <SlaBadge state={item.sla} dueAt={item.dueAt} />
                 ) : (

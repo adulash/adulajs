@@ -8,6 +8,13 @@
   match either spelling. Migration `1770000000060_tag_keys` adds `tags.key` and merges
   existing tags that differ only by harakat, tatweel, letter case or alef form into the
   oldest one, keeping every record they were on; run `node ace migration:run` (#121).
+* «مهامي» has a «أسندتها» tab (`/my-tasks?tab=by_me`) listing the manual tasks the user
+  assigned to others, open and closed, with the assignee, the status, the closing date and
+  the closing note; open ones can be cancelled there (#129). `Assignments.mine()` takes
+  `role: 'assigner'` (default `'assignee'`, unchanged) to list items by `assigned_by` with
+  the same status, kind and cursor options and the same per-record re-authorization; the
+  counts stay the user's own open items. Systems created earlier copy
+  `app/controllers/assignments_controller.ts` and `inertia/pages/work/my_tasks.tsx`.
 * «رجوع» pressed while a record's late deferred answer was still loading its page component
   no longer returns to the record just left (#280). `inertia/components/superseded_visits.ts`
   adds `dropSupersededPages(resolve)`: a page whose component finished loading after a
