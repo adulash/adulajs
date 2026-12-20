@@ -2,13 +2,16 @@ import { Deferred, router, usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { History, Pencil, Plus } from 'lucide-react'
 import type {
+  Assignment,
   RelatedSection,
+  RecordCollaborationState,
   RecordFeature,
   ResourceActivity,
   ResourceChildren as Children,
   ResourceDescription,
   ResourceShow as Show,
   SerializedRecord,
+  WorkflowRun,
 } from 'adula'
 import { Badge } from '~/components/ui/badge'
 import { UserAvatar } from '~/components/ui/user-avatar'
@@ -56,6 +59,46 @@ export function documentStatus(status: unknown, t: Translate = arabicText) {
   return status === 1 ? t('معتمد') : status === 2 ? t('ملغي') : t('مسودة')
 }
 
+type Summary = 'collaboration' | 'assignments' | 'workflows'
+type ShownView = { mode?: string; resource?: { name?: string }; result?: { data?: { id?: unknown } } }
+type SummaryProps = { view?: ShownView; overlay?: { view?: ShownView } }
+
+/** Where the page keeps this record's show view: the dialog over a list, or the record page. */
+function shownView(props: SummaryProps, name: string, id: unknown) {
+  const matches = (view?: ShownView) =>
+    view?.mode === 'show' &&
+    view.resource?.name === name &&
+    String(view.result?.data?.id) === String(id)
+  if (matches(props.overlay?.view)) return 'overlay' as const
+  if (matches(props.view)) return 'page' as const
+  return null
+}
+
+/**
+ * Writes a section's fresh summary back into the record's view on the current history entry.
+ * Back and Forward render a page from history without a request, so a comment, task or
+ * decision added here stays on screen after them (#103). No request is sent.
+ */
+function keepSummary(name: string, id: unknown, key: Summary, value: unknown) {
+  router.replace({
+    url: window.location.pathname + window.location.search + window.location.hash,
+    // The page's deferred props are loaded already, or still on their way: not loaded again.
+    ...({ deferredProps: undefined } as object),
+    props: (props: Record<string, unknown>) => {
+      const where = shownView(props as SummaryProps, name, id)
+      if (where === 'overlay') {
+        const overlay = props.overlay as { view: object }
+        return { ...props, overlay: { ...overlay, view: { ...overlay.view, [key]: value } } }
+      }
+      if (where === 'page')
+        return { ...props, view: { ...(props.view as object), [key]: value } }
+      return props
+    },
+    preserveState: true,
+    preserveScroll: true,
+  })
+}
+
 export function ResourceShow({
   resource,
   result,
@@ -65,6 +108,9 @@ export function ResourceShow({
   relatedResources = {},
   relatedData,
   activity,
+  collaboration,
+  assignments,
+  workflows,
   onEdit,
   onAction,
 }: {
@@ -78,6 +124,10 @@ export function ResourceShow({
   /** Records of other resources linked to this one, each through the actor's own list. */
   relatedData?: RelatedSection[]
   activity?: ResourceActivity
+  /** Read with the record (#103): the sections render complete and fetch nothing on mount. */
+  collaboration?: RecordCollaborationState
+  assignments?: Assignment[]
+  workflows?: WorkflowRun[]
   /** Replaces the edit link (record dialogs switch to the form in place). */
   onEdit?: () => void
   /** Called after a record action instead of reloading or leaving the page. */
@@ -86,6 +136,10 @@ export function ResourceShow({
   const { calendar } = useUiPreferences()
   const { t, label } = useMessages()
   const base = `/resources/${resource.name}/${result.data.id}`
+  // A view of this record held by the page (not, say, a custom page's own copy) is kept fresh.
+  const held = shownView(usePage<SummaryProps>().props, resource.name, result.data.id) !== null
+  const keep = (key: Summary) =>
+    held ? (value: unknown) => keepSummary(resource.name, result.data.id, key, value) : undefined
   // The record features the resource offers (ADR 063); every one when it declares none.
   const offers = (feature: RecordFeature) => !resource.features || resource.features.includes(feature)
   const fields = resource.fields.filter(
@@ -277,17 +331,29 @@ export function ResourceShow({
         </Deferred>
       )}
       {resource.submittable && (
-        <RecordWorkflows resource={resource.name} id={result.data.id as number} />
+        <RecordWorkflows
+          resource={resource.name}
+          id={result.data.id as number}
+          initial={workflows}
+          onChange={keep('workflows')}
+        />
       )}
       {offers('assignments') && (
         <RecordAssignments
           resource={resource.name}
           id={result.data.id as number}
           canAssign={Boolean(result.permissions.update)}
+          initial={assignments}
+          onChange={keep('assignments')}
         />
       )}
       {(['comments', 'follow', 'tags', 'history'] as const).some(offers) && (
-        <RecordCollaboration resource={resource} id={result.data.id as number} />
+        <RecordCollaboration
+          resource={resource}
+          id={result.data.id as number}
+          initial={collaboration}
+          onChange={keep('collaboration')}
+        />
       )}
       {offers('activity') && (
         <Deferred data="activity" fallback={<SectionSkeleton title={t('سجل النشاط')} rows={4} />}>

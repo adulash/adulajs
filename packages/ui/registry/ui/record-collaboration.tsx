@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AtSign, Bell, BellOff, MessageSquare, Pencil, Tag, Trash2, X } from 'lucide-react'
 import type {
@@ -51,18 +51,32 @@ function shown(value: unknown) {
 /**
  * Comments with mentions, following, tags and field history for one record.
  * The server re-authorizes the record on every request; this panel only renders
- * what the current user may read.
+ * what the current user may read. `initial`, read by the server with the record, renders the
+ * panel complete on its first frame with no request (#103); without it the panel loads itself.
  */
 export function RecordCollaboration({
   resource,
   id,
+  initial,
+  onChange,
 }: {
   resource: ResourceDescription
   id: number | string
+  initial?: RecordCollaborationState
+  // Called with the fresh summary after this section changed it, so the page or dialog keeps
+  // it for Back/Forward, which render from history without a request.
+  onChange?: (state: RecordCollaborationState) => void
 }) {
   const { calendar } = useUiPreferences()
   const base = `/resources/${resource.name}/${id}`
-  const [state, setState] = useState<RecordCollaborationState | null>(null)
+  const [state, setState] = useState<RecordCollaborationState | null>(initial ?? null)
+  // A newer view of the same record (after an action) brings a newer summary.
+  const [seed, setSeed] = useState(initial)
+  if (seed !== initial) {
+    setSeed(initial)
+    if (initial) setState(initial)
+  }
+  const preloaded = initial !== undefined
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [body, setBody] = useState('')
@@ -70,24 +84,29 @@ export function RecordCollaboration({
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null)
   const [tagText, setTagText] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  const changed = useRef(onChange)
+  useEffect(() => {
+    changed.current = onChange
+  })
+  const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<RecordCollaborationState>(`${base}/collaboration`, json)
       setState(response.data)
+      if (after) changed.current?.(response.data)
     } catch (caught) {
       setError(failure(caught, 'تعذر تحميل التعليقات.'))
     }
   }, [base])
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!preloaded) void load()
+  }, [load, preloaded])
 
   const run = async (action: () => Promise<unknown>, fallback: string) => {
     setBusy(true)
     setError('')
     try {
       await action()
-      await load()
+      await load(true)
       return true
     } catch (caught) {
       setError(failure(caught, fallback))

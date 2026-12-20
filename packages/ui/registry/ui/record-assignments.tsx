@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { ListChecks, Plus } from 'lucide-react'
 import type { Assignment, MentionCandidate } from 'adula'
@@ -27,19 +27,36 @@ const statusLabel: Record<Assignment['status'], string> = {
   cancelled: 'ملغاة',
 }
 
-/** Tasks assigned on one record, with an assignment dialog for users who may update it. */
+/**
+ * Tasks assigned on one record, with an assignment dialog for users who may update it.
+ * `initial`, read by the server with the record, renders the list on its first frame with no
+ * request (#103); without it the list loads itself.
+ */
 export function RecordAssignments({
   resource,
   id,
   canAssign,
+  initial,
+  onChange,
 }: {
   resource: string
   id: number | string
   canAssign: boolean
+  initial?: Assignment[]
+  // Called with the fresh summary after this section changed it, so the page or dialog keeps
+  // it for Back/Forward, which render from history without a request.
+  onChange?: (rows: Assignment[]) => void
 }) {
   const { calendar } = useUiPreferences()
   const base = `/resources/${resource}/${id}`
-  const [rows, setRows] = useState<Assignment[] | null>(null)
+  const [rows, setRows] = useState<Assignment[] | null>(initial ?? null)
+  // A newer view of the same record (after an action) brings a newer list.
+  const [seed, setSeed] = useState(initial)
+  if (seed !== initial) {
+    setSeed(initial)
+    if (initial) setRows(initial)
+  }
+  const preloaded = initial !== undefined
   const [open, setOpen] = useState(false)
   const [people, setPeople] = useState<MentionCandidate[]>([])
   const [assigneeId, setAssigneeId] = useState('')
@@ -49,17 +66,22 @@ export function RecordAssignments({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
+  const changed = useRef(onChange)
+  useEffect(() => {
+    changed.current = onChange
+  })
+  const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<{ data: Assignment[] }>(`${base}/assignments`, json)
       setRows(response.data.data)
+      if (after) changed.current?.(response.data.data)
     } catch {
       setRows([])
     }
   }, [base])
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!preloaded) void load()
+  }, [load, preloaded])
   useEffect(() => {
     if (!open) return
     // Each opening starts from an empty draft, so «إغلاق دون حفظ» really discards it.
@@ -85,7 +107,7 @@ export function RecordAssignments({
         json
       )
       setOpen(false)
-      await load()
+      await load(true)
     } catch (caught) {
       setError(
         axios.isAxiosError(caught) && caught.response?.data?.error?.message

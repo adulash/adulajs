@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AlarmClock, CheckCircle2, GitBranch, UserRoundCheck, XCircle } from 'lucide-react'
 import type { SlaState, WorkflowRun } from 'adula'
@@ -259,24 +259,52 @@ export function WorkflowDecision({
   )
 }
 
-/** Workflow runs of one submittable record with their step history. */
-export function RecordWorkflows({ resource, id }: { resource: string; id: number | string }) {
+/**
+ * Workflow runs of one submittable record with their step history. `initial`, read by the
+ * server with the record, renders the runs (or nothing) on the first frame with no request
+ * (#103); without it the runs load themselves.
+ */
+export function RecordWorkflows({
+  resource,
+  id,
+  initial,
+  onChange,
+}: {
+  resource: string
+  id: number | string
+  initial?: WorkflowRun[]
+  // Called with the fresh summary after this section changed it, so the page or dialog keeps
+  // it for Back/Forward, which render from history without a request.
+  onChange?: (runs: WorkflowRun[]) => void
+}) {
   const { calendar } = useUiPreferences()
-  const [runs, setRuns] = useState<WorkflowRun[] | null>(null)
-  const load = useCallback(async () => {
+  const [runs, setRuns] = useState<WorkflowRun[] | null>(initial ?? null)
+  // A newer view of the same record (after an action) brings newer runs.
+  const [seed, setSeed] = useState(initial)
+  if (seed !== initial) {
+    setSeed(initial)
+    if (initial) setRuns(initial)
+  }
+  const preloaded = initial !== undefined
+  const changed = useRef(onChange)
+  useEffect(() => {
+    changed.current = onChange
+  })
+  const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<{ data: WorkflowRun[] }>(
         `/resources/${resource}/${id}/workflows`,
         json
       )
       setRuns(response.data.data)
+      if (after) changed.current?.(response.data.data)
     } catch {
       setRuns([])
     }
   }, [resource, id])
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!preloaded) void load()
+  }, [load, preloaded])
   if (runs !== null && runs.length === 0) return null
   return (
     <section aria-label="سير العمل" className="rounded-xl border bg-card">
@@ -315,7 +343,7 @@ export function RecordWorkflows({ resource, id }: { resource: string; id: number
                   <WorkflowDecision
                     run={run}
                     onDecided={() => {
-                      void load()
+                      void load(true)
                     }}
                   />
                 </span>

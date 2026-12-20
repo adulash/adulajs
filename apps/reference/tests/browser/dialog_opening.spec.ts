@@ -1,10 +1,14 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { chromium, type BrowserContext, type Page, type Request, type Route } from 'playwright'
+import { BaseModel } from '@adonisjs/lucid/orm'
+import { createResourceTable, defineResource, type RecordData } from 'adula'
 import { adula } from '#services/adula'
+import { modules, registry } from '#start/modules'
 import {
   installSampleResources,
   removeSampleResources,
+  sampleModule,
   seedActor,
   type UiActor,
 } from '#tests/helpers/ui_fixtures'
@@ -999,5 +1003,273 @@ test.group('Dialogs open over the mounted page', (group) => {
     // The address still opens it on its own.
     await page.goto('/admin/users?invite=1')
     await dialog.waitFor()
+  }).timeout(60_000)
+})
+
+/**
+ * Samples the open dialog's layout box and its body's content height every animation frame,
+ * from the page's first script on (so a page visited directly is measured from its first frame
+ * too). A tall dialog has a fixed size, so a section that grows after mount shows in the content
+ * height, which moves what the user is reading. `ready` marks the frames where its body is
+ * loaded: no loading body and the record's sections in place.
+ */
+const stillnessProbe = `(() => {
+  const samples = (window.__stillness = [])
+  const frame = () => {
+    const dialog = document.querySelector('[role=dialog][data-state=open]')
+    if (dialog)
+      samples.push({
+        height: dialog.offsetHeight,
+        top: dialog.offsetTop,
+        content: dialog.querySelector('[data-long-dialog-body] [data-slot=scroll-area-viewport] > div')
+          ?.offsetHeight ?? null,
+        ready: !dialog.querySelector('[data-slot="record-loading"]') &&
+          !!dialog.querySelector('section[aria-label="التعاون حول السجل"]'),
+      })
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+})()`
+
+type Stillness = { height: number; top: number; content: number | null; ready: boolean }[]
+
+/** The frames from the first one with the loaded body on, after `ms` more milliseconds. */
+async function framesOnceLoaded(page: Page, ms: number) {
+  // A function, not a string: the page's CSP refuses eval. It runs in the page (globalThis is window).
+  await page.waitForFunction(() =>
+    ((globalThis as unknown as { __stillness?: Stillness }).__stillness ?? []).some(
+      (sample) => sample.ready
+    )
+  )
+  await page.waitForTimeout(ms)
+  const samples = await page.evaluate<Stillness>('window.__stillness')
+  const frames = samples.slice(samples.findIndex((sample) => sample.ready))
+  console.log(
+    `[stillness] ${JSON.stringify({ all: samples.length, first: samples[0], loaded: frames[0], last: frames.at(-1) })}`
+  )
+  return frames
+}
+
+/** Requests the record's sections would send after mount. */
+const sectionRequest = /\/resources\/[^/]+\/\d+\/(collaboration|assignments|workflows)(\?|$)/
+
+test.group('A record dialog renders complete and stays still (#103)', (group) => {
+  let admin: UiActor
+  let sampleId: number
+  let requestId: number
+  const requests = defineResource({
+    name: 'ui_still_requests',
+    label: { ar: 'طلبات الثبات', en: 'Steady requests' },
+    recordLabel: { ar: 'طلب', en: 'Request' },
+    model: BaseModel,
+    scoped: true,
+    submittable: true,
+    fields: {
+      subject: { type: 'string', required: true, label: { ar: 'الموضوع', en: 'Subject' } },
+    },
+    list: ['subject'],
+    form: ['subject'],
+    show: ['subject'],
+    actions: ['view', 'create', 'update', 'submit', 'cancel'],
+    validator: { validate: async (data: unknown) => data as RecordData },
+  })
+  group.setup(async () => {
+    admin = await seedActor([{ subject: 'all', action: 'manage' }], { fullName: 'مدير الثبات' })
+    // A colleague who may read the samples: someone to assign a task to.
+    await seedActor([{ subject: 'ui_samples', action: 'view' }], {
+      orgUnitId: admin.orgUnitId,
+      fullName: 'زميل الثبات',
+    })
+    await installSampleResources()
+    const knex = db.connection().getWriteClient()
+    await knex.raw('DROP TABLE IF EXISTS ui_still_requests CASCADE')
+    await createResourceTable(knex, requests)
+    registry.register([
+      ...modules,
+      sampleModule,
+      {
+        name: 'ui_still',
+        label: { ar: 'طلبات الثبات', en: 'Steady requests' },
+        dependsOn: [],
+        resources: [requests],
+      },
+    ])
+    const actor = await adula().actors.load(admin.user.id)
+    // A short record: a title only, with one comment and one task in its sections.
+    const sample = await adula().resources.save('ui_samples', actor, {
+      orgUnitId: admin.orgUnitId,
+      title: 'عينة الثبات',
+    })
+    sampleId = Number(sample.id)
+    await adula().collaboration.comment('ui_samples', sampleId, actor, { body: 'تعليق الثبات' })
+    await adula().assignments.assign('ui_samples', sampleId, actor, {
+      assigneeId: admin.user.id,
+      title: 'مهمة الثبات',
+    })
+    const request = await adula().resources.save('ui_still_requests', actor, {
+      orgUnitId: admin.orgUnitId,
+      subject: 'طلب قصير',
+    })
+    requestId = Number(request.id)
+    return async () => {
+      await removeSampleResources()
+      await db.connection().getWriteClient().raw('DROP TABLE IF EXISTS ui_still_requests CASCADE')
+    }
+  })
+
+  for (const [name, idOf] of [
+    ['ui_samples', () => sampleId],
+    ['ui_still_requests', () => requestId],
+  ] as const) {
+    test(`${name}: the dialog opened from the list keeps its height and top once loaded`, async ({
+      browserContext,
+      visit,
+      assert,
+    }) => {
+      await browserContext.loginAs(admin.user)
+      const page = await visit(`/resources/${name}`)
+      await page.setViewportSize({ width: 1440, height: 1400 })
+      await page.locator('main table tbody tr[data-row-id]').first().waitFor()
+      await page.waitForLoadState('networkidle')
+      const watch = watchRequests(page)
+      await page.evaluate(stillnessProbe)
+      await page.locator(`main tbody a[href="/resources/${name}/${idOf()}"]`).first().click()
+      const frames = await framesOnceLoaded(page, 500)
+      watch.stop()
+      const first = frames[0]
+      for (const frame of frames) {
+        assert.equal(frame.height, first.height, `height ${JSON.stringify(frames)}`)
+        assert.equal(frame.top, first.top, `top ${JSON.stringify(frames)}`)
+        assert.equal(frame.content, first.content, `content ${JSON.stringify(frames)}`)
+      }
+      assert.deepEqual(
+        watch.sent.filter((request) => sectionRequest.test(request)),
+        [],
+        'the sections came with the record'
+      )
+      if (name === 'ui_samples') {
+        const dialog = page.locator('[role=dialog][data-state=open]')
+        assert.isTrue(await dialog.getByText('تعليق الثبات').first().isVisible(), 'تعليق الثبات')
+        assert.isTrue(await dialog.getByText('مهمة الثبات').first().isVisible(), 'مهمة الثبات')
+      }
+    }).timeout(60_000)
+
+    test(`${name}: the record page visited directly keeps its height and top once loaded`, async ({
+      browserContext,
+      visit,
+      assert,
+    }) => {
+      await browserContext.loginAs(admin.user)
+      await browserContext.addInitScript(stillnessProbe)
+      const page = await visit('/')
+      await page.setViewportSize({ width: 1440, height: 1400 })
+      const watch = watchRequests(page)
+      const details = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/resources/${name}/${idOf()}` &&
+          !!response.request().headers()['x-inertia-partial-data']
+      )
+      await page.goto(`/resources/${name}/${idOf()}`)
+      // The related lists and activity load deferred, by design (#31): measured from there on.
+      await details
+      await page.evaluate('window.__stillness.length = 0')
+      const frames = await framesOnceLoaded(page, 500)
+      watch.stop()
+      const first = frames[0]
+      for (const frame of frames) {
+        assert.equal(frame.height, first.height, `height ${JSON.stringify(frames)}`)
+        assert.equal(frame.top, first.top, `top ${JSON.stringify(frames)}`)
+        assert.equal(frame.content, first.content, `content ${JSON.stringify(frames)}`)
+      }
+      assert.deepEqual(
+        watch.sent.filter((request) => sectionRequest.test(request)),
+        [],
+        'the sections came with the page'
+      )
+    }).timeout(60_000)
+  }
+
+  /** A new short sample, so these tests leave the others' records as they were. */
+  async function freshSample(title: string) {
+    const actor = await adula().actors.load(admin.user.id)
+    const saved = await adula().resources.save('ui_samples', actor, {
+      orgUnitId: admin.orgUnitId,
+      title,
+    })
+    return Number(saved.id)
+  }
+
+  /** Adds a comment and assigns a task in the open record, through its own sections. */
+  async function commentAndAssign(page: Page, scope: ReturnType<Page['locator']>) {
+    const collaboration = scope.getByRole('region', { name: 'التعاون حول السجل' })
+    await collaboration.getByLabel('تعليق جديد').fill('تعليق بعد الفتح')
+    await collaboration.getByRole('button', { name: 'إضافة تعليق' }).click()
+    await collaboration.getByText('تعليق بعد الفتح').waitFor()
+    const tasks = scope.getByRole('region', { name: 'المهام المسندة' })
+    await tasks.getByRole('button', { name: 'إسناد مهمة' }).click()
+    const assign = page.getByRole('dialog', { name: 'إسناد مهمة' })
+    await assign.getByRole('combobox', { name: 'المكلف' }).click()
+    await page.getByRole('option', { name: 'زميل الثبات' }).click()
+    await assign.getByLabel('عنوان المهمة').fill('مهمة بعد الفتح')
+    await assign.getByRole('button', { name: 'إسناد', exact: true }).click()
+    await assign.waitFor({ state: 'hidden' })
+    await tasks.getByText('مهمة بعد الفتح').waitFor()
+    // The written-back view is in history before the test leaves the page.
+    await page.waitForTimeout(200)
+  }
+
+  test('a comment and a task added in the dialog are still there after Back and Forward', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const id = await freshSample('عينة العودة في النافذة')
+    await browserContext.loginAs(admin.user)
+    const page = await visit('/resources/ui_samples')
+    await page.setViewportSize({ width: 1440, height: 1400 })
+    await page.locator(`main tbody a[href="/resources/ui_samples/${id}"]`).first().click()
+    const dialog = page.locator('[role=dialog][data-state=open]').first()
+    await dialog.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await commentAndAssign(page, dialog)
+    // Back closes the dialog; Forward opens it again from history, without a request.
+    await page.goBack()
+    await page.locator('[role=dialog]').first().waitFor({ state: 'detached' })
+    await page.goForward()
+    const restored = page.locator('[role=dialog][data-state=open]').first()
+    await restored.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await page.waitForTimeout(300)
+    assert.isTrue(
+      await restored.getByText('تعليق بعد الفتح').isVisible(),
+      'the new comment is shown'
+    )
+    assert.isTrue(await restored.getByText('مهمة بعد الفتح').isVisible(), 'the new task is shown')
+  }).timeout(60_000)
+
+  test('a comment and a task added on the record page are still there after leaving and Back', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const id = await freshSample('عينة العودة في الصفحة')
+    await browserContext.loginAs(admin.user)
+    const page = await visit(`/resources/ui_samples/${id}`)
+    await page.setViewportSize({ width: 1440, height: 1400 })
+    const dialog = page.locator('[role=dialog][data-state=open]').first()
+    await dialog.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await commentAndAssign(page, dialog)
+    // Closing goes to the list; Back renders the record page from history.
+    await page.keyboard.press('Escape')
+    await page.waitForURL((url) => url.pathname === '/resources/ui_samples')
+    await page.locator('main table').waitFor()
+    await page.goBack()
+    await page.waitForURL((url) => url.pathname === `/resources/ui_samples/${id}`)
+    const restored = page.locator('[role=dialog][data-state=open]').first()
+    await restored.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
+    await page.waitForTimeout(300)
+    assert.isTrue(
+      await restored.getByText('تعليق بعد الفتح').isVisible(),
+      'the new comment is shown'
+    )
+    assert.isTrue(await restored.getByText('مهمة بعد الفتح').isVisible(), 'the new task is shown')
   }).timeout(60_000)
 })

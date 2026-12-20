@@ -737,6 +737,15 @@ test.group('Generic resource browser acceptance', (group) => {
     await browserContext.loginAs(admin.user)
     const page = await visit(`/resources/ui_samples?search=${stamp}`)
     await page.setViewportSize({ width: 1440, height: 1400 })
+    // A record view without the section summaries (a system whose controllers predate them,
+    // or a summary the server had to omit): the sections then load themselves (#103).
+    await page.route(/\/resources\/ui_samples\/\d+\/view(\?|$)/, async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      delete body.view.collaboration
+      delete body.view.assignments
+      await route.fulfill({ response, json: body })
+    })
     // The collaboration and assignment sections arrive after the dialog has settled.
     await page.route(
       /\/resources\/ui_samples\/\d+\/(collaboration|assignments)$/,

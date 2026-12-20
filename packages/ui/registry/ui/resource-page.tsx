@@ -3,7 +3,10 @@ import { Head, usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { Plus, Save } from 'lucide-react'
 import type {
+  Assignment,
+  RecordCollaborationState,
   RecordPermissions,
+  WorkflowRun,
   ResourceActivity,
   RelatedSection,
   ResourceChildren,
@@ -62,6 +65,13 @@ export type ResourceView =
       childResources: Record<string, ResourceDescription>
       /** Descriptions of the resources whose records the related sections list (ADR 060). */
       relatedResources?: Record<string, ResourceDescription>
+      /**
+       * Read with the record so these sections render complete on the first frame (#103).
+       * Each is present only when the resource offers it; absent, its section loads it.
+       */
+      collaboration?: RecordCollaborationState
+      assignments?: Assignment[]
+      workflows?: WorkflowRun[]
     }
 export type ResourcePageProps = {
   view: ResourceView
@@ -263,6 +273,9 @@ function RecordBody({
       relatedResources={view.relatedResources}
       relatedData={relatedData}
       activity={activity}
+      collaboration={view.collaboration}
+      assignments={view.assignments}
+      workflows={view.workflows}
       onEdit={onEdit}
       onAction={onAction}
     />
