@@ -335,7 +335,7 @@ test.group('Generic resource browser acceptance', (group) => {
     await page.getByRole('heading', { name: 'العملاء', exact: true }).waitFor()
     assert.equal(await page.getByRole('dialog').count(), 0)
     await page
-      .getByRole('link', { name: /عرض السجل/ })
+      .getByRole('link', { name: /^عرض («|السجل )/ })
       .first()
       .click()
     await page.getByRole('dialog', { name: 'تفاصيل · العملاء' }).waitFor()
@@ -479,7 +479,7 @@ test.group('Generic resource browser acceptance', (group) => {
     await page.setViewportSize(viewport)
     // Closing a record opened from a filtered list returns to that exact view (#31).
     const listUrl = page.url()
-    const view = page.getByRole('link', { name: /عرض السجل/ }).first()
+    const view = page.getByRole('link', { name: /^عرض («|السجل )/ }).first()
     const record = await view.getAttribute('href')
     await view.click()
     await page.getByRole('dialog', { name: 'تفاصيل · عينات الواجهة' }).waitFor()
@@ -635,7 +635,7 @@ test.group('Generic resource browser acceptance', (group) => {
       page.evaluate<boolean>(
         'window.__wrapper === document.querySelector("main > div") && window.__table === document.querySelector("main table") && window.__pageEnters === 0'
       )
-    const view = page.getByRole('link', { name: /عرض السجل/ }).first()
+    const view = page.getByRole('link', { name: /^عرض («|السجل )/ }).first()
     const record = (await view.getAttribute('href'))!
     await view.click()
     const dialog = page.getByRole('dialog', { name: 'تفاصيل · عينات الواجهة' })
@@ -713,7 +713,7 @@ test.group('Generic resource browser acceptance', (group) => {
       )
     const before = await boxes()
     await page
-      .getByRole('link', { name: /عرض السجل/ })
+      .getByRole('link', { name: /^عرض («|السجل )/ })
       .first()
       .click()
     await page.getByRole('dialog', { name: 'تفاصيل · عينات الواجهة' }).waitFor()
@@ -730,7 +730,7 @@ test.group('Generic resource browser acceptance', (group) => {
   }) => {
     const { runtime, loaded } = await service(admin)
     const stamp = randomUUID().slice(0, 8)
-    const saved = await runtime.resources.save('ui_samples', loaded, {
+    await runtime.resources.save('ui_samples', loaded, {
       orgUnitId: admin.orgUnitId,
       title: `عينة الموضع ${stamp}`,
     })
@@ -754,7 +754,7 @@ test.group('Generic resource browser acceptance', (group) => {
         await route.continue()
       }
     )
-    await page.getByRole('link', { name: `عرض السجل ${saved.id}`, exact: true }).click()
+    await page.getByRole('link', { name: `عرض «عينة الموضع ${stamp}»`, exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'تفاصيل · عينات الواجهة' })
     await dialog.waitFor()
     await settled(dialog)
@@ -782,7 +782,7 @@ test.group('Generic resource browser acceptance', (group) => {
 
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    await page.getByRole('link', { name: `تعديل السجل ${saved.id}`, exact: true }).click()
+    await page.getByRole('link', { name: `تعديل «عينة الموضع ${stamp}»`, exact: true }).click()
     const editor = page.getByRole('dialog', { name: 'تعديل عينة' })
     await editor.waitFor()
     // Measure after the opening zoom: during it the dialog is scaled below its final width.
@@ -818,7 +818,7 @@ test.group('Generic resource browser acceptance', (group) => {
     await browserContext.loginAs(admin.user)
     const page = await visit(`/resources/ui_samples?search=${stamp}`)
     const listUrl = page.url()
-    const edit = page.getByRole('link', { name: `تعديل السجل ${saved.id}`, exact: true })
+    const edit = page.getByRole('link', { name: `تعديل «${title}»`, exact: true })
     const dialog = page.getByRole('dialog', { name: 'تعديل عينة' })
     const confirm = page.getByRole('dialog', { name: 'إغلاق النموذج؟' })
     const closesWithoutAsking = async () => {
@@ -1101,14 +1101,14 @@ test.group('Generic resource browser acceptance', (group) => {
     const page = await visit('/resources/customers')
     await page.getByRole('heading', { name: 'العملاء', exact: true }).waitFor()
     await page
-      .getByRole('link', { name: /عرض السجل/ })
+      .getByRole('link', { name: /^عرض («|السجل )/ })
       .first()
       .waitFor()
     await page.assertElementsCount('a[href="/resources/customers/create"]', 0)
     await page.assertElementsCount('a[href$="/edit"]', 0)
     await page.assertElementsCount('button:has-text("حذف السجل")', 0)
     await page
-      .getByRole('link', { name: /عرض السجل/ })
+      .getByRole('link', { name: /^عرض («|السجل )/ })
       .first()
       .click()
     await page.waitForURL(/\/resources\/customers\/\d+$/)

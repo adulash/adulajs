@@ -46,6 +46,14 @@ only items on records the user can still read.
 - `notifyWithTemplate(db, userId, key, variables)` writes a notification from a
   message template. Defaults live in AdulaJS (`DEFAULT_TEMPLATES`); administrators
   edit wording at `/admin/templates` (placeholders are validated).
+- Record templates (`comment.*`, `record.changed`, `assignment.*`, `workflow.decided`,
+  `workflow.failed`, `workflow.sla_*`) name the record with `{{record}}`: its title in
+  guillemets («ORD-0007») read under the recipient's own access, or `#id` when the record
+  is gone or the recipient cannot read a title field. `{{id}}` stays available, and a
+  caller that passes only `id` still gets `#id` in `{{record}}`. A workflow notify step's
+  `variables` merge over these defaults. `recordName(resources, name, id, viewer, db)`
+  (`collaboration/shared.ts`) computes the value on the caller's transaction;
+  `ResourceService.titles(name, ids, actor, db?)` takes the transaction too.
 - Templates with mail enabled are e-mailed by the worker
   (`deliverNotificationMail`, three attempts), and sent to the SMS/WhatsApp provider
   for users who enabled it ([notification channels](integration.md#notification-channels)).

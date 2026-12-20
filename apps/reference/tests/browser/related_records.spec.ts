@@ -148,7 +148,7 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await theme('light')
     await browserContext.loginAs(evaluator.user)
     const page = await visit(`/resources/suppliers?search=${encodeURIComponent(supplierName)}`)
-    await page.getByRole('link', { name: `عرض السجل ${supplierId}`, exact: true }).click()
+    await page.getByRole('link', { name: `عرض «SUP-0604 · ${supplierName}»`, exact: true }).click()
     await page.waitForURL(new RegExp(`/resources/suppliers/${supplierId}$`))
     const section = page.getByRole('dialog').getByRole('region', { name: 'التقييمات', exact: true })
     await section.waitFor()

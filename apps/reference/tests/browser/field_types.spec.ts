@@ -173,7 +173,7 @@ test.group('Field type widgets in the generated UI', (group) => {
     assert.equal(id, String(stored.id))
     await page
       .locator(`main tr[data-row-id="${id}"]`)
-      .getByRole('link', { name: `عرض السجل ${id}`, exact: true })
+      .getByRole('link', { name: `عرض «${code} · ${name}»`, exact: true })
       .click()
     await page.waitForURL(new RegExp(`/resources/suppliers/${stored.id}$`))
     assert.include(stored, {

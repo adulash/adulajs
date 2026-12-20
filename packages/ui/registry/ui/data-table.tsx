@@ -1079,6 +1079,9 @@ const DataTableRow = memo(function DataTableRow({
 }) {
   const { t } = useListText()
   const id = String(row.id)
+  // The row's title as users know it (#110), quoted where a sentence names it (#120).
+  const title = typeof row._title === 'string' && row._title ? row._title : null
+  const name = title ? `«${title}»` : t('السجل {id}', { id })
   return (
     <TableRow
       ref={measure}
@@ -1094,7 +1097,7 @@ const DataTableRow = memo(function DataTableRow({
       {selectable && (
         <TableCell className="w-10 ps-5 pe-1">
           <Checkbox
-            aria-label={t('تحديد السجل {id}', { id })}
+            aria-label={t('تحديد {record}', { record: name })}
             checked={checked}
             onCheckedChange={(value) => onToggle(id, value === true)}
           />
@@ -1115,7 +1118,7 @@ const DataTableRow = memo(function DataTableRow({
                 resource={resource.name}
                 id={id}
                 version={row.version ?? undefined}
-                label={t('السجل {id}', { id })}
+                label={name}
                 onDone={onDone}
               />
             )
@@ -1124,7 +1127,7 @@ const DataTableRow = memo(function DataTableRow({
               <Button variant="ghost" size="sm" asChild>
                 <Link
                   href={`/resources/${resource.name}/${id}`}
-                  aria-label={t('عرض السجل {id}', { id })}
+                  aria-label={t('عرض {record}', { record: name })}
                   // Fetched on hover or focus, so the details open complete.
                   onPointerEnter={() => prefetchRecord(resource.name, id, 'show')}
                   onFocus={() => prefetchRecord(resource.name, id, 'show')}
@@ -1137,7 +1140,7 @@ const DataTableRow = memo(function DataTableRow({
                 <Button variant="ghost" size="sm" asChild>
                   <Link
                     href={`/resources/${resource.name}/${id}/edit`}
-                    aria-label={t('تعديل السجل {id}', { id })}
+                    aria-label={t('تعديل {record}', { record: name })}
                     onPointerEnter={() => prefetchRecord(resource.name, id, 'edit')}
                     onFocus={() => prefetchRecord(resource.name, id, 'edit')}
                     onClick={(event) => onOpen(event, id, 'edit')}
@@ -1152,11 +1155,7 @@ const DataTableRow = memo(function DataTableRow({
                 version={row.version ?? undefined}
                 permissions={permissions}
                 requireReason={resource.requireCancelReason}
-                label={
-                  typeof row._title === 'string' && row._title
-                    ? row._title
-                    : t('السجل {id}', { id })
-                }
+                label={title ?? t('السجل {id}', { id })}
                 size="sm"
                 variant="ghost"
                 onDone={onDone}

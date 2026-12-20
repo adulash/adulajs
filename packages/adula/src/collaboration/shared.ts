@@ -54,3 +54,48 @@ export function resourceLabel(resources: Pick<ResourceService, 'label'>, name: s
     return String(name)
   }
 }
+
+/**
+ * How a notification names a record for one reader: its title in guillemets («…»), read
+ * under the reader's own access, or `#id` when the record is gone or the reader cannot
+ * read a title (#120). Pass the caller's transaction as `db` so the read never waits for
+ * a second pool connection while that transaction holds one.
+ */
+export async function recordName(
+  resources: Pick<ResourceService, 'titles'>,
+  resource: string,
+  id: number,
+  viewer: Actor,
+  db?: Knex
+): Promise<string> {
+  const fallback = `#${id}`
+  try {
+    const titles = await resources.titles(resource, [Number(id)], viewer, db)
+    const title = titles.get(Number(id))
+    return title ? `«${title}»` : fallback
+  } catch (error) {
+    if (error instanceof AdulaError && [403, 404].includes(error.status)) return fallback
+    throw error
+  }
+}
+
+/** recordName for a user id: loads the reader's actor on `db` first. */
+export async function recordNameFor(
+  resources: Pick<ResourceService, 'titles'>,
+  actors: ActorLoader,
+  resource: string,
+  id: number,
+  userId: number,
+  db: Knex
+): Promise<string> {
+  let viewer: Actor
+  try {
+    viewer = await (actors as ConnectionAwareLoader).load(userId, db)
+  } catch (error) {
+    if (error instanceof AdulaError) return `#${id}`
+    throw error
+  }
+  // A loader that knows no such user leaves the record unnamed rather than failing.
+  if (!viewer) return `#${id}`
+  return recordName(resources, resource, id, viewer, db)
+}

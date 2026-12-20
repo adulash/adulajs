@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import {
+  DEFAULT_TEMPLATES,
   MessageTemplates,
   deliverNotificationMail,
   notifyWithTemplate,
@@ -48,6 +49,58 @@ test.group('Message templates and notification delivery', (group) => {
     await templates.reset('assignment.created')
     const restored = await templates.render('assignment.created', { title: 'x' })
     assert.equal(restored.subject, 'مهمة جديدة مسندة إليك')
+  })
+
+  test('every record template offers {{record}}, named by title or by #id (#120)', async ({
+    assert,
+  }) => {
+    const templates = new MessageTemplates(db)
+    const record = [
+      'comment.mentioned',
+      'comment.created',
+      'record.changed',
+      'assignment.created',
+      'assignment.approval',
+      'assignment.done',
+      'assignment.cancelled',
+      'workflow.decided',
+      'workflow.failed',
+      'workflow.sla_due_soon',
+      'workflow.sla_overdue',
+      'workflow.sla_escalated',
+    ]
+    for (const key of record) {
+      const definition = DEFAULT_TEMPLATES[key]
+      assert.includeMembers(definition.variables, ['record', 'id'], key)
+      assert.include(`${definition.subject} ${definition.body}`, '{{resource}} {{record}}', key)
+    }
+    const titled = await templates.render('comment.created', {
+      resource: 'الطلبات',
+      id: 7,
+      record: '«ORD-7»',
+    })
+    assert.equal(titled.subject, 'تعليق جديد على الطلبات «ORD-7»')
+    // A caller that predates record names still reads the id, as before.
+    const untitled = await templates.render('workflow.failed', {
+      workflow: 'اعتماد',
+      resource: 'الطلبات',
+      id: 7,
+      error: 'تعذر',
+    })
+    assert.equal(untitled.body, 'الطلبات #7 — تعذر')
+    // A project's edit may still use {{id}}, and may now use {{record}}.
+    await templates.update(
+      'record.changed',
+      { subject: '{{change}} {{record}} (#{{id}})', body: 'تغيّر' },
+      1
+    )
+    const edited = await templates.render('record.changed', {
+      change: 'عُدّل',
+      resource: 'الطلبات',
+      id: 7,
+      record: '«ORD-7»',
+    })
+    assert.equal(edited.subject, 'عُدّل «ORD-7» (#7)')
   })
 
   test('refuses unknown placeholders, unknown keys and oversized text', async ({ assert }) => {

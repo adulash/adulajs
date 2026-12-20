@@ -6,7 +6,7 @@ import type { JsonValue, RecordData } from '../resource/types.js'
 import type { DomainEvent, Listener } from '../events/outbox.js'
 import type { HttpPoster } from '../integrations/webhooks.js'
 import type { Assignments } from '../collaboration/assignments.js'
-import { canView, resourceLabel, type ActorLoader } from '../collaboration/shared.js'
+import { canView, recordNameFor, resourceLabel, type ActorLoader } from '../collaboration/shared.js'
 import { AdulaError } from '../admin/errors.js'
 import { fromRow } from '../admin/contracts.js'
 import { withLinks } from '../admin/resource/shared.js'
@@ -350,12 +350,15 @@ export class WorkflowEngine {
             trx,
             userId,
             step.template ?? 'workflow.decided',
-            step.variables?.(context) ?? {
+            // Custom variables win; the defaults still name the record for each recipient.
+            {
               outcome: definition.label,
               resource: this.resources.label(run.resource),
               id: run.record_id,
+              record: await this.recordName(trx, run, userId),
               workflow: definition.label,
               step: step.label ?? stepName,
+              ...step.variables?.(context),
             },
             undefined,
             { resource: String(run.resource), recordId: Number(run.record_id) }
@@ -752,6 +755,7 @@ export class WorkflowEngine {
         title: String(row.title),
         resource: this.resources.label(run.resource),
         id: run.record_id,
+        record: await this.recordName(trx, run, userId),
         due: new Date(row.due_at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
         ...extra,
       },
@@ -987,6 +991,7 @@ export class WorkflowEngine {
           workflow: run.definition,
           resource: this.resources.label(run.resource),
           id: run.record_id,
+          record: await this.recordName(trx, run, Number(run.started_by)),
           error: message,
         },
         undefined,
@@ -1134,6 +1139,18 @@ export class WorkflowEngine {
    */
   private canView(db: Knex, resource: string, id: number, userId: number) {
     return canView(db, this.resources, this.actors, resource, id, userId)
+  }
+
+  /** The run's record as `userId` may name it («title» or #id), read on the run's transaction. */
+  private recordName(db: Knex, run: Record<string, any>, userId: number) {
+    return recordNameFor(
+      this.resources,
+      this.actors,
+      String(run.resource),
+      Number(run.record_id),
+      userId,
+      db
+    )
   }
 
   private async log(
