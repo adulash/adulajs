@@ -29,7 +29,7 @@ test.group('Dialog close: ask only for unsaved changes', (group) => {
     const loaded = await runtime.actors.load(admin.user.id)
     const stamp = randomUUID().slice(0, 8)
     const title = `عينة الإغلاق ${stamp}`
-    const saved = await runtime.resources.save('ui_samples', loaded, {
+    await runtime.resources.save('ui_samples', loaded, {
       orgUnitId: admin.orgUnitId,
       title,
     })
@@ -40,7 +40,7 @@ test.group('Dialog close: ask only for unsaved changes', (group) => {
     const dialog = page.getByRole('dialog', { name: 'تعديل عينة' })
     const confirm = page.getByRole('dialog', { name: 'إغلاق النموذج؟' })
     const open = async () => {
-      await page.getByRole('link', { name: `تعديل السجل ${saved.id}`, exact: true }).click()
+      await page.getByRole('link', { name: `تعديل «${title}»`, exact: true }).click()
       await dialog.waitFor()
     }
     const closedWithoutAsking = async () => {

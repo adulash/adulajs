@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* Notifications and the restore confirmation name a record by its title instead of its id
+  (part of #120). Every record template (`comment.*`, `record.changed`, `assignment.*`,
+  `workflow.decided`, `workflow.failed`, `workflow.sla_*`) offers `{{record}}`: the title in
+  guillemets read under the recipient's access, or `#id`; the defaults read
+  «<الكيان> «<code>»». A caller that passes only `id` still renders `#id`, and a project's
+  edited template keeps `{{id}}`. Workflow notify steps, SLA reminders and failure notices pass
+  `record` for each recipient on the run's transaction, and a notify step's `variables` now
+  merge over the defaults. `ResourceService.titles` takes an optional `db` (the caller's
+  transaction), so it never waits for a second pool connection. In lists, «استعادة», «عرض»,
+  «تعديل» and row selection name the row by its `_title` (falling back to «السجل <id>»), and
+  the trash dialog reads «سيعود «<code>» إلى السجلات النشطة». Systems created earlier update
+  `inertia/components/ui/data-table.tsx` through `node ace adula:ui add data-table`.
+
 * Record tags accept harakat and compare on a normalized key. A tag typed as «مُرَاجَعَة»
   is saved as «مراجعة» instead of being refused; «Case A» and «case a», or «إدارة» and
   «ادارة», are one tag shown in the spelling saved first, and `?tag=` and tag suggestions

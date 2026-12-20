@@ -119,8 +119,8 @@ test.group('List layer browser acceptance', (group) => {
     await page.assertElementsCount('tbody tr[aria-rowindex]', 3)
     const region = page.getByRole('region', { name: 'الإجراءات الجماعية' })
     assert.equal(await region.count(), 0)
-    await page.getByRole('checkbox', { name: `تحديد السجل ${first}`, exact: true }).click()
-    await page.getByRole('checkbox', { name: `تحديد السجل ${second}`, exact: true }).click()
+    await page.getByRole('checkbox', { name: `تحديد «${titles[0]}»`, exact: true }).click()
+    await page.getByRole('checkbox', { name: `تحديد «${titles[1]}»`, exact: true }).click()
     await page.assertVisible(region.getByText('تم تحديد 2'))
     assert.equal(
       await page
@@ -198,7 +198,7 @@ test.group('List layer browser acceptance', (group) => {
     await page.getByRole('heading', { name: 'المحذوفات · المهام', exact: true }).waitFor()
     // Trashed rows offer restore only: no create, view, edit or row delete; no saved views.
     assert.equal(await page.getByRole('link', { name: 'مهمة جديدة', exact: true }).count(), 0)
-    assert.equal(await page.getByRole('link', { name: /عرض السجل/ }).count(), 0)
+    assert.equal(await page.getByRole('link', { name: /^عرض («|السجل )/ }).count(), 0)
     assert.equal(await page.getByRole('button', { name: /^حذف/ }).count(), 0)
     assert.equal(await page.getByRole('button', { name: 'حفظ العرض الحالي' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: 'تصدير النتائج' }).count(), 0)
@@ -209,7 +209,7 @@ test.group('List layer browser acceptance', (group) => {
     )
     await page.assertElementsCount('tbody tr[aria-rowindex]', 3)
 
-    await page.getByRole('button', { name: `استعادة السجل ${ids[0]}`, exact: true }).click()
+    await page.getByRole('button', { name: `استعادة «${titles[0]}»`, exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'استعادة السجل' })
     await dialog.waitFor()
     await dialog.getByRole('button', { name: 'استعادة', exact: true }).click()

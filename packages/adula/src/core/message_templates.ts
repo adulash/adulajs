@@ -26,6 +26,10 @@ export type MessageTemplate = TemplateDefinition & {
 export type RenderedMessage = { subject: string; body: string; mail: boolean }
 
 /**
+ * Record templates name the record with `{{record}}`: its title in guillemets («…») read
+ * under the recipient's access, or `#id` when the recipient cannot read a title (#120).
+ * `{{id}}` stays available for projects that edited a template before `record` existed.
+ *
  * Package-owned defaults. Projects edit wording in the message_templates table;
  * an upgrade can change a default without overwriting a project's edit.
  */
@@ -33,64 +37,64 @@ export const DEFAULT_TEMPLATES: Record<string, TemplateDefinition> = {
   'comment.mentioned': {
     label: 'إشارة في تعليق',
     subject: 'أشار إليك {{author}}',
-    body: 'في {{resource}} #{{id}}: {{excerpt}}',
-    variables: ['author', 'resource', 'id', 'excerpt'],
+    body: 'في {{resource}} {{record}}: {{excerpt}}',
+    variables: ['author', 'resource', 'record', 'id', 'excerpt'],
     mail: true,
   },
   'comment.created': {
     label: 'تعليق على سجل تتابعه',
-    subject: 'تعليق جديد على {{resource}} #{{id}}',
+    subject: 'تعليق جديد على {{resource}} {{record}}',
     body: '{{author}}: {{excerpt}}',
-    variables: ['author', 'resource', 'id', 'excerpt'],
+    variables: ['author', 'resource', 'record', 'id', 'excerpt'],
     mail: false,
   },
   'record.changed': {
     label: 'تغيير سجل تتابعه',
-    subject: '{{change}} {{resource}} #{{id}}',
+    subject: '{{change}} {{resource}} {{record}}',
     body: 'سجل تتابعه تغيّر.',
-    variables: ['change', 'resource', 'id'],
+    variables: ['change', 'resource', 'record', 'id'],
     mail: false,
   },
   'assignment.created': {
     label: 'مهمة جديدة',
     subject: 'مهمة جديدة مسندة إليك',
-    body: '{{title}} — {{resource}} #{{id}}',
-    variables: ['title', 'resource', 'id', 'due'],
+    body: '{{title}} — {{resource}} {{record}}',
+    variables: ['title', 'resource', 'record', 'id', 'due'],
     mail: true,
   },
   'assignment.approval': {
     label: 'طلب موافقة',
     subject: 'موافقة مطلوبة منك',
-    body: '{{title}} — {{resource}} #{{id}}',
-    variables: ['title', 'resource', 'id', 'due'],
+    body: '{{title}} — {{resource}} {{record}}',
+    variables: ['title', 'resource', 'record', 'id', 'due'],
     mail: true,
   },
   'assignment.done': {
     label: 'إنجاز مهمة أسندتها',
     subject: 'أُنجزت مهمة أسندتها',
-    body: '{{title}} — {{resource}} #{{id}}',
-    variables: ['title', 'resource', 'id'],
+    body: '{{title}} — {{resource}} {{record}}',
+    variables: ['title', 'resource', 'record', 'id'],
     mail: false,
   },
   'assignment.cancelled': {
     label: 'إلغاء مهمة مسندة إليك',
     subject: 'أُلغيت مهمة مسندة إليك',
-    body: '{{title}} — {{resource}} #{{id}}',
-    variables: ['title', 'resource', 'id'],
+    body: '{{title}} — {{resource}} {{record}}',
+    variables: ['title', 'resource', 'record', 'id'],
     mail: false,
   },
   'workflow.decided': {
     label: 'نتيجة تدفق عمل',
-    subject: '{{outcome}}: {{resource}} #{{id}}',
+    subject: '{{outcome}}: {{resource}} {{record}}',
     body: '{{workflow}} — {{step}}',
-    variables: ['outcome', 'resource', 'id', 'workflow', 'step'],
+    variables: ['outcome', 'resource', 'record', 'id', 'workflow', 'step'],
     mail: true,
   },
   'workflow.failed': {
     label: 'فشل خطوة تدفق',
     subject: 'فشلت خطوة في تدفق {{workflow}}',
-    body: '{{resource}} #{{id}} — {{error}}',
-    variables: ['workflow', 'resource', 'id', 'error'],
+    body: '{{resource}} {{record}} — {{error}}',
+    variables: ['workflow', 'resource', 'record', 'id', 'error'],
     mail: true,
   },
   'workflow.delegated': {
@@ -103,22 +107,22 @@ export const DEFAULT_TEMPLATES: Record<string, TemplateDefinition> = {
   'workflow.sla_due_soon': {
     label: 'اقتراب موعد موافقة',
     subject: 'يقترب موعد موافقة مطلوبة منك',
-    body: '{{title}} — {{resource}} #{{id}}، الموعد {{due}}',
-    variables: ['title', 'resource', 'id', 'due'],
+    body: '{{title}} — {{resource}} {{record}}، الموعد {{due}}',
+    variables: ['title', 'resource', 'record', 'id', 'due'],
     mail: true,
   },
   'workflow.sla_overdue': {
     label: 'تأخر موافقة',
     subject: 'تأخرت موافقة مطلوبة منك',
-    body: '{{title}} — {{resource}} #{{id}}، كان الموعد {{due}}',
-    variables: ['title', 'resource', 'id', 'due'],
+    body: '{{title}} — {{resource}} {{record}}، كان الموعد {{due}}',
+    variables: ['title', 'resource', 'record', 'id', 'due'],
     mail: true,
   },
   'workflow.sla_escalated': {
     label: 'تصعيد موافقة متأخرة',
     subject: 'صُعّدت إليك موافقة متأخرة',
-    body: '{{title}} — {{resource}} #{{id}}، المكلّف {{assignee}}، كان الموعد {{due}}',
-    variables: ['title', 'resource', 'id', 'assignee', 'due'],
+    body: '{{title}} — {{resource}} {{record}}، المكلّف {{assignee}}، كان الموعد {{due}}',
+    variables: ['title', 'resource', 'record', 'id', 'assignee', 'due'],
     mail: true,
   },
   'webhook.failed': {
@@ -145,6 +149,17 @@ export function renderTemplate(text: string, variables: Record<string, unknown>)
     const value = variables[name]
     return value === null || value === undefined ? '' : String(value)
   })
+}
+
+/**
+ * A caller that names a record by `id` alone still fills `{{record}}`: as `#id`, the
+ * text every record template showed before titles (#120).
+ */
+function withRecordName(variables: Record<string, unknown>): Record<string, unknown> {
+  const { record, id } = variables
+  if ((record !== null && record !== undefined) || id === null || id === undefined || id === '')
+    return variables
+  return { ...variables, record: `#${id}` }
 }
 
 /** Message templates: package defaults plus per-deployment overrides edited by administrators. */
@@ -178,6 +193,7 @@ export class MessageTemplates {
   ): Promise<RenderedMessage> {
     const definition = this.definition(key)
     const row = await db('message_templates').where('key', key).first()
+    variables = withRecordName(variables)
     return {
       subject: renderTemplate(row ? String(row.subject) : definition.subject, variables).slice(
         0,
@@ -268,7 +284,7 @@ export async function insertTemplatedNotification(
   target?: NotificationDestination | null,
   link: { commentId?: number } = {}
 ): Promise<number> {
-  const message = await templates.render(key, variables, db)
+  const message = await templates.render(key, withRecordName(variables), db)
   const preferences: {
     channel: string
     enabled: boolean

@@ -156,9 +156,16 @@ export class ResourceService {
   /**
    * Titles of records the actor may view, read under the actor's field access (#32).
    * Records the actor cannot view are left out; callers fall back to the record id.
+   * A caller holding a transaction passes it as `db`: every read then runs on it, so
+   * titles never waits for a second pool connection while that transaction holds one.
    */
-  async titles(name: string, ids: readonly number[], actor: Actor): Promise<Map<number, string>> {
-    return read.titles(this.context, name, ids, actor)
+  async titles(
+    name: string,
+    ids: readonly number[],
+    actor: Actor,
+    db?: Knex
+  ): Promise<Map<number, string>> {
+    return read.titles(this.context, name, ids, actor, db)
   }
 
   async show(name: string, id: number, actor: Actor) {

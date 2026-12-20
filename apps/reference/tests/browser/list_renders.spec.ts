@@ -60,7 +60,7 @@ test.group('List rows under record dialogs', (group) => {
 
     // Open a record's details.
     await resetRowRenders(page)
-    await page.getByRole('link', { name: `عرض السجل ${id}`, exact: true }).click()
+    await page.getByRole('link', { name: `عرض «عينة الصفوف 1 ${stamp}»`, exact: true }).click()
     await details.getByRole('button', { name: 'تعديل السجل', exact: true }).waitFor()
     await quiet('open')
 
@@ -85,7 +85,7 @@ test.group('List rows under record dialogs', (group) => {
 
     // Open the form straight from the row, save a change: the dialog shows the details.
     await resetRowRenders(page)
-    await page.getByRole('link', { name: `تعديل السجل ${id}`, exact: true }).click()
+    await page.getByRole('link', { name: `تعديل «عينة الصفوف 1 ${stamp}»`, exact: true }).click()
     const title = form.getByLabel('العنوان', { exact: true })
     await title.waitFor()
     await title.fill(`عينة معدلة ${stamp}`)

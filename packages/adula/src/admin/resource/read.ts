@@ -420,15 +420,14 @@ export function withRelatedColumns(
 }
 
 /** Formats record titles of one resource, loading the labels of its title lookups once. */
-export async function titler(ctx: ResourceContext, resource: Resource) {
+export async function titler(ctx: ResourceContext, resource: Resource, db: Knex = ctx.db) {
   const groups = titleFields(resource).flatMap((key) => {
     const field = resource.fields[key]
     return field.type === 'lookup' ? [field.group] : []
   })
   const labels = new Map<string, string>()
   if (groups.length)
-    for (const row of await ctx
-      .db('lookups')
+    for (const row of await db('lookups')
       .whereIn('group', groups)
       .select('group', 'key', 'label_ar'))
       labels.set(`${row.group}\u0000${row.key}`, String(row.label_ar))
@@ -441,7 +440,8 @@ export async function titles(
   ctx: ResourceContext,
   name: string,
   ids: readonly number[],
-  actor: Actor
+  actor: Actor,
+  db: Knex = ctx.db
 ): Promise<Map<number, string>> {
   const result = new Map<number, string>()
   let resource: Resource
@@ -455,7 +455,7 @@ export async function titles(
   if (!wanted.length || !resource.actions.includes('view') || !ability.can('view', name))
     return result
   const query = accessibleBy(
-    ctx.db(`${resource.name} as r`).whereIn('r.id', wanted).whereNull('r.deleted_at'),
+    db(`${resource.name} as r`).whereIn('r.id', wanted).whereNull('r.deleted_at'),
     ability,
     actor,
     'view',
@@ -464,12 +464,12 @@ export async function titles(
   if (resource.scoped) query.select('ou.path as org_path')
   const rows: RecordData[] = await query
   const records = await loadRelated(
-    ctx.db,
+    db,
     resource,
     rows.map((row) => fromRow(row, resource)),
     ability
   )
-  const title = await titler(ctx, resource)
+  const title = await titler(ctx, resource, db)
   for (const record of records) {
     if (!canRecord(ability, actor, resource, 'view', record)) continue
     const text = title(serialize(resource, record, ability, actor))
