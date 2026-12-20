@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Record tags accept harakat and compare on a normalized key. A tag typed as «مُرَاجَعَة»
+  is saved as «مراجعة» instead of being refused; «Case A» and «case a», or «إدارة» and
+  «ادارة», are one tag shown in the spelling saved first, and `?tag=` and tag suggestions
+  match either spelling. Migration `1770000000060_tag_keys` adds `tags.key` and merges
+  existing tags that differ only by harakat, tatweel, letter case or alef form into the
+  oldest one, keeping every record they were on; run `node ace migration:run` (#121).
 * «رجوع» pressed while a record's late deferred answer was still loading its page component
   no longer returns to the record just left (#280). `inertia/components/superseded_visits.ts`
   adds `dropSupersededPages(resolve)`: a page whose component finished loading after a

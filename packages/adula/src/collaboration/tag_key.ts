@@ -1,0 +1,19 @@
+/**
+ * Tag spelling (#121). People type Arabic tags with harakat and tatweel, Latin tags in any
+ * case, and hamza on alef or without it; all of these name one tag.
+ *
+ * `tagName` is what a tag shows: NFC, without Arabic nonspacing marks (harakat, superscript
+ * alef, Quranic marks) and tatweel, spaces collapsed. `tagKey` is what tags compare on:
+ * the name with letter case folded and alef forms (أ إ آ ٱ) written as ا. Alef maqsura and
+ * yeh (ى ي), and teh marbuta and heh (ة ه), stay distinct: they change the word.
+ */
+const ARABIC_MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/gu
+const ALEF_FORMS = /[\u0622\u0623\u0625\u0671]/gu
+
+export function tagName(raw: string): string {
+  return raw.normalize('NFC').replace(ARABIC_MARKS, '').replace(/\s+/gu, ' ').trim()
+}
+
+export function tagKey(raw: string): string {
+  return tagName(raw).toLowerCase().replace(ALEF_FORMS, '\u0627')
+}
