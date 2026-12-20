@@ -23,7 +23,7 @@ import {
   withdrawNotificationDelivery,
 } from '../database/schema.js'
 import { escapeLike } from '../core/like.js'
-import { canView, resourceLabel, type ActorLoader } from './shared.js'
+import { canView, recordNameFor, resourceLabel, type ActorLoader } from './shared.js'
 import { avatarUrlFor, avatarVersionColumn } from '../core/user_avatars.js'
 import { signInEnabledSql } from '../core/sign_in.js'
 
@@ -277,12 +277,13 @@ export class RecordCollaboration {
       const authorName = author?.full_name ? String(author.full_name) : `مستخدم #${actor.id}`
       const label = this.label(name)
       const variables = { author: authorName, resource: label, id, excerpt: body.slice(0, 200) }
+      // Each recipient reads the record's title under their own access, on this transaction.
       for (const userId of mentioned)
         await insertTemplatedNotification(
           trx,
           userId,
           'comment.mentioned',
-          variables,
+          { ...variables, record: await this.recordName(name, id, userId, trx) },
           undefined,
           { resource: name, recordId: id },
           { commentId }
@@ -299,7 +300,7 @@ export class RecordCollaboration {
           trx,
           Number(userId),
           'comment.created',
-          variables,
+          { ...variables, record: await this.recordName(name, id, Number(userId), trx) },
           undefined,
           { resource: name, recordId: id },
           { commentId }
@@ -379,13 +380,17 @@ export class RecordCollaboration {
     return commentNotifications(trx, commentId)
   }
 
-  /** Re-renders comment notifications with a neutral excerpt in place of the comment text. */
+  /**
+   * Re-renders comment notifications with a neutral excerpt in place of the comment text.
+   * Each recipient's notifications are rendered with the record named under that
+   * recipient's current access, so the title survives an edit or a deletion (#120).
+   */
   private async rewriteNotifications(
     trx: Knex.Transaction,
     name: string,
     id: number,
     actor: Actor,
-    notifications: { id: number; key: string }[],
+    notifications: { id: number; key: string; userId: number }[],
     excerpt: string
   ) {
     if (!notifications.length) return
@@ -397,20 +402,24 @@ export class RecordCollaboration {
       excerpt,
     }
     const templates = new MessageTemplates(trx)
-    for (const key of new Set(notifications.map((row) => row.key))) {
-      let text = { title: DELETED_COMMENT_TITLE, body: excerpt }
-      try {
-        const message = await templates.render(key, variables, trx)
-        text = { title: message.subject, body: message.body }
-      } catch {
-        // An unknown key keeps the constant neutral text.
+    for (const userId of new Set(notifications.map((row) => row.userId))) {
+      const own = notifications.filter((row) => row.userId === userId)
+      const record = await this.recordName(name, id, userId, trx)
+      for (const key of new Set(own.map((row) => row.key))) {
+        let text = { title: DELETED_COMMENT_TITLE, body: excerpt }
+        try {
+          const message = await templates.render(key, { ...variables, record }, trx)
+          text = { title: message.subject, body: message.body }
+        } catch {
+          // An unknown key keeps the constant neutral text.
+        }
+        await trx('notifications')
+          .whereIn(
+            'id',
+            own.filter((row) => row.key === key).map((row) => row.id)
+          )
+          .update(text)
       }
-      await trx('notifications')
-        .whereIn(
-          'id',
-          notifications.filter((row) => row.key === key).map((row) => row.id)
-        )
-        .update(text)
     }
   }
 
@@ -553,11 +562,16 @@ export class RecordCollaboration {
           // Checked on the event's transaction: it already holds a connection.
           if (event !== 'deleted' && !(await this.canView(resource, id, Number(userId), trx)))
             continue
+          // A deleted record has no title left to read: it is named by its id.
+          const record =
+            event === 'deleted'
+              ? `#${id}`
+              : await this.recordName(resource, id, Number(userId), trx)
           await notifyWithTemplate(
             trx,
             Number(userId),
             'record.changed',
-            { change: verbs[event] ?? 'تحديث', resource: this.label(resource), id },
+            { change: verbs[event] ?? 'تحديث', resource: this.label(resource), id, record },
             undefined,
             // A deleted record has no page to open.
             event === 'deleted' ? null : { resource, recordId: id }
@@ -574,6 +588,11 @@ export class RecordCollaboration {
   /** Pass the caller's transaction as `db` when one is held, so no second connection is taken. */
   private canView(name: string, id: number, userId: number, db: Knex = this.db) {
     return canView(db, this.resources, this.actors, name, id, userId)
+  }
+
+  /** How `userId` names the record («title» or #id), read on `db` (the caller's transaction). */
+  private recordName(name: string, id: number, userId: number, db: Knex) {
+    return recordNameFor(this.resources, this.actors, name, id, userId, db)
   }
 
   /** Parsed after the record is authorized, so malformed ids never bypass the 403. */

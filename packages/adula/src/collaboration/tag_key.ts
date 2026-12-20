@@ -14,6 +14,11 @@ export function tagName(raw: string): string {
   return raw.normalize('NFC').replace(ARABIC_MARKS, '').replace(/\s+/gu, ' ').trim()
 }
 
+/**
+ * Migration `1770000000060_tag_keys` stored `tags.key` with this function. Any change to
+ * it needs a new migration that recomputes every key (and merges tags whose new keys
+ * collide); otherwise saved tags stop matching the keys new saves and filters compute.
+ */
 export function tagKey(raw: string): string {
   const key = tagName(raw).toLowerCase().replace(ALEF_FORMS, '\u0627')
   // A tag saved before #121 may be only tatweel («ـ»), which the old pattern accepted; it

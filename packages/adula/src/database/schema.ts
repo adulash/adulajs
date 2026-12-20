@@ -1336,9 +1336,9 @@ export const DELETED_COMMENT_BODY = 'حُذف هذا التعليق.'
 export async function commentNotifications(
   db: Knex,
   comment: number | 'deleted'
-): Promise<{ id: number; key: string }[]> {
+): Promise<{ id: number; key: string; userId: number }[]> {
   const result = await db.raw(
-    `SELECT DISTINCT n.id, n.template_key FROM notifications n JOIN comments c
+    `SELECT DISTINCT n.id, n.template_key, n.user_id FROM notifications n JOIN comments c
        ON n.comment_id = c.id OR (
          n.comment_id IS NULL AND n.template_key IN (?, ?) AND n.created_at = c.created_at
          AND (n.resource IS NULL OR (n.resource = c.resource AND n.record_id = c.record_id))
@@ -1346,9 +1346,10 @@ export async function commentNotifications(
      WHERE ${comment === 'deleted' ? 'c.deleted_at IS NOT NULL' : 'c.id = ?'}`,
     [...COMMENT_NOTIFICATION_KEYS, ...(comment === 'deleted' ? [] : [comment])]
   )
-  return result.rows.map((row: { id: number; template_key: string | null }) => ({
+  return result.rows.map((row: { id: number; template_key: string | null; user_id: number }) => ({
     id: Number(row.id),
     key: String(row.template_key ?? ''),
+    userId: Number(row.user_id),
   }))
 }
 

@@ -89,6 +89,28 @@ function sla(): WorkflowDefinition {
   })
 }
 
+/** An approval step addressed to a role that does not exist: the run fails for good. */
+function failing(): WorkflowDefinition {
+  return defineWorkflow({
+    name: 'order_failing',
+    version: 1,
+    resource: 'orders',
+    label: 'اعتماد بلا دور',
+    start: 'review',
+    steps: {
+      review: {
+        type: 'approval',
+        label: 'موافقة دور غير موجود',
+        assignees: { role: 'no_such_role' },
+        approve: 'approved',
+        reject: 'rejected',
+      },
+      approved: { type: 'end', outcome: 'approved' },
+      rejected: { type: 'end', outcome: 'rejected' },
+    },
+  })
+}
+
 test.group('Record names in notifications (#120)', (group) => {
   let now = new Date('2026-10-10T08:00:00Z')
   const service = () => new ResourceService(db, registry)
@@ -229,6 +251,25 @@ test.group('Record names in notifications (#120)', (group) => {
     )
     assert.include(notices[0].body, `— الطلبات «${title}»، الموعد 2026-10-10 16:00 UTC`)
     assert.include(notices[1].body, `— الطلبات «${title}»، كان الموعد 2026-10-10 16:00 UTC`)
+  })
+
+  test('a run that fails for good tells the submitter which record by its title', async ({
+    assert,
+  }) => {
+    const workflows = engine(failing())
+    const { id, title } = await submittedOrder('طلب يتعثر')
+    await deliver(workflows)
+    const [run] = await workflows.runsFor('orders', id, admin)
+    assert.equal(run.status, 'failed')
+    const notices = await db('notifications')
+      .where('template_key', 'workflow.failed')
+      .select('user_id', 'body', 'resource', 'record_id')
+    assert.lengthOf(notices, 1)
+    assert.equal(notices[0].user_id, reader.id)
+    assert.deepEqual([notices[0].resource, notices[0].record_id], ['orders', id])
+    // «<الكيان> «title» — <error>»: the error is the run's own reason.
+    assert.equal(notices[0].body, `الطلبات «${title}» — ${run.lastError}`)
+    assert.include(notices[0].body, 'no_such_role')
   })
 
   test('callers that pass only id still read #id; an explicit record wins', async ({ assert }) => {
