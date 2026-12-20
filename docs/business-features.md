@@ -61,9 +61,14 @@ out of that tab because they record the submitter as the assigner.
   guillemets («ORD-0007») read under the recipient's own access, or `#id` when the record
   is gone or the recipient cannot read a title field. `{{id}}` stays available, and a
   caller that passes only `id` still gets `#id` in `{{record}}`. A workflow notify step's
-  `variables` merge over these defaults. `recordName(resources, name, id, viewer, db)`
-  (`collaboration/shared.ts`) computes the value on the caller's transaction;
-  `ResourceService.titles(name, ids, actor, db?)` takes the transaction too.
+  `variables` merge over these defaults: a step that sets its own `id` without `record`
+  still gets `{{record}}` for the run's record. Comment, mention, record-changed and
+  assignment notifications pass `record` for each recipient; editing or deleting a comment
+  re-renders its notifications with the title as the recipient reads it then, and a
+  deleted record's change notice reads `#id`. `recordName(resources, name, id, viewer, db)`
+  and `recordNameFor(resources, actors, name, id, userId, db)` (`collaboration/shared.ts`)
+  compute the value on the caller's transaction; `ResourceService.titles(name, ids, actor,
+  db?)` takes the transaction too.
 - Templates with mail enabled are e-mailed by the worker
   (`deliverNotificationMail`, three attempts), and sent to the SMS/WhatsApp provider
   for users who enabled it ([notification channels](integration.md#notification-channels)).

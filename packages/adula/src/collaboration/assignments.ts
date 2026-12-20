@@ -3,7 +3,7 @@ import type { Actor } from '../auth/ability.js'
 import type { ResourceService } from '../admin/resource_service.js'
 import { AdulaError, assertFeature } from '../admin/errors.js'
 import { notifyWithTemplate } from '../core/message_templates.js'
-import { canView, resourceLabel, type ActorLoader } from './shared.js'
+import { canView, recordNameFor, resourceLabel, type ActorLoader } from './shared.js'
 import { actionableBy, delegationActive } from '../workflows/delegations.js'
 import { assertTimeZone, calendarDate } from '../workflows/calendar.js'
 import { slaState, type SlaState } from '../workflows/sla.js'
@@ -234,6 +234,15 @@ export class Assignments {
           title: input.title,
           resource: this.label(input.resource),
           id: input.recordId,
+          // The assignee's own reading of the record, on this transaction (#120).
+          record: await recordNameFor(
+            this.resources,
+            this.actors,
+            input.resource,
+            input.recordId,
+            input.assigneeId,
+            trx
+          ),
           due: input.dueOn ?? '',
         },
         undefined,
@@ -518,7 +527,19 @@ export class Assignments {
         trx,
         notify,
         outcome === 'done' ? 'assignment.done' : 'assignment.cancelled',
-        { title: row.title, resource: this.label(row.resource), id: row.record_id },
+        {
+          title: row.title,
+          resource: this.label(row.resource),
+          id: row.record_id,
+          record: await recordNameFor(
+            this.resources,
+            this.actors,
+            String(row.resource),
+            Number(row.record_id),
+            Number(notify),
+            trx
+          ),
+        },
         undefined,
         { resource: String(row.resource), recordId: Number(row.record_id) }
       )

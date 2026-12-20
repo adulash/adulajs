@@ -154,9 +154,12 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">مهامي</h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            {assignments.open
-              ? `${assignments.open} مفتوحة، منها ${approvals} بانتظار قرارك`
-              : 'لا مهام مفتوحة'}
+            {/* The counts are the user's own items; «أسندتها» lists other people's tasks. */}
+            {tab === 'by_me'
+              ? 'المهام التي أسندتها إلى غيرك ومتابعة حالتها'
+              : assignments.open
+                ? `${assignments.open} مفتوحة، منها ${approvals} بانتظار قرارك`
+                : 'لا مهام مفتوحة'}
           </p>
         </div>
         <Tabs value={tab} onValueChange={(value) => router.get('/my-tasks', { tab: value })}>

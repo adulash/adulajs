@@ -35,6 +35,7 @@ test.group('My tasks: assigned by me', (group) => {
   })
 
   test('the assigner sees the closed task with its assignee, closing date and note', async ({
+    assert,
     browserContext,
     visit,
   }) => {
@@ -59,6 +60,10 @@ test.group('My tasks: assigned by me', (group) => {
     await page.getByRole('heading', { name: 'مهامي' }).waitFor()
     await page.getByRole('tab', { name: 'أسندتها' }).click()
     await page.waitForURL(/tab=by_me/)
+    // The subtitle counts the user's own open items; on this tab it describes the list
+    // instead of claiming «no open tasks» above the open tasks the user assigned.
+    await page.getByText('المهام التي أسندتها إلى غيرك ومتابعة حالتها').waitFor()
+    assert.equal(await page.getByText('لا مهام مفتوحة', { exact: true }).count(), 0)
 
     const closed = page.locator('li', { hasText: 'مراجعة البنود' })
     await closed.getByText('منجزة', { exact: true }).waitFor()
