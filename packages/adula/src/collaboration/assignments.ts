@@ -295,10 +295,16 @@ export class Assignments {
     return { open, approvals }
   }
 
-  /** The signed-in user's own tasks, open first; records they can no longer read are hidden. */
+  /**
+   * The signed-in user's own tasks, open first; records they can no longer read are hidden.
+   * With `role: 'assigner'` it lists the tasks the user assigned to others instead (#129),
+   * under the same record re-check and cursor; the counts stay the user's own open items.
+   */
   async mine(
     actor: Actor,
     options: {
+      /** assignee (default): tasks the user acts on; assigner: tasks the user assigned. */
+      role?: 'assignee' | 'assigner'
       status?: string
       /** approval: workflow decisions only; task: manual assignments only. */
       kind?: string
@@ -312,9 +318,14 @@ export class Assignments {
     const limit = Math.max(1, Math.min(100, Math.floor(Number(options.limit) || 50)))
     const today = this.today()
     const query = this.query().orderBy('a.id', 'desc')
+    // The assigner view follows assigned_by only: open, closed or both (#129).
+    if (options.role === 'assigner') {
+      query.where('a.assigned_by', actor.id)
+      if (status === 'open') query.where('a.status', 'open')
+    }
     // Open items include approvals held through a delegation in force today (ADR 044);
     // closed ones are the user's own, those decided for them and those they decided.
-    if (status === 'open')
+    else if (status === 'open')
       query.where('a.status', 'open').modify(actionableBy(this.db, actor.id, today))
     else
       query.where((own) =>

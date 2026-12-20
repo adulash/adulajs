@@ -3,6 +3,7 @@ import type { Field, Resource, Scalar } from '../resource/types.js'
 import { identifier, columnName, joinTable } from '../resource/define_resource.js'
 import { decimalShape, TEXT_LIMITS, uniqueIgnoresCase } from '../resource/values.js'
 import { staticDefault } from '../resource/dynamic.js'
+import { tagKey } from '../collaboration/tag_key.js'
 
 export async function createCoreSchema(db: Knex) {
   await db.raw('CREATE EXTENSION IF NOT EXISTS ltree WITH SCHEMA public')
@@ -1561,3 +1562,43 @@ export async function createOrgUnitCodeSchema(db: Knex) {
 
 /** The unique index of unit codes, in the declared scope (ADR 057 §3). */
 export const ORG_UNIT_CODE_INDEX = 'org_units_code_unique'
+
+/**
+ * Tags compare on a normalized key (#121, tagKey): «Case A» and «case a», or «إدارة» and
+ * «ادارة», are one tag shown in its first spelling. Existing tags get their key, and tags
+ * that share one merge into the oldest: its records keep it and gain the others' records,
+ * then the others are removed. One transaction, so a failure leaves the tags as they were.
+ */
+export async function createTagKeysSchema(db: Knex) {
+  await db.transaction(async (trx) => {
+    await trx.schema.alterTable('tags', (t) => {
+      t.string('key', 120).nullable()
+    })
+    const rows: { id: number; name: string }[] = await trx('tags')
+      .orderBy('id')
+      .select('id', 'name')
+    const kept = new Map<string, number>()
+    for (const row of rows) {
+      const key = tagKey(row.name)
+      const keeper = kept.get(key)
+      if (keeper === undefined) {
+        kept.set(key, row.id)
+        await trx('tags').where('id', row.id).update({ key })
+        continue
+      }
+      await trx.raw(
+        `INSERT INTO taggables (tag_id, resource, record_id)
+         SELECT ?, resource, record_id FROM taggables WHERE tag_id = ?
+         ON CONFLICT DO NOTHING`,
+        [keeper, row.id]
+      )
+      await trx('tags').where('id', row.id).del()
+    }
+    await trx.raw('ALTER TABLE tags ALTER COLUMN key SET NOT NULL')
+    await trx.raw('CREATE UNIQUE INDEX tags_key_unique ON tags (key)')
+    // Equal names always have equal keys, so the key index also keeps names unique. A second
+    // unique index on name would make a save that loses the race for a new tag fail on name
+    // instead of reusing the tag through ON CONFLICT (key).
+    await trx.raw('ALTER TABLE tags DROP CONSTRAINT tags_name_unique')
+  })
+}
