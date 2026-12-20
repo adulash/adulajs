@@ -3,17 +3,23 @@ import { AdulaError, type Actor } from 'adula'
 import { adula, requestActor } from '#services/adula'
 import { positiveId, wantsJson } from '#controllers/admin/support'
 
-type Tab = 'all' | 'approvals' | 'assigned' | 'closed'
-const tabs: Record<Tab, { status: 'open' | 'done'; kind?: 'approval' | 'task' }> = {
+type Tab = 'all' | 'approvals' | 'assigned' | 'closed' | 'by_me'
+const tabs: Record<
+  Tab,
+  { status: 'open' | 'done' | 'all'; kind?: 'approval' | 'task'; role?: 'assigner' }
+> = {
   all: { status: 'open' },
   approvals: { status: 'open', kind: 'approval' },
   assigned: { status: 'open', kind: 'task' },
   closed: { status: 'done' },
+  // Tasks the user assigned to others, open and closed (#129). Manual tasks only: a
+  // workflow approval records its submitter as the assigner.
+  by_me: { status: 'all', kind: 'task', role: 'assigner' },
 }
 
 /**
- * "My tasks": manual assignments and workflow approvals in one list with tabs (#35),
- * and record assignments. AdulaJS re-authorizes each record.
+ * "My tasks": manual assignments and workflow approvals in one list with tabs (#35), the
+ * tasks the user assigned to others (#129), and record assignments. AdulaJS re-authorizes each record.
  */
 export default class AssignmentsController {
   async mine(ctx: HttpContext) {
