@@ -1596,5 +1596,9 @@ export async function createTagKeysSchema(db: Knex) {
     }
     await trx.raw('ALTER TABLE tags ALTER COLUMN key SET NOT NULL')
     await trx.raw('CREATE UNIQUE INDEX tags_key_unique ON tags (key)')
+    // Equal names always have equal keys, so the key index also keeps names unique. A second
+    // unique index on name would make a save that loses the race for a new tag fail on name
+    // instead of reusing the tag through ON CONFLICT (key).
+    await trx.raw('ALTER TABLE tags DROP CONSTRAINT tags_name_unique')
   })
 }

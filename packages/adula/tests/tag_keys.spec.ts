@@ -84,9 +84,40 @@ test.group('Tags compare on a normalized key (#121)', (group) => {
     assert.deepEqual(await collaboration().tagOptions('orders', admin), ['إدارة'])
   })
 
+  test('simultaneous saves of one new tag on different records share one tag', async ({
+    assert,
+  }) => {
+    const records: number[] = []
+    for (let index = 0; index < 8; index++) {
+      const saved = await service().save('orders', admin, {
+        notes: `متزامن ${index}`,
+        orgUnitId: 2,
+      })
+      records.push(Number(saved.id))
+    }
+    // Each round races eight first saves of a tag nobody has used yet.
+    for (let round = 0; round < 10; round++) {
+      const spellings = [`Urgent ${round}`, `urgent ${round}`, `URGENT ${round}`]
+      const saved = await Promise.all(
+        records.map((record, index) =>
+          collaboration().setTags('orders', record, reader, [
+            spellings[index % 3],
+            `مُرَاجَعَة ${round}`,
+          ])
+        )
+      )
+      for (const tags of saved) assert.deepEqual(tags, saved[0])
+    }
+    const [{ count: tags }] = await db('tags').count('* as count')
+    assert.equal(Number(tags), 20)
+    const [{ count }] = await db('taggables').whereIn('record_id', records).count('* as count')
+    assert.equal(Number(count), records.length * 2)
+  })
+
   test('the migration merges existing variant tags without losing records', async ({ assert }) => {
     // Tags as they were before keys: one row per spelling.
     await db.raw('ALTER TABLE tags DROP COLUMN key')
+    await db.raw('ALTER TABLE tags ADD CONSTRAINT tags_name_unique UNIQUE (name)')
     const [oldest, hamza, upper, tatweel, other] = await db('tags')
       .insert([
         { name: 'ادارة' },
@@ -97,8 +128,8 @@ test.group('Tags compare on a normalized key (#121)', (group) => {
       ])
       .returning('id')
       .then((rows) => rows.map((row) => Number(row.id)))
-    const [vip] = await db('tags')
-      .insert({ name: 'vip' })
+    const [vip, tatweelOnly] = await db('tags')
+      .insert([{ name: 'vip' }, { name: 'ـ' }])
       .returning('id')
       .then((rows) => rows.map((row) => Number(row.id)))
     await db('taggables').insert([
@@ -109,6 +140,8 @@ test.group('Tags compare on a normalized key (#121)', (group) => {
       { tag_id: vip, resource: 'orders', record_id: first },
       { tag_id: upper, resource: 'orders', record_id: second },
       { tag_id: other, resource: 'orders', record_id: second },
+      // The old pattern accepted a tag of tatweel alone; it stays reachable by its spelling.
+      { tag_id: tatweelOnly, resource: 'orders', record_id: first },
     ])
 
     await createTagKeysSchema(db)
@@ -120,6 +153,7 @@ test.group('Tags compare on a normalized key (#121)', (group) => {
         [oldest, 'ادارة', 'ادارة'],
         [upper, 'VIP', 'vip'],
         [other, 'vip-list', 'vip-list'],
+        [tatweelOnly, 'ـ', 'ـ'],
       ]
     )
     const links = await db('taggables')
@@ -133,8 +167,21 @@ test.group('Tags compare on a normalized key (#121)', (group) => {
         [upper, first],
         [upper, second],
         [other, second],
+        [tatweelOnly, first],
       ]
     )
+    const found = await service().list('orders', admin, { tag: 'ـ' })
+    assert.deepEqual(
+      found.data.map((row) => Number(row.id)),
+      [first]
+    )
+    // Only the key index keeps tags unique, so concurrent saves never fail on the name.
+    const unique = await db('pg_indexes')
+      .where({ schemaname: 'adula_test', tablename: 'tags' })
+      .whereILike('indexdef', '%UNIQUE%')
+      .whereNot('indexname', 'tags_pkey')
+      .pluck('indexname')
+    assert.deepEqual(unique, ['tags_key_unique'])
     const column = await db('information_schema.columns')
       .where({ table_name: 'tags', column_name: 'key', table_schema: 'adula_test' })
       .first('is_nullable')

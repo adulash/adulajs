@@ -15,5 +15,8 @@ export function tagName(raw: string): string {
 }
 
 export function tagKey(raw: string): string {
-  return tagName(raw).toLowerCase().replace(ALEF_FORMS, '\u0627')
+  const key = tagName(raw).toLowerCase().replace(ALEF_FORMS, '\u0627')
+  // A tag saved before #121 may be only tatweel («ـ»), which the old pattern accepted; it
+  // keeps its own spelling as its key so the filter still finds it. New saves refuse it.
+  return key || raw.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase()
 }
