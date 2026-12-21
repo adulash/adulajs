@@ -920,6 +920,10 @@
       "kind": "FunctionDeclaration",
       "type": "(registry: { all(): Resource[]; owner(name: string): string; }, collaboration: () => RecordCollaboration) => Listener[]"
     },
+    "FollowLevel": {
+      "kind": "TypeAliasDeclaration",
+      "type": "\"all\" | \"mentions\" | \"none\""
+    },
     "forgetUpload": {
       "kind": "FunctionDeclaration",
       "type": "(db: Knex<any, any[]>, id: number) => Promise<boolean>"
@@ -1758,7 +1762,7 @@
     },
     "RecordCollaborationState": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ comments: CommentEntry[]; hasMoreComments: boolean; tags: string[]; following: boolean; followers: number; changes: FieldChangeEntry[]; canComment: boolean; canTag: boolean; features: RecordFeature[]; }"
+      "type": "{ comments: CommentEntry[]; hasMoreComments: boolean; tags: string[]; following: boolean; followers: number; followLevel?: \"all\" | \"mentions\" | \"none\" | null | undefined; changes: FieldChangeEntry[]; canComment: boolean; canTag: boolean; features: RecordFeature[]; }"
     },
     "RecordData": {
       "kind": "TypeAliasDeclaration",
@@ -2130,7 +2134,7 @@
     },
     "SignInStatus": {
       "kind": "TypeAliasDeclaration",
-      "type": "\"enabled\" | \"none\" | \"invited\" | \"disabled\""
+      "type": "\"none\" | \"enabled\" | \"invited\" | \"disabled\""
     },
     "signWebhook": {
       "kind": "FunctionDeclaration",

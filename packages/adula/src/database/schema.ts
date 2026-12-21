@@ -1603,3 +1603,24 @@ export async function createTagKeysSchema(db: Knex) {
     await trx.raw('ALTER TABLE tags DROP CONSTRAINT tags_name_unique')
   })
 }
+
+/** How much of a followed record's activity reaches a follower (#126). */
+export const FOLLOWER_LEVELS = ['all', 'mentions', 'none'] as const
+
+/**
+ * Followers choose a level (#126): `all` hears every comment and change, `mentions` only the
+ * comments that mention them, and `none` is an explicit unfollow that the user's own later
+ * comment respects. Existing followers keep `all`, the default.
+ */
+export async function createFollowerLevelsSchema(db: Knex) {
+  await db.transaction(async (trx) => {
+    await trx.schema.alterTable('followers', (t) => {
+      t.string('level', 16).notNullable().defaultTo('all')
+    })
+    // DDL takes no bound parameters; the levels are constants.
+    await trx.raw(
+      `ALTER TABLE followers ADD CONSTRAINT followers_level_check
+       CHECK (level IN (${FOLLOWER_LEVELS.map((level) => `'${level}'`).join(', ')}))`
+    )
+  })
+}

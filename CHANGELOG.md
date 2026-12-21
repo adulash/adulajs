@@ -2,12 +2,33 @@
 
 ## Unreleased
 
+* A user who unfollowed a record stays unfollowed after commenting on it, and followers
+  choose a level (#126). Migration `1770000000061_follower_levels` adds `followers.level`
+  (`all`, `mentions` or `none`; existing followers keep `all`); run `node ace migration:run`.
+  `RecordCollaboration.follow` takes `true` (`all`), `'mentions'` or `false`, which now keeps
+  the row at level `none` as an explicit unfollow instead of deleting it, so a project that
+  reads `followers` directly should filter out `level = 'none'`. `comment()` takes an
+  optional `follow`: absent follows the record at `all` unless the author already follows it
+  or unfollowed it, `true` follows again after an unfollow (keeping `mentions`), and `false`
+  leaves the author's following unchanged; any other value is refused with 422 `E_FOLLOW`.
+  `comment.created` and `record.changed` reach followers at `all` only, while `mentions`
+  followers still receive `comment.mentioned`. The state's `following` and `followers` count
+  levels `all` and `mentions`, and `followLevel` gives the viewer's level (null when they
+  never followed). `POST …/comments` accepts `follow` and `PUT …/follow` accepts `level`;
+  the panel offers «كل النشاط» / «الإشارات فقط» beside «إلغاء المتابعة» and a «تابع السجل»
+  box in the comment form, unchecked after an unfollow. Grouping notifications into a digest
+  is left to a follow-up. Systems created earlier copy
+  `app/controllers/record_collaboration_controller.ts` and update `record-collaboration`
+  through `adula:ui` (#126).
+
 * Editing a comment can change its mentions (#125). `RecordCollaboration.editComment` takes
-  an optional `{ mentions }`: omitted keeps the comment's mentions, a list replaces them with
+  an optional `{ mentions }`: omitted keeps the comment's mentions, a list replaces them
+  (`null` clears them like `[]`) with
   the same checks as `comment()` (a user who cannot read the record is refused with 422
   `E_MENTION`). Only newly mentioned users receive `comment.mentioned`, with the edited text
   and the record's title, and a later edit or deletion withdraws it like the others;
-  re-editing without changing the mentions notifies nobody again. `PATCH
+  re-editing without changing the mentions notifies nobody again. Removing a mention stops
+  that user's pending `comment.mentioned` e-mail and channel deliveries. `PATCH
   /resources/:resource/:id/comments/:comment` accepts `mentions`, and the comment edit form
   shows the current mentions with «إشارة إلى زميل» to add or remove one. Systems created
   earlier copy `app/controllers/record_collaboration_controller.ts` and update

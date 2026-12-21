@@ -18,6 +18,12 @@ panel automatically.
   mentioning anyone else is refused.
 - Editing a comment can add or remove mentions (`editComment(..., { mentions })`);
   only newly mentioned users are notified, once, and the same access check applies.
+  Removing a mention stops that user's pending e-mail and channel deliveries.
+- Followers choose a level: `all` (every comment and change), `mentions` (only
+  comments that mention them) or `none`. `follow(..., false)` keeps the row at
+  `none` as an explicit unfollow, and the user's own later comment respects it;
+  `comment(..., { follow })` lets the author follow again (`true`) or stay out
+  (`false`). Absent, a first comment follows at `all`.
 - Deleting a comment replaces its text in the notifications it produced with a
   neutral note and stops their pending e-mail and channel deliveries; editing one
   replaces the earlier excerpt with a neutral note. Messages already sent by e-mail

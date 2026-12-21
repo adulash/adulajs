@@ -725,7 +725,9 @@
         "ui-preferences",
         "resource-value",
         "messages",
-        "user-avatar"
+        "user-avatar",
+        "checkbox",
+        "select"
       ],
       "dependencies": [
         "lucide-react@1.47.0",
