@@ -81,7 +81,11 @@ export function RecordCollaboration({
   const [busy, setBusy] = useState(false)
   const [body, setBody] = useState('')
   const [mentions, setMentions] = useState<MentionCandidate[]>([])
-  const [editing, setEditing] = useState<{ id: number; body: string } | null>(null)
+  const [editing, setEditing] = useState<{
+    id: number
+    body: string
+    mentions: MentionCandidate[]
+  } | null>(null)
   const [tagText, setTagText] = useState<string | null>(null)
 
   const changed = useRef(onChange)
@@ -166,7 +170,13 @@ export function RecordCollaboration({
                     variant="ghost"
                     size="sm"
                     aria-label="تعديل التعليق"
-                    onClick={() => setEditing({ id: comment.id, body: comment.body })}
+                    onClick={() =>
+                      setEditing({
+                        id: comment.id,
+                        body: comment.body,
+                        mentions: comment.mentions,
+                      })
+                    }
                   >
                     <Pencil size={13} />
                   </Button>
@@ -196,7 +206,16 @@ export function RecordCollaboration({
                   if (
                     await run(
                       () =>
-                        axios.patch(`${base}/comments/${comment.id}`, { body: editing.body }, json),
+                        axios.patch(
+                          `${base}/comments/${comment.id}`,
+                          // The list replaces the comment's mentions; newly named users are
+                          // notified (#125).
+                          {
+                            body: editing.body,
+                            mentions: editing.mentions.map((user) => user.id),
+                          },
+                          json
+                        ),
                       'تعذر تعديل التعليق.'
                     )
                   )
@@ -206,21 +225,34 @@ export function RecordCollaboration({
                 <Textarea
                   aria-label="نص التعليق المعدّل"
                   value={editing.body}
+                  maxLength={5000}
                   onChange={(event) => setEditing({ ...editing, body: event.target.value })}
                 />
-                <div className="flex gap-2">
-                  <Button type="submit" size="sm" disabled={busy}>
-                    حفظ
-                  </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                    إلغاء
-                  </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <MentionList
+                    base={base}
+                    users={editing.mentions}
+                    onChange={(users) => setEditing({ ...editing, mentions: users })}
+                  />
+                  <span className="ms-auto flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditing(null)}
+                    >
+                      إلغاء
+                    </Button>
+                    <Button type="submit" size="sm" disabled={busy || !editing.body.trim()}>
+                      حفظ
+                    </Button>
+                  </span>
                 </div>
               </form>
             ) : (
               <p className="text-sm whitespace-pre-wrap break-words">{comment.body}</p>
             )}
-            {comment.mentions.length > 0 && (
+            {comment.mentions.length > 0 && editing?.id !== comment.id && (
               <p className="mt-2 text-xs text-muted-foreground">
                 إشارة إلى: {comment.mentions.map((user) => user.name).join('، ')}
               </p>
@@ -257,31 +289,7 @@ export function RecordCollaboration({
             onChange={(event) => setBody(event.target.value)}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <MentionPicker
-              base={base}
-              onPick={(user) =>
-                setMentions((current) =>
-                  current.some((entry) => entry.id === user.id) ? current : [...current, user]
-                )
-              }
-            />
-            {mentions.map((user) => (
-              <Badge key={user.id} variant="outline" className="gap-1">
-                <UserAvatar user={user} size="xs" />@{user.name}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="rounded-full text-muted-foreground"
-                  aria-label={`إزالة الإشارة إلى ${user.name}`}
-                  onClick={() =>
-                    setMentions((current) => current.filter((entry) => entry.id !== user.id))
-                  }
-                >
-                  <X size={12} />
-                </Button>
-              </Badge>
-            ))}
+            <MentionList base={base} users={mentions} onChange={setMentions} />
             <Button type="submit" size="sm" className="ms-auto" disabled={busy || !body.trim()}>
               إضافة تعليق
             </Button>
@@ -455,6 +463,43 @@ export function RecordCollaboration({
         </div>
       ) : null}
     </section>
+  )
+}
+
+/** The mention picker and the chosen users, each removable, for a new or edited comment. */
+function MentionList({
+  base,
+  users,
+  onChange,
+}: {
+  base: string
+  users: MentionCandidate[]
+  onChange: (users: MentionCandidate[]) => void
+}) {
+  return (
+    <>
+      <MentionPicker
+        base={base}
+        onPick={(user) => {
+          if (!users.some((entry) => entry.id === user.id)) onChange([...users, user])
+        }}
+      />
+      {users.map((user) => (
+        <Badge key={user.id} variant="outline" className="gap-1">
+          <UserAvatar user={user} size="xs" />@{user.name}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="rounded-full text-muted-foreground"
+            aria-label={`إزالة الإشارة إلى ${user.name}`}
+            onClick={() => onChange(users.filter((entry) => entry.id !== user.id))}
+          >
+            <X size={12} />
+          </Button>
+        </Badge>
+      ))}
+    </>
   )
 }
 

@@ -16,6 +16,8 @@ panel automatically.
 
 - Mentions and follower notifications only reach users who can read the record;
   mentioning anyone else is refused.
+- Editing a comment can add or remove mentions (`editComment(..., { mentions })`);
+  only newly mentioned users are notified, once, and the same access check applies.
 - Deleting a comment replaces its text in the notifications it produced with a
   neutral note and stops their pending e-mail and channel deliveries; editing one
   replaces the earlier excerpt with a neutral note. Messages already sent by e-mail

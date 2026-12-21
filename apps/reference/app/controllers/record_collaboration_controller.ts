@@ -38,7 +38,9 @@ export default class RecordCollaborationController {
         id,
         ctx.params.comment,
         actor,
-        ctx.request.input('body')
+        ctx.request.input('body'),
+        // Absent keeps the comment's mentions; a list replaces them (#125).
+        { mentions: ctx.request.input('mentions') }
       )
       return { data: true }
     })

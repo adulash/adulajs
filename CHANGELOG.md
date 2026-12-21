@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* Editing a comment can change its mentions (#125). `RecordCollaboration.editComment` takes
+  an optional `{ mentions }`: omitted keeps the comment's mentions, a list replaces them with
+  the same checks as `comment()` (a user who cannot read the record is refused with 422
+  `E_MENTION`). Only newly mentioned users receive `comment.mentioned`, with the edited text
+  and the record's title, and a later edit or deletion withdraws it like the others;
+  re-editing without changing the mentions notifies nobody again. `PATCH
+  /resources/:resource/:id/comments/:comment` accepts `mentions`, and the comment edit form
+  shows the current mentions with «إشارة إلى زميل» to add or remove one. Systems created
+  earlier copy `app/controllers/record_collaboration_controller.ts` and update
+  `record-collaboration` through `adula:ui`.
+
 * Notifications and the restore confirmation name a record by its title instead of its id
   (#120). Every record template (`comment.*`, `record.changed`, `assignment.*`,
   `workflow.decided`, `workflow.failed`, `workflow.sla_*`) offers `{{record}}`: the title in
