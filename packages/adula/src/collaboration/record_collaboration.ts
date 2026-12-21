@@ -229,19 +229,7 @@ export class RecordCollaboration {
     const body = typeof input.body === 'string' ? input.body.trim() : ''
     if (!body || body.length > BODY_LIMIT)
       throw new AdulaError(422, 'E_COMMENT_BODY', 'نص التعليق مطلوب ولا يتجاوز 5000 حرف')
-    const requested = this.userIds(input.mentions)
-    // Mentioning someone who cannot read the record would leak it through the notification.
-    const mentioned: number[] = []
-    for (const userId of requested) {
-      if (userId === actor.id) continue
-      if (await this.canView(name, id, userId)) mentioned.push(userId)
-      else
-        throw new AdulaError(
-          422,
-          'E_MENTION',
-          'لا يمكن الإشارة إلى مستخدم لا يملك صلاحية عرض السجل'
-        )
-    }
+    const mentioned = await this.mentionable(name, id, actor, this.userIds(input.mentions))
     // Followers are checked before the transaction, as mentions are: a check made while the
     // transaction holds a connection would wait for a second one, and enough simultaneous
     // comments would exhaust the pool. The transaction keeps only those still following.
@@ -325,14 +313,48 @@ export class RecordCollaboration {
     })
   }
 
-  /** Authors edit or remove their own comments while they can still read the record. */
-  async editComment(name: string, id: number, comment: unknown, actor: Actor, body: unknown) {
+  /**
+   * Authors edit or remove their own comments while they can still read the record.
+   * `options.mentions`, when given, replaces the comment's mentions with the same checks as
+   * `comment()`; only users it newly mentions receive `comment.mentioned` (#125). Without it
+   * the mentions stay as they are.
+   */
+  async editComment(
+    name: string,
+    id: number,
+    comment: unknown,
+    actor: Actor,
+    body: unknown,
+    options: { mentions?: unknown } = {}
+  ) {
     const { resource: offering } = await this.resources.access(name, id, actor)
     assertFeature(offering, 'comments')
     const commentId = this.commentId(comment)
     const text = typeof body === 'string' ? body.trim() : ''
     if (!text || text.length > BODY_LIMIT)
       throw new AdulaError(422, 'E_COMMENT_BODY', 'نص التعليق مطلوب ولا يتجاوز 5000 حرف')
+    const replacing = options.mentions !== undefined
+    const requested = replacing ? this.userIds(options.mentions) : []
+    // Access is checked before the transaction, as in comment(), so no check waits for a second
+    // connection while the transaction holds one. Users the comment already mentions were
+    // checked when they were added and keep their mention.
+    let checked: number[] = []
+    if (replacing) {
+      const own = await this.db('comments')
+        .where({ id: commentId, resource: name, record_id: id, author_id: actor.id })
+        .whereNull('deleted_at')
+        .first('id')
+      if (!own) throw new AdulaError(404, 'E_COMMENT_NOT_FOUND', 'التعليق غير موجود')
+      const rows = await this.db('comment_mentions').where('comment_id', commentId).pluck('user_id')
+      const current = new Set(rows.map(Number))
+      checked = await this.mentionable(
+        name,
+        id,
+        actor,
+        requested.filter((userId) => !current.has(userId))
+      )
+    }
+    const wanted = requested.filter((userId) => userId !== actor.id)
     await this.db.transaction(async (trx) => {
       // Read before the body changes: notifications written before 2.3.0 match by text.
       const notifications = await this.ownComment(trx, name, id, commentId, actor)
@@ -340,6 +362,48 @@ export class RecordCollaboration {
       // The earlier excerpt is replaced by a neutral note rather than the new text, which
       // would reach recipients who may since have lost access to the record.
       await this.rewriteNotifications(trx, name, id, actor, notifications, EDITED_EXCERPT)
+      if (!replacing) return
+      // Read under the comment's lock, so two edits of one comment cannot both add a user.
+      const rows = await trx('comment_mentions').where('comment_id', commentId).pluck('user_id')
+      const current = rows.map(Number)
+      const removed = current.filter((userId) => !wanted.includes(userId))
+      if (removed.length)
+        await trx('comment_mentions')
+          .where('comment_id', commentId)
+          .whereIn('user_id', removed)
+          .del()
+      const added = wanted.filter((userId) => !current.includes(userId))
+      // A user removed by a concurrent edit after the check above is checked again here,
+      // on this transaction's own connection.
+      for (const userId of added)
+        if (!checked.includes(userId) && !(await this.canView(name, id, userId, trx)))
+          throw new AdulaError(
+            422,
+            'E_MENTION',
+            'لا يمكن الإشارة إلى مستخدم لا يملك صلاحية عرض السجل'
+          )
+      if (!added.length) return
+      await trx('comment_mentions').insert(
+        added.map((userId) => ({ comment_id: commentId, user_id: userId }))
+      )
+      const author = await trx('users').where('id', actor.id).first('full_name')
+      const variables = {
+        author: author?.full_name ? String(author.full_name) : `مستخدم #${actor.id}`,
+        resource: this.label(name),
+        id,
+        excerpt: text.slice(0, 200),
+      }
+      // Carrying the comment id lets a later edit or deletion withdraw these too.
+      for (const userId of added)
+        await insertTemplatedNotification(
+          trx,
+          userId,
+          'comment.mentioned',
+          { ...variables, record: await this.recordName(name, id, userId, trx) },
+          undefined,
+          { resource: name, recordId: id },
+          { commentId }
+        )
     })
   }
 
@@ -593,6 +657,26 @@ export class RecordCollaboration {
   /** How `userId` names the record («title» or #id), read on `db` (the caller's transaction). */
   private recordName(name: string, id: number, userId: number, db: Knex) {
     return recordNameFor(this.resources, this.actors, name, id, userId, db)
+  }
+
+  /**
+   * The users of `requested` the actor may mention: everyone but the actor. Mentioning someone
+   * who cannot read the record would leak it through the notification, so that refuses all.
+   * Runs before any transaction (see comment()).
+   */
+  private async mentionable(name: string, id: number, actor: Actor, requested: number[]) {
+    const mentioned: number[] = []
+    for (const userId of requested) {
+      if (userId === actor.id) continue
+      if (await this.canView(name, id, userId)) mentioned.push(userId)
+      else
+        throw new AdulaError(
+          422,
+          'E_MENTION',
+          'لا يمكن الإشارة إلى مستخدم لا يملك صلاحية عرض السجل'
+        )
+    }
+    return mentioned
   }
 
   /** Parsed after the record is authorized, so malformed ids never bypass the 403. */
