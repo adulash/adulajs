@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AtSign, Bell, BellOff, MessageSquare, Pencil, Tag, Trash2, X } from 'lucide-react'
 import type {
+  CommentEntry,
+  CommentPage,
   FollowLevel,
   MentionCandidate,
   RecordCollaborationState,
@@ -81,9 +83,20 @@ export function RecordCollaboration({
   const [state, setState] = useState<RecordCollaborationState | null>(initial ?? null)
   // A newer view of the same record (after an action) brings a newer summary.
   const [seed, setSeed] = useState(initial)
+  // Comments older than the latest page, read with «تحميل الأقدم» (#123), and the cursor that
+  // reads the next older page; undefined until the first older page is read.
+  const [older, setOlder] = useState<CommentEntry[]>([])
+  const [olderCursor, setOlderCursor] = useState<string | null | undefined>(undefined)
+  const [loadingOlder, setLoadingOlder] = useState(false)
   if (seed !== initial) {
     setSeed(initial)
-    if (initial) setState(initial)
+    // The summary this panel just read and reported (onChange) keeps the older comments.
+    if (initial && initial !== state) {
+      setState(initial)
+      // A newer summary from the page starts the thread again from its latest page.
+      setOlder([])
+      setOlderCursor(undefined)
+    }
   }
   const preloaded = initial !== undefined
   const [error, setError] = useState('')
@@ -103,15 +116,41 @@ export function RecordCollaboration({
   useEffect(() => {
     changed.current = onChange
   })
+  const readOlder = useCallback(
+    async (before: string) =>
+      (await axios.get<CommentPage>(`${base}/comments`, { ...json, params: { before } })).data,
+    [base]
+  )
+  const olderCount = useRef(0)
+  useEffect(() => {
+    olderCount.current = older.length
+  })
   const load = useCallback(async (after = false) => {
     try {
       const response = await axios.get<RecordCollaborationState>(`${base}/collaboration`, json)
+      // Older comments already shown are read again from the new latest page, so an edit, a
+      // deletion or a new comment that moves the latest page leaves no gap and no stale text.
+      const wanted = olderCount.current
+      const pages: CommentEntry[][] = []
+      let cursor: string | null | undefined = undefined
+      if (wanted > 0) {
+        cursor = response.data.commentsCursor ?? null
+        let read = 0
+        while (cursor && read < wanted) {
+          const page = await readOlder(cursor)
+          pages.unshift(page.data)
+          read += page.data.length
+          cursor = page.nextCursor
+        }
+        setOlder(pages.flat())
+      }
+      setOlderCursor(cursor)
       setState(response.data)
       if (after) changed.current?.(response.data)
     } catch (caught) {
       setError(failure(caught, 'تعذر تحميل التعليقات.'))
     }
-  }, [base])
+  }, [base, readOlder])
   useEffect(() => {
     if (!preloaded) void load()
   }, [load, preloaded])
@@ -150,16 +189,50 @@ export function RecordCollaboration({
   // Unchecked after an explicit unfollow, so the author's comment respects it (#126).
   const followOnComment = followChoice ?? state.followLevel !== 'none'
   const followLevel: FollowLevel = state.followLevel ?? (state.following ? 'all' : 'none')
+  // While the author follows at a level, commenting keeps it: no box offers to stop (#126).
+  const offerFollow = panel('follow') && !state.following
 
-  const commentsTitle = `التعليقات (${state.comments.length})`
+  const thread = [...older, ...state.comments]
+  // The next older page: the latest page's cursor until an older page was read (#123).
+  const nextOlder = olderCursor === undefined ? (state.commentsCursor ?? null) : olderCursor
+  const loadOlder = async () => {
+    if (!nextOlder) return
+    setLoadingOlder(true)
+    setError('')
+    try {
+      const page = await readOlder(nextOlder)
+      setOlder((shown) => [...page.data, ...shown])
+      setOlderCursor(page.nextCursor)
+    } catch (caught) {
+      setError(failure(caught, 'تعذر تحميل التعليقات الأقدم.'))
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
+  const commentsTitle = `التعليقات (${thread.length})`
   const changesTitle = `سجل التغييرات (${state.changes.length})`
   const comments = (
     <>
-      {state.comments.length === 0 && (
+      {thread.length === 0 && (
         <p className="text-xs text-muted-foreground">لا توجد تعليقات بعد.</p>
       )}
+      {nextOlder && (
+        // At the older end of the thread: the older page opens right below it, so reading
+        // continues downward to the comments already shown.
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full"
+          disabled={loadingOlder}
+          onClick={loadOlder}
+        >
+          {loadingOlder ? 'جارٍ التحميل…' : 'تحميل الأقدم'}
+        </Button>
+      )}
       <ol className="space-y-3">
-        {state.comments.map((comment) => (
+        {thread.map((comment) => (
           <li key={comment.id} className="rounded-lg border px-4 py-3">
             <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <UserAvatar
@@ -287,7 +360,8 @@ export function RecordCollaboration({
                     {
                       body,
                       mentions: mentions.map((user) => user.id),
-                      ...(panel('follow') ? { follow: followOnComment } : {}),
+                      // Sent only from the box, shown while the author does not follow (#126).
+                      ...(offerFollow ? { follow: followOnComment } : {}),
                     },
                     json
                   ),
@@ -309,7 +383,7 @@ export function RecordCollaboration({
           />
           <div className="flex flex-wrap items-center gap-2">
             <MentionList base={base} users={mentions} onChange={setMentions} />
-            {panel('follow') && (
+            {offerFollow && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Checkbox
                   checked={followOnComment}

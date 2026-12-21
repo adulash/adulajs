@@ -24,6 +24,10 @@ panel automatically.
   `none` as an explicit unfollow, and the user's own later comment respects it;
   `comment(..., { follow })` lets the author follow again (`true`) or stay out
   (`false`). Absent, a first comment follows at `all`.
+- The state carries the latest 50 comments and `commentsCursor`;
+  `comments(..., { before: cursor, limit })` (`GET …/:id/comments?before=`) reads
+  older pages of up to 50 under the same access, oldest first, until `nextCursor` is
+  null. The panel loads them with «تحميل الأقدم».
 - Deleting a comment replaces its text in the notifications it produced with a
   neutral note and stops their pending e-mail and channel deliveries; editing one
   replaces the earlier excerpt with a neutral note. Messages already sent by e-mail

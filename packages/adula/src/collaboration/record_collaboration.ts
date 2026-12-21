@@ -59,9 +59,16 @@ export type FieldChangeEntry = {
  * unfollow that the user's own comment respects.
  */
 export type FollowLevel = (typeof FOLLOWER_LEVELS)[number]
+/**
+ * A page of a record's comments (#123), oldest first. `nextCursor` reads the older comments
+ * through `comments(…, { before: nextCursor })`; it is null on the oldest page.
+ */
+export type CommentPage = { data: CommentEntry[]; nextCursor: string | null }
 export type RecordCollaborationState = {
   comments: CommentEntry[]
   hasMoreComments: boolean
+  /** Reads the comments older than `comments` through `comments()`; null without any (#123). */
+  commentsCursor?: string | null
   tags: string[]
   /** True at level `all` or `mentions`. */
   following: boolean
@@ -81,6 +88,8 @@ export type RecordCollaborationState = {
 export type MentionCandidate = { id: number; name: string }
 
 const BODY_LIMIT = 5000
+/** Comments read per page by state() and, at most, by comments() (#123). */
+const COMMENT_PAGE = 50
 const MENTION_LIMIT = 20
 const TAG_LIMIT = 20
 /**
@@ -134,25 +143,9 @@ export class RecordCollaboration {
     // Only the features the resource offers are read (ADR 063); the panel needs one of them.
     const offered = (feature: RecordFeature) => hasFeature(resource, feature)
     if (!COLLABORATION_FEATURES.some(offered)) assertFeature(resource, 'comments')
-    const rows = offered('comments')
-      ? await this.db('comments as c')
-          .leftJoin('users as u', 'u.id', 'c.author_id')
-          .where({ 'c.resource': name, 'c.record_id': id })
-          .whereNull('c.deleted_at')
-          .orderBy('c.id', 'desc')
-          .limit(51)
-          .select('c.*', 'u.full_name as author_name', avatarVersionColumn(this.db, 'c.author_id'))
-      : []
-    const page = rows.slice(0, 50)
-    const mentions = page.length
-      ? await this.db('comment_mentions as m')
-          .join('users as u', 'u.id', 'm.user_id')
-          .whereIn(
-            'm.comment_id',
-            page.map((row) => row.id)
-          )
-          .select('m.comment_id', 'u.id', 'u.full_name')
-      : []
+    const page = offered('comments')
+      ? await this.readComments(name, id, actor, COMMENT_PAGE)
+      : { data: [], nextCursor: null }
     const tags = offered('tags') ? await this.tags(name, id) : []
     const follow = offered('follow')
       ? await this.db('followers')
@@ -164,20 +157,9 @@ export class RecordCollaboration {
           .first()
       : undefined
     return {
-      comments: page.reverse().map((row) => ({
-        id: Number(row.id),
-        body: String(row.body),
-        authorId: Number(row.author_id),
-        authorName: row.author_name ? String(row.author_name) : null,
-        authorAvatarUrl: avatarUrlFor(row.author_id, row.avatar_version),
-        mentions: mentions
-          .filter((mention) => Number(mention.comment_id) === Number(row.id))
-          .map((mention) => ({ id: Number(mention.id), name: String(mention.full_name ?? '') })),
-        createdAt: new Date(row.created_at).toISOString(),
-        editedAt: row.edited_at ? new Date(row.edited_at).toISOString() : null,
-        own: Number(row.author_id) === actor.id,
-      })),
-      hasMoreComments: rows.length > 50,
+      comments: page.data,
+      hasMoreComments: page.nextCursor !== null,
+      commentsCursor: page.nextCursor,
       tags,
       following: Boolean(follow?.own) && follow?.own !== 'none',
       followers: Number(follow?.count ?? 0),
@@ -191,6 +173,77 @@ export class RecordCollaboration {
         resource.actions.includes('update') &&
         (await this.resources.permits(name, id, actor, 'update')),
       features: featuresOf(resource).filter((feature) => COLLABORATION_FEATURES.includes(feature)),
+    }
+  }
+
+  /**
+   * A page of the record's comments older than `options.before` (#123), with the same access
+   * and feature checks as state(). `limit` is 1 to 50 (default 50); a malformed `before` is
+   * refused with 422 E_CURSOR.
+   */
+  async comments(
+    name: string,
+    id: number,
+    actor: Actor,
+    options: { before?: number | string | null; limit?: number | string | null } = {}
+  ): Promise<CommentPage> {
+    const { resource } = await this.resources.access(name, id, actor)
+    assertFeature(resource, 'comments')
+    let before: number | undefined
+    if (options.before !== undefined && options.before !== null && options.before !== '') {
+      before = Number(options.before)
+      if (!/^\d{1,15}$/.test(String(options.before)) || before < 1)
+        throw new AdulaError(422, 'E_CURSOR', 'مؤشر الصفحة غير صالح')
+    }
+    const requested = Math.trunc(Number(options.limit ?? COMMENT_PAGE))
+    const limit = Number.isFinite(requested)
+      ? Math.min(COMMENT_PAGE, Math.max(1, requested))
+      : COMMENT_PAGE
+    return this.readComments(name, id, actor, limit, before)
+  }
+
+  /** The latest `limit` live comments before `before`, presented oldest first. */
+  private async readComments(
+    name: string,
+    id: number,
+    actor: Actor,
+    limit: number,
+    before?: number
+  ): Promise<CommentPage> {
+    const query = this.db('comments as c')
+      .leftJoin('users as u', 'u.id', 'c.author_id')
+      .where({ 'c.resource': name, 'c.record_id': id })
+      .whereNull('c.deleted_at')
+      .orderBy('c.id', 'desc')
+      .limit(limit + 1)
+      .select('c.*', 'u.full_name as author_name', avatarVersionColumn(this.db, 'c.author_id'))
+    if (before !== undefined) query.where('c.id', '<', before)
+    const rows = await query
+    const page = rows.slice(0, limit)
+    const mentions = page.length
+      ? await this.db('comment_mentions as m')
+          .join('users as u', 'u.id', 'm.user_id')
+          .whereIn(
+            'm.comment_id',
+            page.map((row) => row.id)
+          )
+          .select('m.comment_id', 'u.id', 'u.full_name')
+      : []
+    return {
+      data: [...page].reverse().map((row) => ({
+        id: Number(row.id),
+        body: String(row.body),
+        authorId: Number(row.author_id),
+        authorName: row.author_name ? String(row.author_name) : null,
+        authorAvatarUrl: avatarUrlFor(row.author_id, row.avatar_version),
+        mentions: mentions
+          .filter((mention) => Number(mention.comment_id) === Number(row.id))
+          .map((mention) => ({ id: Number(mention.id), name: String(mention.full_name ?? '') })),
+        createdAt: new Date(row.created_at).toISOString(),
+        editedAt: row.edited_at ? new Date(row.edited_at).toISOString() : null,
+        own: Number(row.author_id) === actor.id,
+      })),
+      nextCursor: rows.length > limit ? String(page[page.length - 1].id) : null,
     }
   }
 
