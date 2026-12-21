@@ -26,6 +26,8 @@ export default class RecordCollaborationController {
         data: await adula().collaboration.comment(resource, id, actor, {
           body: ctx.request.input('body'),
           mentions: ctx.request.input('mentions'),
+          // Absent follows the record unless the author unfollowed it; false leaves it (#126).
+          follow: ctx.request.input('follow'),
         }),
       })
     )
@@ -55,11 +57,14 @@ export default class RecordCollaborationController {
 
   async follow(ctx: HttpContext) {
     return this.#run(ctx, async (actor, resource, id) => {
+      // `level` (`all` or `mentions`) chooses how much reaches the follower (#126);
+      // `following: false` unfollows explicitly.
+      const level = ctx.request.input('level')
       await adula().collaboration.follow(
         resource,
         id,
         actor,
-        ctx.request.input('following') === true
+        level === undefined || level === null ? ctx.request.input('following') === true : level
       )
       return { data: true }
     })

@@ -310,6 +310,7 @@ export type {
   CommentEntry,
   FieldChangeEntry,
   RecordCollaborationState,
+  FollowLevel,
   MentionCandidate,
 } from './src/collaboration/record_collaboration.js'
 export type { FieldChange } from './src/events/record_mutation.js'

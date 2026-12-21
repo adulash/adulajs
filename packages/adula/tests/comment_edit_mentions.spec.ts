@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
 import knex, { type Knex } from 'knex'
 import { RecordCollaboration, ResourceService } from '../index.js'
@@ -149,6 +150,50 @@ test.group('Editing a comment changes its mentions (#125)', (group) => {
     const notices = await mentionNotices()
     assert.lengthOf(notices, 2)
     for (const row of notices) assert.notInclude(row.body, 'النص الأول')
+  })
+
+  test('removing a mention on edit withdraws its pending delivery', async ({ assert }) => {
+    const comment = await collaboration().comment('orders', orderId, admin, {
+      body: 'النص الأول',
+      mentions: [reader.id, viewer.id],
+    })
+    const notices = await db('notifications')
+      .where('template_key', 'comment.mentioned')
+      .select('id', 'user_id')
+    await db('notifications').update({ mail_state: 'pending' })
+    await db('notification_deliveries').insert(
+      notices.map((row) => ({
+        id: randomUUID(),
+        notification_id: row.id,
+        channel: 'whatsapp',
+        state: 'pending',
+      }))
+    )
+    await collaboration().editComment('orders', orderId, comment.id, admin, 'لسارة فقط', {
+      mentions: [reader.id],
+    })
+    const mail = await db('notifications')
+      .where('template_key', 'comment.mentioned')
+      .orderBy('user_id')
+      .select('user_id', 'mail_state')
+    assert.deepEqual(
+      mail.map((row) => ({ ...row, user_id: Number(row.user_id) })),
+      [
+        { user_id: reader.id, mail_state: 'pending' },
+        { user_id: viewer.id, mail_state: 'skipped' },
+      ]
+    )
+    const deliveries = await db('notification_deliveries as d')
+      .join('notifications as n', 'n.id', 'd.notification_id')
+      .orderBy('n.user_id')
+      .select('n.user_id', 'd.state', 'd.error_category')
+    assert.deepEqual(
+      deliveries.map((row) => ({ ...row, user_id: Number(row.user_id) })),
+      [
+        { user_id: reader.id, state: 'pending', error_category: null },
+        { user_id: viewer.id, state: 'skipped', error_category: 'withdrawn' },
+      ]
+    )
   })
 
   test('mentioning a user outside the record scope on edit is refused', async ({ assert }) => {

@@ -22,6 +22,7 @@ import {
   DELETED_COMMENT_TITLE,
   withdrawNotificationDelivery,
 } from '../database/schema.js'
+import type { FOLLOWER_LEVELS } from '../database/schema.js'
 import { escapeLike } from '../core/like.js'
 import { canView, recordNameFor, resourceLabel, type ActorLoader } from './shared.js'
 import { avatarUrlFor, avatarVersionColumn } from '../core/user_avatars.js'
@@ -52,12 +53,22 @@ export type FieldChangeEntry = {
   actorAvatarUrl?: string | null
   createdAt: string
 }
+/**
+ * How much of a followed record's activity reaches a follower (#126): `all` hears every
+ * comment and change, `mentions` only comments that mention them, `none` is an explicit
+ * unfollow that the user's own comment respects.
+ */
+export type FollowLevel = (typeof FOLLOWER_LEVELS)[number]
 export type RecordCollaborationState = {
   comments: CommentEntry[]
   hasMoreComments: boolean
   tags: string[]
+  /** True at level `all` or `mentions`. */
   following: boolean
+  /** Users following at level `all` or `mentions`. */
   followers: number
+  /** The viewer's own level, or null when they never followed the record (#126). */
+  followLevel?: FollowLevel | null
   changes: FieldChangeEntry[]
   canComment: boolean
   canTag: boolean
@@ -147,8 +158,8 @@ export class RecordCollaboration {
       ? await this.db('followers')
           .where({ resource: name, record_id: id })
           .select(
-            this.db.raw('count(*)::int as count'),
-            this.db.raw('bool_or(user_id = ?) as own', [actor.id])
+            this.db.raw(`count(*) filter (where level <> 'none')::int as count`),
+            this.db.raw('max(level) filter (where user_id = ?) as own', [actor.id])
           )
           .first()
       : undefined
@@ -168,8 +179,9 @@ export class RecordCollaboration {
       })),
       hasMoreComments: rows.length > 50,
       tags,
-      following: Boolean(follow?.own),
+      following: Boolean(follow?.own) && follow?.own !== 'none',
       followers: Number(follow?.count ?? 0),
+      followLevel: follow?.own ? (String(follow.own) as FollowLevel) : null,
       changes: offered('history')
         ? await this.readChanges(resource, record, ability, actor, id)
         : [],
@@ -222,13 +234,21 @@ export class RecordCollaboration {
     name: string,
     id: number,
     actor: Actor,
-    input: { body: unknown; mentions?: unknown }
+    /**
+     * `follow` (#126): absent follows the record at `all` unless the author follows it already
+     * or unfollowed it (an explicit unfollow is kept); true follows at `all` again after an
+     * unfollow, keeping a `mentions` level; false leaves the author's following as it is.
+     */
+    input: { body: unknown; mentions?: unknown; follow?: unknown }
   ): Promise<CommentEntry> {
     const { resource: offering } = await this.resources.access(name, id, actor)
     assertFeature(offering, 'comments')
     const body = typeof input.body === 'string' ? input.body.trim() : ''
     if (!body || body.length > BODY_LIMIT)
       throw new AdulaError(422, 'E_COMMENT_BODY', 'نص التعليق مطلوب ولا يتجاوز 5000 حرف')
+    const follow = input.follow ?? undefined
+    if (follow !== undefined && typeof follow !== 'boolean')
+      throw new AdulaError(422, 'E_FOLLOW', 'قيمة المتابعة غير صالحة')
     const mentioned = await this.mentionable(name, id, actor, this.userIds(input.mentions))
     // Followers are checked before the transaction, as mentions are: a check made while the
     // transaction holds a connection would wait for a second one, and enough simultaneous
@@ -239,7 +259,8 @@ export class RecordCollaboration {
     const candidates = !following
       ? []
       : await this.db('followers')
-          .where({ resource: name, record_id: id })
+          // Only followers of all activity hear of comments; `mentions` hear their mentions.
+          .where({ resource: name, record_id: id, level: 'all' })
           .whereNot('user_id', actor.id)
           .whereNotIn('user_id', mentioned.length ? mentioned : [0])
           .pluck('user_id')
@@ -254,11 +275,18 @@ export class RecordCollaboration {
         await trx('comment_mentions').insert(
           mentioned.map((userId) => ({ comment_id: row.id, user_id: userId }))
         )
-      if (following)
+      if (following && follow === undefined)
         await trx('followers')
           .insert({ resource: name, record_id: id, user_id: actor.id })
           .onConflict(['resource', 'record_id', 'user_id'])
           .ignore()
+      else if (following && follow)
+        await trx.raw(
+          `INSERT INTO followers (resource, record_id, user_id) VALUES (?, ?, ?)
+           ON CONFLICT (resource, record_id, user_id)
+           DO UPDATE SET level = 'all' WHERE followers.level = 'none'`,
+          [name, id, actor.id]
+        )
       const author = await trx('users as u')
         .where('u.id', actor.id)
         .first('u.full_name', avatarVersionColumn(trx, 'u.id'))
@@ -278,7 +306,7 @@ export class RecordCollaboration {
         )
       const followers = readers.length
         ? await trx('followers')
-            .where({ resource: name, record_id: id })
+            .where({ resource: name, record_id: id, level: 'all' })
             .whereIn('user_id', readers)
             .orderBy('user_id')
             .pluck('user_id')
@@ -367,11 +395,20 @@ export class RecordCollaboration {
       const rows = await trx('comment_mentions').where('comment_id', commentId).pluck('user_id')
       const current = rows.map(Number)
       const removed = current.filter((userId) => !wanted.includes(userId))
-      if (removed.length)
+      if (removed.length) {
         await trx('comment_mentions')
           .where('comment_id', commentId)
           .whereIn('user_id', removed)
           .del()
+        // A user no longer mentioned is not sent the mention: its pending e-mail and channel
+        // deliveries stop, as on deletion. The in-app notice keeps the neutral excerpt.
+        await withdrawNotificationDelivery(
+          trx,
+          notifications
+            .filter((row) => row.key === 'comment.mentioned' && removed.includes(row.userId))
+            .map((row) => row.id)
+        )
+      }
       const added = wanted.filter((userId) => !current.includes(userId))
       // A user removed by a concurrent edit after the check above is checked again here,
       // on this transaction's own connection.
@@ -487,16 +524,26 @@ export class RecordCollaboration {
     }
   }
 
-  async follow(name: string, id: number, actor: Actor, following: boolean) {
+  /**
+   * Follows the record at a level (#126): true is `all`, `mentions` hears only comments that
+   * mention the user. False keeps the row at `none`, an explicit unfollow that the user's own
+   * later comment respects.
+   */
+  async follow(
+    name: string,
+    id: number,
+    actor: Actor,
+    following: boolean | Exclude<FollowLevel, 'none'>
+  ) {
     const { resource: offering } = await this.resources.access(name, id, actor)
     assertFeature(offering, 'follow')
-    if (following)
-      await this.db('followers')
-        .insert({ resource: name, record_id: id, user_id: actor.id })
-        .onConflict(['resource', 'record_id', 'user_id'])
-        .ignore()
-    else
-      await this.db('followers').where({ resource: name, record_id: id, user_id: actor.id }).del()
+    const level: FollowLevel = following === true ? 'all' : following === false ? 'none' : following
+    if (!['all', 'mentions', 'none'].includes(level))
+      throw new AdulaError(422, 'E_FOLLOW', 'قيمة المتابعة غير صالحة')
+    await this.db('followers')
+      .insert({ resource: name, record_id: id, user_id: actor.id, level })
+      .onConflict(['resource', 'record_id', 'user_id'])
+      .merge({ level })
   }
 
   /** Replaces the record's tags. Tagging changes how a record is found, so it needs update. */
@@ -612,8 +659,9 @@ export class RecordCollaboration {
       handle: async (domainEvent: DomainEvent, trx: Knex.Transaction) => {
         const id = Number(domainEvent.payload.id)
         const actorId = Number(domainEvent.payload.actorId)
+        // Record changes reach followers of all activity only (#126).
         const followers = await trx('followers')
-          .where({ resource, record_id: id })
+          .where({ resource, record_id: id, level: 'all' })
           .whereNot('user_id', actorId)
           .pluck('user_id')
         const verbs: Record<string, string> = {

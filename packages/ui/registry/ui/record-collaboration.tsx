@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AtSign, Bell, BellOff, MessageSquare, Pencil, Tag, Trash2, X } from 'lucide-react'
 import type {
+  FollowLevel,
   MentionCandidate,
   RecordCollaborationState,
   RecordFeature,
@@ -12,6 +13,14 @@ import { UserAvatar } from '~/components/ui/user-avatar'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
+import { Checkbox } from '~/components/ui/checkbox'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '~/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
 import {
   Command,
@@ -81,6 +90,8 @@ export function RecordCollaboration({
   const [busy, setBusy] = useState(false)
   const [body, setBody] = useState('')
   const [mentions, setMentions] = useState<MentionCandidate[]>([])
+  // The new comment's «تابع السجل» box; null follows the author's level (#126).
+  const [followChoice, setFollowChoice] = useState<boolean | null>(null)
   const [editing, setEditing] = useState<{
     id: number
     body: string
@@ -136,6 +147,9 @@ export function RecordCollaboration({
 
   // Only the parts the resource offers (ADR 063); older servers send no list: all of them.
   const panel = (feature: RecordFeature) => !state.features || state.features.includes(feature)
+  // Unchecked after an explicit unfollow, so the author's comment respects it (#126).
+  const followOnComment = followChoice ?? state.followLevel !== 'none'
+  const followLevel: FollowLevel = state.followLevel ?? (state.following ? 'all' : 'none')
 
   const commentsTitle = `التعليقات (${state.comments.length})`
   const changesTitle = `سجل التغييرات (${state.changes.length})`
@@ -270,7 +284,11 @@ export function RecordCollaboration({
                 () =>
                   axios.post(
                     `${base}/comments`,
-                    { body, mentions: mentions.map((user) => user.id) },
+                    {
+                      body,
+                      mentions: mentions.map((user) => user.id),
+                      ...(panel('follow') ? { follow: followOnComment } : {}),
+                    },
                     json
                   ),
                 'تعذر إضافة التعليق.'
@@ -278,6 +296,7 @@ export function RecordCollaboration({
             ) {
               setBody('')
               setMentions([])
+              setFollowChoice(null)
             }
           }}
         >
@@ -290,6 +309,15 @@ export function RecordCollaboration({
           />
           <div className="flex flex-wrap items-center gap-2">
             <MentionList base={base} users={mentions} onChange={setMentions} />
+            {panel('follow') && (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox
+                  checked={followOnComment}
+                  onCheckedChange={(value) => setFollowChoice(value === true)}
+                />
+                تابع السجل
+              </label>
+            )}
             <Button type="submit" size="sm" className="ms-auto" disabled={busy || !body.trim()}>
               إضافة تعليق
             </Button>
@@ -359,11 +387,31 @@ export function RecordCollaboration({
         {panel('follow') && (
           <>
             <span className="text-xs text-muted-foreground">{state.followers} متابع</span>
+            {state.following && (
+              <Select
+                value={followLevel === 'mentions' ? 'mentions' : 'all'}
+                disabled={busy}
+                onValueChange={(level) =>
+                  run(
+                    () => axios.put(`${base}/follow`, { level }, json),
+                    'تعذر تحديث المتابعة.'
+                  )
+                }
+              >
+                <SelectTrigger size="sm" aria-label="مستوى المتابعة" className="ms-auto w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">كل النشاط</SelectItem>
+                  <SelectItem value="mentions">الإشارات فقط</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="ms-auto"
+              className={state.following ? undefined : 'ms-auto'}
               disabled={busy}
               onClick={() =>
                 run(
