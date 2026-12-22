@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* The older-comments and follow-level browser tests read comment text from the thread only,
+  so a composer that still holds the posted text right after submitting no longer matches
+  twice (#123).
+
 * Mention and assignee candidates can be told apart and searched beyond ten (#124).
   `MentionCandidate` adds `detail`: up to two role names and two unit names of the
   candidate, «مدير · المالية», or null. Only units within the actor's organization scope
