@@ -19,13 +19,15 @@ export default class RecordCollaborationController {
     )
   }
 
+  /** Readers of the record to mention or assign: ten by default, `limit` up to 25 (#124). */
   async mentions(ctx: HttpContext) {
     return this.#run(ctx, async (actor, resource, id) => ({
       data: await adula().collaboration.mentionCandidates(
         resource,
         id,
         actor,
-        String(ctx.request.input('search') ?? '')
+        String(ctx.request.input('search') ?? ''),
+        { limit: ctx.request.input('limit') }
       ),
     }))
   }

@@ -21,6 +21,8 @@ import { formatDate } from '~/components/ui/resource-value'
 import { useUiPreferences } from '~/components/ui/ui-preferences'
 
 const json = { headers: { Accept: 'application/json' }, withXSRFToken: true }
+/** Colleagues the assignee list asks for: the most `/mentions` returns (#124). */
+const CANDIDATE_LIMIT = 25
 const statusLabel: Record<Assignment['status'], string> = {
   open: 'مفتوحة',
   done: 'منجزة',
@@ -91,7 +93,10 @@ export function RecordAssignments({
     setDueOn('')
     setError('')
     axios
-      .get<{ data: MentionCandidate[] }>(`${base}/mentions`, json)
+      .get<{ data: MentionCandidate[] }>(`${base}/mentions`, {
+        ...json,
+        params: { limit: CANDIDATE_LIMIT },
+      })
       .then((response) => setPeople(response.data.data))
       .catch(() => setPeople([]))
   }, [open, base])
@@ -214,10 +219,18 @@ export function RecordAssignments({
                   {people.map((person) => (
                     <SelectItem key={person.id} value={String(person.id)}>
                       {person.name}
+                      {person.detail && (
+                        <span className="text-xs text-muted-foreground">{person.detail}</span>
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {people.length >= CANDIDATE_LIMIT && (
+                <p className="text-xs text-muted-foreground">
+                  يظهر أول {CANDIDATE_LIMIT} زميلاً ممن يملكون صلاحية العرض.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="assignment-title">عنوان المهمة</Label>

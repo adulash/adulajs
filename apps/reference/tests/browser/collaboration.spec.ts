@@ -44,6 +44,14 @@ test.group('Record collaboration browser acceptance', (group) => {
 
     await panel.getByRole('button', { name: 'إشارة إلى زميل' }).click()
     await page.getByPlaceholder('ابحث بالاسم…').fill('فهد')
+    // The candidate names their unit under the name, to tell namesakes apart (#124).
+    const unit = await db
+      .connection()
+      .getWriteClient()('org_units')
+      .where('id', owner.orgUnitId)
+      .first('name')
+    await page.getByRole('option', { name: 'فهد المراجع' }).getByText(`· ${unit.name}`).waitFor()
+    await page.screenshot({ path: join(await screenshotDir(), 'mention-candidates.png') })
     await page.getByRole('option', { name: 'فهد المراجع' }).click()
     await panel.getByLabel('تعليق جديد').fill('يرجى مراجعة العنوان قبل الاعتماد')
     await panel.getByRole('button', { name: 'إضافة تعليق' }).click()
@@ -81,6 +89,14 @@ test.group('Record collaboration browser acceptance', (group) => {
     await section.getByRole('button', { name: 'إسناد مهمة' }).click()
     const dialog = page.getByRole('dialog', { name: 'إسناد مهمة' })
     await dialog.getByRole('combobox', { name: 'المكلف' }).click()
+    // Each assignee names their unit beside the name (#124).
+    const unit = await db
+      .connection()
+      .getWriteClient()('org_units')
+      .where('id', owner.orgUnitId)
+      .first('name')
+    await page.getByRole('option', { name: 'فهد المراجع' }).getByText(`· ${unit.name}`).waitFor()
+    await page.screenshot({ path: join(await screenshotDir(), 'assignee-candidates.png') })
     await page.getByRole('option', { name: 'فهد المراجع' }).click()
     await dialog.getByLabel('عنوان المهمة').fill('تدقيق العينة')
     await dialog.getByLabel('تاريخ الاستحقاق').fill('2026-12-31')

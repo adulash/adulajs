@@ -85,12 +85,26 @@ export type RecordCollaborationState = {
    */
   features: RecordFeature[]
 }
-export type MentionCandidate = { id: number; name: string }
+export type MentionCandidate = {
+  id: number
+  name: string
+  /**
+   * Up to two role names and two unit names, «مدير · المالية», so two colleagues with
+   * the same name can be told apart (#124). Only roles and units within the actor's
+   * organization scope are named; null when none is.
+   */
+  detail?: string | null
+}
 
 const BODY_LIMIT = 5000
 /** Comments read per page by state() and, at most, by comments() (#123). */
 const COMMENT_PAGE = 50
 const MENTION_LIMIT = 20
+/** Mention candidates returned by default and, with `limit`, at most (#124). */
+const CANDIDATE_PAGE = 10
+const CANDIDATE_LIMIT = 25
+/** Role names and unit names a candidate's detail shows, each. */
+const DETAIL_NAMES = 2
 const TAG_LIMIT = 20
 /**
  * A tag as shown (tagName): letters, digits, spaces, `_` and `-`. Marks are allowed so
@@ -660,21 +674,33 @@ export class RecordCollaboration {
     return this.resources.tagNames(name, actor, 200)
   }
 
-  /** Active users that may read the record, for the mention picker. */
+  /**
+   * Active users that may read the record, for the mention and assignee pickers: ten by
+   * default, `options.limit` up to 25 (#124). Each carries a `detail` naming their roles
+   * and units within the actor's organization scope.
+   */
   async mentionCandidates(
     name: string,
     id: number,
     actor: Actor,
-    search = ''
+    search = '',
+    options: { limit?: number | string | null } = {}
   ): Promise<MentionCandidate[]> {
     const { resource: offering } = await this.resources.access(name, id, actor)
     assertFeature(offering, 'comments')
     const term = String(search).trim().slice(0, 60)
+    const requested =
+      options.limit === undefined || options.limit === null || options.limit === ''
+        ? CANDIDATE_PAGE
+        : Math.trunc(Number(options.limit))
+    const limit = Number.isFinite(requested)
+      ? Math.min(CANDIDATE_LIMIT, Math.max(1, requested))
+      : CANDIDATE_PAGE
     const result: MentionCandidate[] = []
-    // Readers are filtered per user, so page through candidates until ten readers
+    // Readers are filtered per user, so page through candidates until enough readers
     // are found; a bounded scan keeps a large directory from turning into a sweep.
     const page = 100
-    for (let offset = 0; result.length < 10 && offset < 2000; offset += page) {
+    for (let offset = 0; result.length < limit && offset < 2000; offset += page) {
       const query = this.db('users')
         .whereNot('id', actor.id)
         .whereNull('disabled_at')
@@ -693,13 +719,61 @@ export class RecordCollaboration {
         )
       const users = await query
       for (const user of users) {
-        if (result.length >= 10) break
+        if (result.length >= limit) break
         if (await this.canView(name, id, Number(user.id)))
           result.push({ id: Number(user.id), name: String(user.full_name ?? `#${user.id}`) })
       }
       if (users.length < page) break
     }
-    return result
+    const details = await this.candidateDetails(
+      result.map((user) => user.id),
+      actor
+    )
+    return result.map((user) => ({ ...user, detail: details.get(user.id) ?? null }))
+  }
+
+  /**
+   * «roles · units» for each user, at most two of each by name (#124). A unit is named
+   * only within the actor's organization scope (its units, their ancestors and their
+   * descendants: the units its own pickers and records already name), and a role only
+   * when deployment-wide or held at such a unit, so the detail reveals nothing about
+   * the rest of the organization.
+   */
+  private async candidateDetails(ids: number[], actor: Actor) {
+    const details = new Map<number, string>()
+    if (!ids.length) return details
+    const inScope = (column: string) => (scope: Knex.QueryBuilder) => {
+      if (!actor.orgPaths.length) scope.whereRaw('FALSE')
+      for (const own of actor.orgPaths)
+        scope.orWhereRaw(`${column} <@ ?::ltree`, [own]).orWhereRaw(`${column} @> ?::ltree`, [own])
+    }
+    const [roles, units] = await Promise.all([
+      this.db('user_roles as ur')
+        .join('roles as r', 'r.id', 'ur.role_id')
+        .leftJoin('org_units as o', 'o.id', 'ur.org_unit_id')
+        .whereIn('ur.user_id', ids)
+        .where((where) => where.whereNull('ur.org_unit_id').orWhere(inScope('o.path')))
+        .orderBy([{ column: 'r.name' }, { column: 'r.id' }])
+        .select('ur.user_id', 'r.name'),
+      this.db('user_org_units as m')
+        .join('org_units as o', 'o.id', 'm.org_unit_id')
+        .whereIn('m.user_id', ids)
+        .where(inScope('o.path'))
+        .orderBy([{ column: 'o.name' }, { column: 'o.id' }])
+        .select('m.user_id', 'o.name'),
+    ])
+    const names = (rows: { user_id: unknown; name: unknown }[], userId: number) => [
+      ...new Set(
+        rows.filter((row) => Number(row.user_id) === userId).map((row) => String(row.name))
+      ),
+    ]
+    for (const userId of ids) {
+      const parts = [names(roles, userId), names(units, userId)]
+        .map((list) => list.slice(0, DETAIL_NAMES).join('، '))
+        .filter(Boolean)
+      if (parts.length) details.set(userId, parts.join(' · '))
+    }
+    return details
   }
 
   /**
