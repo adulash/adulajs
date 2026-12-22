@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Dependency security fix: `adula` pins `papaparse` 5.7.1
+  (GHSA-2m3w-6mh6-8j3w, high), used by CSV import, so `pnpm audit --prod --audit-level high`
+  passes again.
+
 * A user who unfollowed a record stays unfollowed after commenting on it, and followers
   choose a level (#126). Migration `1770000000061_follower_levels` adds `followers.level`
   (`all`, `mentions` or `none`; existing followers keep `all`); run `node ace migration:run`.
