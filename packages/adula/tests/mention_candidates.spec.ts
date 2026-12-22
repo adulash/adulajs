@@ -122,6 +122,39 @@ test.group('Mention candidate detail and limit (#124)', (group) => {
     assert.isNull(peer.detail)
   })
 
+  test('an actor without units sees deployment-wide roles only', async ({ assert }) => {
+    // Unscoped customers can be read without a unit; the actor and the candidates may read
+    // them for this test only.
+    const readers = [10, 11, 12].map((id) => actors.get(id)!)
+    const withCustomers = (actor: Actor): Actor => ({
+      ...actor,
+      rules: [...actor.rules, { subject: 'customers', action: 'view' }],
+    })
+    for (const actor of readers) actors.set(actor.id, withCustomers(actor))
+    const unplaced: Actor = { ...withCustomers(reader), orgPaths: [] }
+    actors.set(unplaced.id, unplaced)
+    try {
+      const saved = await service().save('customers', admin, { name: 'مورد الإشارات' })
+      const search = (term: string) =>
+        collaboration().mentionCandidates('customers', Number(saved.id), unplaced, term)
+      const candidates = [...(await search('سامي')), ...(await search('نوال'))]
+      assert.sameMembers(
+        candidates.map((user) => user.id),
+        [10, 11, 12]
+      )
+      const detail = (id: number) => candidates.find((user) => user.id === id)?.detail
+      // 10 manages deployment-wide; its Finance membership is not named.
+      assert.equal(detail(10), 'مدير')
+      // 11 holds roles only at units (Payroll, Purchasing): nothing is named.
+      assert.isNull(detail(11))
+      // 12 manages deployment-wide; its unit-bound roles and units are not named.
+      assert.equal(detail(12), 'مدير')
+    } finally {
+      for (const actor of readers) actors.set(actor.id, actor)
+      actors.set(reader.id, reader)
+    }
+  })
+
   test('ten by default, up to 25 when asked, still only readers of the record', async ({
     assert,
   }) => {

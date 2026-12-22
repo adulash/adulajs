@@ -96,8 +96,16 @@ test.group('Record collaboration browser acceptance', (group) => {
       .where('id', owner.orgUnitId)
       .first('name')
     await page.getByRole('option', { name: 'فهد المراجع' }).getByText(`· ${unit.name}`).waitFor()
+    // The list fades in: capture it once its opening animation has finished.
+    await page.evaluate(
+      `Promise.all(document.querySelector('[data-slot="select-content"]').getAnimations().map((motion) => motion.finished))`
+    )
     await page.screenshot({ path: join(await screenshotDir(), 'assignee-candidates.png') })
     await page.getByRole('option', { name: 'فهد المراجع' }).click()
+    // The chosen assignee shows by name alone; the detail stays in the list.
+    const trigger = dialog.getByRole('combobox', { name: 'المكلف' })
+    const chosen = await trigger.innerText()
+    assert.equal(chosen.trim(), 'فهد المراجع')
     await dialog.getByLabel('عنوان المهمة').fill('تدقيق العينة')
     await dialog.getByLabel('تاريخ الاستحقاق').fill('2026-12-31')
     await dialog.getByRole('button', { name: 'إسناد', exact: true }).click()

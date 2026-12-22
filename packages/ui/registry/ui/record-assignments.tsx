@@ -212,16 +212,28 @@ export function RecordAssignments({
             <div className="space-y-2">
               <Label htmlFor="assignment-assignee">المكلف</Label>
               <Select value={assigneeId} onValueChange={setAssigneeId}>
-                <SelectTrigger id="assignment-assignee" aria-label="المكلف">
-                  <SelectValue placeholder="اختر زميلاً يملك صلاحية العرض" />
+                <SelectTrigger id="assignment-assignee" aria-label="المكلف" className="w-full">
+                  {/* The chosen colleague by name only; the detail stays in the list. */}
+                  <SelectValue placeholder="اختر زميلاً يملك صلاحية العرض">
+                    {people.find((person) => String(person.id) === assigneeId)?.name}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                {/* As wide as the field, so a long detail truncates instead of widening it. */}
+                <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
                   {people.map((person) => (
-                    <SelectItem key={person.id} value={String(person.id)}>
-                      {person.name}
-                      {person.detail && (
-                        <span className="text-xs text-muted-foreground">{person.detail}</span>
-                      )}
+                    <SelectItem
+                      key={person.id}
+                      value={String(person.id)}
+                      className="*:[span]:last:min-w-0"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{person.name}</span>
+                        {person.detail && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {person.detail}
+                          </span>
+                        )}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
