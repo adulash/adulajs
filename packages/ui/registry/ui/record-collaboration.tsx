@@ -46,6 +46,8 @@ import {
 
 const json = { headers: { Accept: 'application/json' }, withXSRFToken: true }
 
+type Older = { base: string; comments: CommentEntry[]; cursor: string | null | undefined }
+
 function failure(error: unknown, fallback: string) {
   return axios.isAxiosError(error) && error.response?.data?.error?.message
     ? String(error.response.data.error.message)
@@ -84,9 +86,10 @@ export function RecordCollaboration({
   // A newer view of the same record (after an action) brings a newer summary.
   const [seed, setSeed] = useState(initial)
   // Comments older than the latest page, read with «تحميل الأقدم» (#123), and the cursor that
-  // reads the next older page; undefined until the first older page is read.
-  const [older, setOlder] = useState<CommentEntry[]>([])
-  const [olderCursor, setOlderCursor] = useState<string | null | undefined>(undefined)
+  // reads the next older page (undefined until one was read). Kept with the record they belong
+  // to, so another record starts again from its latest page at once.
+  const [olderState, setOlderState] = useState<Older>({ base, comments: [], cursor: undefined })
+  const older = olderState.base === base ? olderState : { base, comments: [], cursor: undefined }
   const [loadingOlder, setLoadingOlder] = useState(false)
   if (seed !== initial) {
     setSeed(initial)
@@ -94,8 +97,7 @@ export function RecordCollaboration({
     if (initial && initial !== state) {
       setState(initial)
       // A newer summary from the page starts the thread again from its latest page.
-      setOlder([])
-      setOlderCursor(undefined)
+      setOlderState({ base, comments: [], cursor: undefined })
     }
   }
   const preloaded = initial !== undefined
@@ -121,34 +123,52 @@ export function RecordCollaboration({
       (await axios.get<CommentPage>(`${base}/comments`, { ...json, params: { before } })).data,
     [base]
   )
-  const olderCount = useRef(0)
+  // How many older comments the record shows, for load() to read again.
+  const olderShown = useRef({ base, count: 0 })
   useEffect(() => {
-    olderCount.current = older.length
+    olderShown.current = { base, count: older.comments.length }
   })
+  // Each load() starts a new generation: an older page requested before it is dropped when it
+  // arrives, so the thread never mixes pages read from two different latest pages (#123).
+  const generation = useRef(0)
+  // One request changes the thread at a time: an action or an older page.
+  const active = useRef(false)
   const load = useCallback(async (after = false) => {
+    const current = ++generation.current
+    let response
     try {
-      const response = await axios.get<RecordCollaborationState>(`${base}/collaboration`, json)
-      // Older comments already shown are read again from the new latest page, so an edit, a
-      // deletion or a new comment that moves the latest page leaves no gap and no stale text.
-      const wanted = olderCount.current
-      const pages: CommentEntry[][] = []
-      let cursor: string | null | undefined = undefined
-      if (wanted > 0) {
-        cursor = response.data.commentsCursor ?? null
-        let read = 0
-        while (cursor && read < wanted) {
-          const page = await readOlder(cursor)
-          pages.unshift(page.data)
-          read += page.data.length
-          cursor = page.nextCursor
-        }
-        setOlder(pages.flat())
-      }
-      setOlderCursor(cursor)
-      setState(response.data)
-      if (after) changed.current?.(response.data)
+      response = await axios.get<RecordCollaborationState>(`${base}/collaboration`, json)
     } catch (caught) {
       setError(failure(caught, 'تعذر تحميل التعليقات.'))
+      return
+    }
+    if (generation.current !== current) return
+    // The saved change shows even if the older comments below cannot be read again.
+    setState(response.data)
+    if (after) changed.current?.(response.data)
+    // Older comments already shown are read again from the new latest page, so an edit, a
+    // deletion or a new comment that moves the latest page leaves no gap and no stale text.
+    const wanted = olderShown.current.base === base ? olderShown.current.count : 0
+    if (wanted === 0) {
+      setOlderState({ base, comments: [], cursor: undefined })
+      return
+    }
+    try {
+      const pages: CommentEntry[][] = []
+      let cursor: string | null = response.data.commentsCursor ?? null
+      let read = 0
+      while (cursor && read < wanted) {
+        const page = await readOlder(cursor)
+        pages.unshift(page.data)
+        read += page.data.length
+        cursor = page.nextCursor
+      }
+      if (generation.current === current)
+        setOlderState({ base, comments: pages.flat(), cursor })
+    } catch (caught) {
+      if (generation.current !== current) return
+      setOlderState({ base, comments: [], cursor: undefined })
+      setError(failure(caught, 'تعذر تحميل التعليقات الأقدم.'))
     }
   }, [base, readOlder])
   useEffect(() => {
@@ -156,6 +176,8 @@ export function RecordCollaboration({
   }, [load, preloaded])
 
   const run = async (action: () => Promise<unknown>, fallback: string) => {
+    if (active.current) return false
+    active.current = true
     setBusy(true)
     setError('')
     try {
@@ -166,6 +188,7 @@ export function RecordCollaboration({
       setError(failure(caught, fallback))
       return false
     } finally {
+      active.current = false
       setBusy(false)
     }
   }
@@ -192,21 +215,33 @@ export function RecordCollaboration({
   // While the author follows at a level, commenting keeps it: no box offers to stop (#126).
   const offerFollow = panel('follow') && !state.following
 
-  const thread = [...older, ...state.comments]
+  const thread = [...older.comments, ...state.comments]
   // The next older page: the latest page's cursor until an older page was read (#123).
-  const nextOlder = olderCursor === undefined ? (state.commentsCursor ?? null) : olderCursor
+  const nextOlder = older.cursor === undefined ? (state.commentsCursor ?? null) : older.cursor
   const loadOlder = async () => {
-    if (!nextOlder) return
+    if (!nextOlder || active.current) return
+    active.current = true
+    const current = generation.current
+    const requested = older.cursor
     setLoadingOlder(true)
+    setBusy(true)
     setError('')
     try {
       const page = await readOlder(nextOlder)
-      setOlder((shown) => [...page.data, ...shown])
-      setOlderCursor(page.nextCursor)
+      // A page read from a latest page that has since changed, or for another record, is
+      // dropped rather than joined to the newer thread.
+      setOlderState((stored) => {
+        const shown = stored.base === base ? stored : { base, comments: [], cursor: undefined }
+        return generation.current !== current || shown.cursor !== requested
+          ? stored
+          : { base, comments: [...page.data, ...shown.comments], cursor: page.nextCursor }
+      })
     } catch (caught) {
       setError(failure(caught, 'تعذر تحميل التعليقات الأقدم.'))
     } finally {
+      active.current = false
       setLoadingOlder(false)
+      setBusy(false)
     }
   }
 
@@ -225,7 +260,7 @@ export function RecordCollaboration({
           variant="outline"
           size="sm"
           className="w-full"
-          disabled={loadingOlder}
+          disabled={busy}
           onClick={loadOlder}
         >
           {loadingOlder ? 'جارٍ التحميل…' : 'تحميل الأقدم'}

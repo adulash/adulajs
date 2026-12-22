@@ -1,5 +1,13 @@
 import { test } from '@japa/runner'
-import { RecordCollaboration, ResourceService } from '../index.js'
+import { BaseModel } from '@adonisjs/lucid/orm'
+import {
+  RecordCollaboration,
+  ResourceRegistry,
+  ResourceService,
+  createResourceTable,
+  defineResource,
+  type RecordData,
+} from '../index.js'
 import { admin, db, reader, registry, setup } from './helpers.js'
 import { failure } from './helpers/failure.js'
 import {
@@ -165,5 +173,49 @@ test.group('Older comments page by page (#123)', (group) => {
       assert.equal(error.status, 422, before)
       assert.equal(error.code, 'E_CURSOR', before)
     }
+  })
+})
+
+/** A resource with its change history but no comments (ADR 063). */
+const quiet = defineResource({
+  name: 'cp_quiet',
+  label: { ar: 'بلا تعليقات', en: 'No comments' },
+  model: BaseModel,
+  scoped: false,
+  fields: { title: { type: 'string', label: { ar: 'العنوان', en: 'Title' } } },
+  list: ['title'],
+  form: ['title'],
+  show: ['title'],
+  actions: ['view', 'create', 'update'],
+  features: ['history'],
+  validator: { validate: async (data: unknown) => data as RecordData },
+})
+
+test.group('Older comments of a resource without comments (#123)', (group) => {
+  const quietRegistry = new ResourceRegistry().register([
+    { name: 'cp', label: { ar: 'صفحات التعليقات' }, dependsOn: [], resources: [quiet] },
+  ] as never)
+  const quietService = new ResourceService(db, quietRegistry)
+  const quietCollaboration = new RecordCollaboration(db, quietService, loader)
+  let recordId: number
+
+  group.setup(async () => {
+    await setup()
+    await addUserProfileColumns()
+    await seedActor(admin, { fullName: 'مدير النظام' })
+    await db.schema.dropTableIfExists('cp_quiet')
+    await createResourceTable(db, quiet)
+    const saved = await quietService.save('cp_quiet', admin, { title: 'سجل بلا تعليقات' })
+    recordId = Number(saved.id)
+    return () => db.schema.dropTableIfExists('cp_quiet')
+  })
+
+  test('comments() is refused with 404 E_FEATURE_DISABLED', async ({ assert }) => {
+    const error = await failure(() => quietCollaboration.comments('cp_quiet', recordId, admin))
+    assert.equal(error.status, 404)
+    assert.equal(error.code, 'E_FEATURE_DISABLED')
+    const state = await quietCollaboration.state('cp_quiet', recordId, admin)
+    assert.isNull(state.commentsCursor)
+    assert.isFalse(state.hasMoreComments)
   })
 })
