@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* Mention and assignee candidates can be told apart and searched beyond ten (#124).
+  `MentionCandidate` adds `detail`: up to two role names and two unit names of the
+  candidate, «مدير · المالية», or null. Only units within the actor's organization scope
+  (its units, their ancestors and descendants) are named, and only roles that are
+  deployment-wide or held at such a unit, so the detail reveals nothing else about the
+  organization. `RecordCollaboration.mentionCandidates(name, id, actor, search, { limit })`
+  returns ten readers by default and up to `limit` (clamped to 1–25; a malformed value
+  keeps ten), still only users who may read the record. `GET …/:id/mentions?limit=`
+  passes it; the mention picker and the «إسناد مهمة» assignee list ask for 25, show the
+  detail under each name and say when the first 25 are shown. Systems created earlier copy
+  `app/controllers/record_collaboration_controller.ts` and update `record-collaboration`
+  and `record-assignments` through `adula:ui` (#124).
+
 * A record's comments older than the latest 50 can be read page by page (#123).
   `RecordCollaboration.comments(name, id, actor, { before, limit })` returns
   `{ data, nextCursor }` (`CommentPage`): up to `limit` comments (1 to 50, default 50) older

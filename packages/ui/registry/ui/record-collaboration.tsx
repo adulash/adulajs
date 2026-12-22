@@ -45,6 +45,8 @@ import {
 } from '~/components/ui/table'
 
 const json = { headers: { Accept: 'application/json' }, withXSRFToken: true }
+/** Colleagues the mention picker asks for: the most `/mentions` returns (#124). */
+const CANDIDATE_LIMIT = 25
 
 type Older = { base: string; comments: CommentEntry[]; cursor: string | null | undefined }
 
@@ -676,7 +678,7 @@ function MentionPicker({
       try {
         const response = await axios.get<{ data: MentionCandidate[] }>(`${base}/mentions`, {
           ...json,
-          params: { search },
+          params: { search, limit: CANDIDATE_LIMIT },
         })
         setUsers(response.data.data)
       } catch {
@@ -708,10 +710,20 @@ function MentionPicker({
                 }}
               >
                 <UserAvatar user={user} size="xs" />
-                {user.name}
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{user.name}</span>
+                  {user.detail && (
+                    <span className="truncate text-xs text-muted-foreground">{user.detail}</span>
+                  )}
+                </span>
               </CommandItem>
             ))}
           </CommandList>
+          {users.length >= CANDIDATE_LIMIT && (
+            <p role="status" className="border-t px-3 py-2 text-xs text-muted-foreground">
+              يظهر أول {CANDIDATE_LIMIT} اسماً؛ اكتب جزءاً من الاسم لتضييق القائمة.
+            </p>
+          )}
         </Command>
       </PopoverContent>
     </Popover>

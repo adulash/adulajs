@@ -21,6 +21,8 @@ import { formatDate } from '~/components/ui/resource-value'
 import { useUiPreferences } from '~/components/ui/ui-preferences'
 
 const json = { headers: { Accept: 'application/json' }, withXSRFToken: true }
+/** Colleagues the assignee list asks for: the most `/mentions` returns (#124). */
+const CANDIDATE_LIMIT = 25
 const statusLabel: Record<Assignment['status'], string> = {
   open: 'مفتوحة',
   done: 'منجزة',
@@ -91,7 +93,10 @@ export function RecordAssignments({
     setDueOn('')
     setError('')
     axios
-      .get<{ data: MentionCandidate[] }>(`${base}/mentions`, json)
+      .get<{ data: MentionCandidate[] }>(`${base}/mentions`, {
+        ...json,
+        params: { limit: CANDIDATE_LIMIT },
+      })
       .then((response) => setPeople(response.data.data))
       .catch(() => setPeople([]))
   }, [open, base])
@@ -207,17 +212,37 @@ export function RecordAssignments({
             <div className="space-y-2">
               <Label htmlFor="assignment-assignee">المكلف</Label>
               <Select value={assigneeId} onValueChange={setAssigneeId}>
-                <SelectTrigger id="assignment-assignee" aria-label="المكلف">
-                  <SelectValue placeholder="اختر زميلاً يملك صلاحية العرض" />
+                <SelectTrigger id="assignment-assignee" aria-label="المكلف" className="w-full">
+                  {/* The chosen colleague by name only; the detail stays in the list. */}
+                  <SelectValue placeholder="اختر زميلاً يملك صلاحية العرض">
+                    {people.find((person) => String(person.id) === assigneeId)?.name}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                {/* As wide as the field, so a long detail truncates instead of widening it. */}
+                <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
                   {people.map((person) => (
-                    <SelectItem key={person.id} value={String(person.id)}>
-                      {person.name}
+                    <SelectItem
+                      key={person.id}
+                      value={String(person.id)}
+                      className="*:[span]:last:min-w-0"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{person.name}</span>
+                        {person.detail && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {person.detail}
+                          </span>
+                        )}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {people.length >= CANDIDATE_LIMIT && (
+                <p className="text-xs text-muted-foreground">
+                  يظهر أول {CANDIDATE_LIMIT} زميلاً ممن يملكون صلاحية العرض.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="assignment-title">عنوان المهمة</Label>

@@ -16,6 +16,11 @@ panel automatically.
 
 - Mentions and follower notifications only reach users who can read the record;
   mentioning anyone else is refused.
+- `mentionCandidates(name, id, actor, search, { limit })` (`GET …/:id/mentions`) offers
+  only active users who can read the record: ten by default, up to 25 with `limit`. Each
+  carries a `detail` of up to two role and two unit names («مدير · المالية»), limited to
+  units within the actor's organization scope and roles that are deployment-wide or held
+  at those units, so namesakes can be told apart in the mention and assignee pickers.
 - Editing a comment can add or remove mentions (`editComment(..., { mentions })`);
   only newly mentioned users are notified, once, and the same access check applies.
   Removing a mention stops that user's pending e-mail and channel deliveries.
