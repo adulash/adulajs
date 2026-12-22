@@ -175,6 +175,7 @@ router
     router.post('/imports/:id/start', [ImportsController, 'start'])
     router.get('/resources/:resource/tag-options', [RecordCollaborationController, 'tagOptions'])
     router.get('/resources/:resource/:id/collaboration', [RecordCollaborationController, 'show'])
+    router.get('/resources/:resource/:id/comments', [RecordCollaborationController, 'comments'])
     router.get('/resources/:resource/:id/mentions', [RecordCollaborationController, 'mentions'])
     router.post('/resources/:resource/:id/comments', [RecordCollaborationController, 'comment'])
     router.patch('/resources/:resource/:id/comments/:comment', [

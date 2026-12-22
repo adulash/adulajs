@@ -548,6 +548,10 @@
       "kind": "TypeAliasDeclaration",
       "type": "{ id: number; body: string; authorId: number; authorName: string | null; authorAvatarUrl?: string | null | undefined; mentions: { id: number; name: string; }[]; createdAt: string; editedAt: string | null; own: boolean; }"
     },
+    "CommentPage": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ data: CommentEntry[]; nextCursor: string | null; }"
+    },
     "conditionSql": {
       "kind": "FunctionDeclaration",
       "type": "(conditions: Conditions | undefined, resource: Resource | Pick<Resource, \"fields\" | \"name\" | \"scoped\" | \"submittable\" | \"version\">, lookup?: ResourceLookup | undefined) => Sql"
@@ -1762,7 +1766,7 @@
     },
     "RecordCollaborationState": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ comments: CommentEntry[]; hasMoreComments: boolean; tags: string[]; following: boolean; followers: number; followLevel?: \"all\" | \"mentions\" | \"none\" | null | undefined; changes: FieldChangeEntry[]; canComment: boolean; canTag: boolean; features: RecordFeature[]; }"
+      "type": "{ comments: CommentEntry[]; hasMoreComments: boolean; commentsCursor?: string | null | undefined; tags: string[]; following: boolean; followers: number; followLevel?: \"all\" | \"mentions\" | \"none\" | null | undefined; changes: FieldChangeEntry[]; canComment: boolean; canTag: boolean; features: RecordFeature[]; }"
     },
     "RecordData": {
       "kind": "TypeAliasDeclaration",

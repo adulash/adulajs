@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* A record's comments older than the latest 50 can be read page by page (#123).
+  `RecordCollaboration.comments(name, id, actor, { before, limit })` returns
+  `{ data, nextCursor }` (`CommentPage`): up to `limit` comments (1 to 50, default 50) older
+  than the cursor `before`, oldest first and presented as in the state, with the same record
+  access and `comments` feature checks; `nextCursor` is null on the oldest page and a
+  malformed cursor is refused with 422 `E_CURSOR`. The state adds `commentsCursor`, the
+  cursor of the comments older than its latest 50 (null without any). `GET
+  /resources/:resource/:id/comments?before=&limit=` serves it, and the panel's comment
+  thread shows «تحميل الأقدم» at its older end until every comment is shown. Systems created
+  earlier copy `app/controllers/record_collaboration_controller.ts` and `start/routes.ts` and
+  update `record-collaboration` through `adula:ui` (#123).
+
 * Dependency security fix: `adula` pins `papaparse` 5.7.1
   (GHSA-2m3w-6mh6-8j3w, high), used by CSV import, so `pnpm audit --prod --audit-level high`
   passes again.
@@ -20,7 +32,8 @@
   levels `all` and `mentions`, and `followLevel` gives the viewer's level (null when they
   never followed). `POST …/comments` accepts `follow` and `PUT …/follow` accepts `level`;
   the panel offers «كل النشاط» / «الإشارات فقط» beside «إلغاء المتابعة» and a «تابع السجل»
-  box in the comment form, unchecked after an unfollow. Grouping notifications into a digest
+  box in the comment form, unchecked after an unfollow and shown only while the user does
+  not follow the record (a follower's comment keeps their level). Grouping notifications into a digest
   is left to a follow-up. Systems created earlier copy
   `app/controllers/record_collaboration_controller.ts` and update `record-collaboration`
   through `adula:ui` (#126).

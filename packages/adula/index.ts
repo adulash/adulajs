@@ -308,6 +308,7 @@ export { RecordCollaboration, followerListeners } from './src/collaboration/reco
 export type {
   ActorLoader,
   CommentEntry,
+  CommentPage,
   FieldChangeEntry,
   RecordCollaborationState,
   FollowLevel,

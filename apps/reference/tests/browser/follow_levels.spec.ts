@@ -58,6 +58,13 @@ test.group('Follow levels in the browser (#126)', (group) => {
       .waitFor()
     assert.equal(await level(), 'mentions')
     await page.screenshot({ path: join(await screenshotDir(), 'follow-levels.png') })
+    // While following at a level the form offers no box, and a comment keeps the level.
+    assert.equal(await box.count(), 0)
+    await panel.getByLabel('تعليق جديد').fill('ملاحظة مع متابعة الإشارات')
+    await panel.getByRole('button', { name: 'إضافة تعليق' }).click()
+    await panel.getByText('ملاحظة مع متابعة الإشارات').waitFor()
+    assert.equal(await level(), 'mentions')
+    assert.equal(await box.count(), 0)
 
     await panel.getByRole('button', { name: 'إلغاء المتابعة' }).click()
     await panel.getByRole('button', { name: 'متابعة السجل' }).waitFor()
@@ -78,5 +85,7 @@ test.group('Follow levels in the browser (#126)', (group) => {
     await panel.getByRole('button', { name: 'إلغاء المتابعة' }).waitFor()
     assert.equal(await level(), 'all')
     await panel.getByRole('combobox', { name: 'مستوى المتابعة' }).getByText('كل النشاط').waitFor()
+    // Following again, the box is gone from the form.
+    assert.equal(await box.count(), 0)
   })
 })

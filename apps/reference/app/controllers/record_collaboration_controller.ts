@@ -9,6 +9,16 @@ export default class RecordCollaborationController {
     return this.#run(ctx, (actor, resource, id) => adula().collaboration.state(resource, id, actor))
   }
 
+  /** Older comments, a page at a time: `before` is the previous page's cursor (#123). */
+  async comments(ctx: HttpContext) {
+    return this.#run(ctx, (actor, resource, id) =>
+      adula().collaboration.comments(resource, id, actor, {
+        before: ctx.request.input('before'),
+        limit: ctx.request.input('limit'),
+      })
+    )
+  }
+
   async mentions(ctx: HttpContext) {
     return this.#run(ctx, async (actor, resource, id) => ({
       data: await adula().collaboration.mentionCandidates(
