@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* The browser tests that post a comment (older comments, follow levels, record collaboration
+  and record dialogs) read its text from the thread only, so a composer that still holds the
+  posted text right after submitting no longer matches twice (#123).
+
 * Dependency security fix: the Inertia client (`@inertiajs/core`, `@inertiajs/react` and
   `laravel-precognition`) now resolves `axios` ^1.21.0 (GHSA-6746-99mh-37fc, high) and
   `es-toolkit` ^1.53.1 (GHSA-mc5p-3gj7-h877, high) by override, so

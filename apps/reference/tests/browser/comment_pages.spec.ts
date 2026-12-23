@@ -51,14 +51,15 @@ test.group('Older comments in the browser (#123)', (group) => {
     const page = await visit(`/resources/ui_samples/${id}`)
     const panel = page.getByRole('region', { name: 'التعاون حول السجل' })
     const thread = panel.locator('ol > li')
-    await panel.getByText('تعليق رقم 56', { exact: true }).waitFor()
+    // Comment text is read from the thread only: the composer can still hold a posted text.
+    await thread.getByText('تعليق رقم 56', { exact: true }).waitFor()
     assert.equal(await thread.count(), 50)
-    assert.equal(await panel.getByText('تعليق رقم 6', { exact: true }).count(), 0)
+    assert.equal(await thread.getByText('تعليق رقم 6', { exact: true }).count(), 0)
     assert.equal(await panel.getByText('(50+)').count(), 0)
 
     const older = panel.getByRole('button', { name: 'تحميل الأقدم' })
     await older.click()
-    await panel.getByText('تعليق رقم 1', { exact: true }).waitFor()
+    await thread.getByText('تعليق رقم 1', { exact: true }).waitFor()
     assert.equal(await thread.count(), 56)
     // Oldest first: the six older comments open the thread, before the 50 already shown.
     assert.equal(await thread.first().getByText('تعليق رقم 1', { exact: true }).count(), 1)
@@ -72,7 +73,7 @@ test.group('Older comments in the browser (#123)', (group) => {
     // A new comment moves the latest page; the older comments stay, with none twice.
     await panel.getByLabel('تعليق جديد').fill('تعليق رقم 57')
     await panel.getByRole('button', { name: 'إضافة تعليق' }).click()
-    await panel.getByText('تعليق رقم 57', { exact: true }).waitFor()
+    await thread.getByText('تعليق رقم 57', { exact: true }).waitFor()
     await panel.getByRole('tab', { name: 'التعليقات (57)' }).waitFor()
     assert.equal(await thread.count(), 57)
     assert.equal(await thread.first().getByText('تعليق رقم 1', { exact: true }).count(), 1)
@@ -89,9 +90,10 @@ test.group('Older comments in the browser (#123)', (group) => {
     const page = await visit(`/resources/ui_samples/${id}`)
     const panel = page.getByRole('region', { name: 'التعاون حول السجل' })
     const thread = panel.locator('ol > li')
+    // Comment text is read from the thread only: the composer can still hold a posted text.
     const older = panel.getByRole('button', { name: /تحميل الأقدم|جارٍ التحميل/ })
     const submit = panel.getByRole('button', { name: 'إضافة تعليق' })
-    await panel.getByText('تعليق رقم 56', { exact: true }).waitFor()
+    await thread.getByText('تعليق رقم 56', { exact: true }).waitFor()
 
     // While a comment is being saved, no older page can be requested.
     let release = () => {}
@@ -111,7 +113,7 @@ test.group('Older comments in the browser (#123)', (group) => {
     } finally {
       release()
     }
-    await panel.getByText('تعليق رقم 57', { exact: true }).waitFor()
+    await thread.getByText('تعليق رقم 57', { exact: true }).waitFor()
     await page.unroute(posting)
 
     // While an older page is being read, no comment can be posted.
@@ -130,7 +132,7 @@ test.group('Older comments in the browser (#123)', (group) => {
     } finally {
       releaseOlder()
     }
-    await panel.getByText('تعليق رقم 1', { exact: true }).waitFor()
+    await thread.getByText('تعليق رقم 1', { exact: true }).waitFor()
     // 57 comments, each once, oldest first, and nothing older left.
     assert.equal(await thread.count(), 57)
     assert.equal(await thread.first().getByText('تعليق رقم 1', { exact: true }).count(), 1)

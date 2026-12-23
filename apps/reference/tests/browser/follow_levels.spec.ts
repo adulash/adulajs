@@ -43,6 +43,8 @@ test.group('Follow levels in the browser (#126)', (group) => {
     await browserContext.loginAs(owner.user)
     const page = await visit(`/resources/ui_samples/${id}`)
     const panel = page.getByRole('region', { name: 'التعاون حول السجل' })
+    // Comment text is read from the thread only: the composer can still hold a posted text.
+    const thread = panel.locator('ol > li')
     const box = panel.getByRole('checkbox', { name: 'تابع السجل' })
     // Never followed: the box is checked, so the first comment follows the record.
     assert.equal(await box.getAttribute('aria-checked'), 'true')
@@ -62,7 +64,7 @@ test.group('Follow levels in the browser (#126)', (group) => {
     assert.equal(await box.count(), 0)
     await panel.getByLabel('تعليق جديد').fill('ملاحظة مع متابعة الإشارات')
     await panel.getByRole('button', { name: 'إضافة تعليق' }).click()
-    await panel.getByText('ملاحظة مع متابعة الإشارات').waitFor()
+    await thread.getByText('ملاحظة مع متابعة الإشارات').waitFor()
     assert.equal(await level(), 'mentions')
     assert.equal(await box.count(), 0)
 
@@ -74,7 +76,7 @@ test.group('Follow levels in the browser (#126)', (group) => {
 
     await panel.getByLabel('تعليق جديد').fill('ملاحظة دون متابعة')
     await panel.getByRole('button', { name: 'إضافة تعليق' }).click()
-    await panel.getByText('ملاحظة دون متابعة').waitFor()
+    await thread.getByText('ملاحظة دون متابعة').waitFor()
     await panel.getByRole('button', { name: 'متابعة السجل' }).waitFor()
     assert.equal(await level(), 'none')
 
