@@ -1204,7 +1204,8 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
     const collaboration = scope.getByRole('region', { name: 'التعاون حول السجل' })
     await collaboration.getByLabel('تعليق جديد').fill('تعليق بعد الفتح')
     await collaboration.getByRole('button', { name: 'إضافة تعليق' }).click()
-    await collaboration.getByText('تعليق بعد الفتح').waitFor()
+    // Read from the thread only: the composer can still hold the posted text.
+    await collaboration.locator('ol > li').getByText('تعليق بعد الفتح').waitFor()
     const tasks = scope.getByRole('region', { name: 'المهام المسندة' })
     await tasks.getByRole('button', { name: 'إسناد مهمة' }).click()
     const assign = page.getByRole('dialog', { name: 'إسناد مهمة' })
@@ -1239,7 +1240,11 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
     await restored.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
     await page.waitForTimeout(300)
     assert.isTrue(
-      await restored.getByText('تعليق بعد الفتح').isVisible(),
+      await restored
+        .getByRole('region', { name: 'التعاون حول السجل' })
+        .locator('ol > li')
+        .getByText('تعليق بعد الفتح')
+        .isVisible(),
       'the new comment is shown'
     )
     assert.isTrue(await restored.getByText('مهمة بعد الفتح').isVisible(), 'the new task is shown')
@@ -1267,7 +1272,11 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
     await restored.getByRole('region', { name: 'التعاون حول السجل' }).waitFor()
     await page.waitForTimeout(300)
     assert.isTrue(
-      await restored.getByText('تعليق بعد الفتح').isVisible(),
+      await restored
+        .getByRole('region', { name: 'التعاون حول السجل' })
+        .locator('ol > li')
+        .getByText('تعليق بعد الفتح')
+        .isVisible(),
       'the new comment is shown'
     )
     assert.isTrue(await restored.getByText('مهمة بعد الفتح').isVisible(), 'the new task is shown')

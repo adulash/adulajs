@@ -55,7 +55,8 @@ test.group('Record collaboration browser acceptance', (group) => {
     await page.getByRole('option', { name: 'فهد المراجع' }).click()
     await panel.getByLabel('تعليق جديد').fill('يرجى مراجعة العنوان قبل الاعتماد')
     await panel.getByRole('button', { name: 'إضافة تعليق' }).click()
-    await panel.getByText('يرجى مراجعة العنوان قبل الاعتماد').waitFor()
+    // Read from the thread only: the composer can still hold the posted text.
+    await panel.locator('ol > li').getByText('يرجى مراجعة العنوان قبل الاعتماد').waitFor()
     await panel.getByText('إشارة إلى: فهد المراجع').waitFor()
     // Commenting follows the record.
     await panel.getByRole('button', { name: 'إلغاء المتابعة' }).waitFor()
