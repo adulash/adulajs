@@ -1163,6 +1163,10 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
       await browserContext.addInitScript(stillnessProbe)
       const page = await visit('/')
       await page.setViewportSize({ width: 1440, height: 1400 })
+      // A CPU three times slower, as on a busy CI runner, where React shows the deferred
+      // sections a few frames after their response (#301).
+      const cdp = await browserContext.newCDPSession(page)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 3 })
       const watch = watchRequests(page)
       const details = page.waitForResponse(
         (response) =>
@@ -1170,8 +1174,18 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
           !!response.request().headers()['x-inertia-partial-data']
       )
       await page.goto(`/resources/${name}/${idOf()}`)
-      // The related lists and activity load deferred, by design (#31): measured from there on.
+      // The related lists and activity load deferred, by design (#31): measured once they are
+      // on screen. React shows them a frame or two after their response on a slow machine, so
+      // the wait is for the rendered sections, not the response (#301).
       await details
+      await page.waitForFunction(
+        () =>
+          !(
+            globalThis as unknown as { document: { querySelector(selector: string): unknown } }
+          ).document.querySelector(
+            '[role=dialog][data-state=open] section[role=status][aria-label^="جارٍ تحميل"]'
+          )
+      )
       await page.evaluate('window.__stillness.length = 0')
       const frames = await framesOnceLoaded(page, 500)
       watch.stop()

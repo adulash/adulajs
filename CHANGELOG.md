@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* The browser test that a record page visited directly stays still once loaded now runs with
+  the CPU slowed three times and starts measuring once the deferred sections (line items,
+  related records and activity) are on screen rather than when their response arrives, so a
+  slow runner no longer catches their loading placeholders (#301).
+
 * The browser tests that post a comment (older comments, follow levels, record collaboration
   and record dialogs) read its text from the thread only, so a composer that still holds the
   posted text right after submitting no longer matches twice (#123).
