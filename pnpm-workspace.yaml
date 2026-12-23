@@ -19,7 +19,8 @@ overrides:
   "@queuedash/api>zod": ^4.6.7
   "@queuedash/ui>zod": ^4.6.7
   "@queuedash/api>hono": ^4.13.16
-  axios: ^1.20.0
+  axios: ^1.21.0
+  es-toolkit: ^1.53.1
   express>body-parser: ^2.4.0
   follow-redirects: ^1.16.2
   source-map-js: ^1.2.2
