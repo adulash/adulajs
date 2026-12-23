@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Dependency security fix: the Inertia client (`@inertiajs/core`, `@inertiajs/react` and
+  `laravel-precognition`) now resolves `axios` ^1.21.0 (GHSA-6746-99mh-37fc, high) and
+  `es-toolkit` ^1.53.1 (GHSA-mc5p-3gj7-h877, high) by override, so
+  `pnpm audit --prod --audit-level high` passes again.
+
 * Mention and assignee candidates can be told apart and searched beyond ten (#124).
   `MentionCandidate` adds `detail`: up to two role names and two unit names of the
   candidate, «مدير · المالية», or null. Only units within the actor's organization scope
