@@ -1033,11 +1033,13 @@ test.group('Generic resource browser acceptance', (group) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.assertVisible(page.getByRole('navigation', { name: 'التنقل على الجوال' }))
     assert.isAtMost(await page.evaluate<number>('document.documentElement.scrollWidth'), 390)
-    // Columns that do not fit scroll sideways inside the table, with the actions column pinned.
+    // Columns that do not fit scroll sideways inside the table's Scroll Area (#177), with the
+    // actions column pinned.
     const scroller = page.locator('[data-slot="table-scroll"]')
-    const fits = await scroller.evaluate(
-      (element: Scrollable) => element.scrollWidth <= element.clientWidth
-    )
+    const fits = await scroller
+      .locator('[data-slot="scroll-area-viewport"]')
+      .first()
+      .evaluate((element: Scrollable) => element.scrollWidth <= element.clientWidth)
     if (!fits) {
       assert.equal(await scroller.getAttribute('data-overflowing'), '')
       assert.include((await page.locator('thead th').last().getAttribute('class')) ?? '', 'sticky')
@@ -1074,6 +1076,147 @@ test.group('Generic resource browser acceptance', (group) => {
         'sticky',
         path
       )
+    }
+  })
+
+  test('at 1024 px a list whose columns do not fit scrolls sideways in a Scroll Area with no native bar, in both themes (#177)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const { runtime, loaded } = await service(admin)
+    const stamp = randomUUID().slice(0, 8)
+    for (let quantity = 1; quantity <= 30; quantity++)
+      await runtime.resources.save('ui_samples', loaded, {
+        orgUnitId: admin.orgUnitId,
+        title: `عينة التمرير الأفقي ${quantity} ${stamp}`,
+        quantity,
+      })
+    await browserContext.loginAs(admin.user)
+    const page = await visit(`/resources/ui_samples?search=${stamp}`)
+    await page.setViewportSize({ width: 1024, height: 700 })
+    const scroller =
+      '[data-slot="table-scroll"] > [data-slot="table-container"] > [data-slot="scroll-area-viewport"]'
+    try {
+      for (const theme of ['light', 'dark'] as const) {
+        await knex()('settings')
+          .where({ key: 'preference.shell.theme', scope: 'user', scope_id: String(admin.user.id) })
+          .delete()
+        await knex()('settings').insert({
+          key: 'preference.shell.theme',
+          scope: 'user',
+          scope_id: String(admin.user.id),
+          value: JSON.stringify(theme),
+        })
+        await page.goto(`/resources/ui_samples?search=${stamp}`)
+        await page.locator(theme === 'dark' ? 'html.dark' : 'html:not(.dark)').waitFor({
+          state: 'attached',
+        })
+        await page.locator('tbody tr[aria-rowindex]').first().waitFor()
+        assert.isAtLeast(await page.locator('tbody tr[aria-rowindex]').count(), 10, theme)
+        // The columns do not fit at this width (#109): the list scrolls sideways.
+        await page.locator('[data-slot="table-scroll"][data-overflowing]').waitFor()
+        const state = await page.evaluate<{
+          overflow: number
+          native: string
+          gutter: number
+          nativeScrollers: number
+          innerScrollers: number
+          pageWidth: number
+          thumb: string | null
+          border: string
+        }>(`(() => {
+          const viewport = document.querySelector('${scroller}')
+          const section = viewport.closest('section')
+          const probe = document.createElement('span')
+          probe.className = 'bg-border'
+          document.body.append(probe)
+          const border = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          const thumb = section.querySelector('[data-slot="scroll-area-scrollbar"][data-orientation="horizontal"] [data-slot="scroll-area-thumb"]')
+          return {
+            overflow: viewport.scrollWidth - viewport.clientWidth,
+            native: getComputedStyle(viewport).scrollbarWidth,
+            gutter: viewport.offsetHeight - viewport.clientHeight,
+            // Any element of the list that scrolls with the browser's own bar.
+            nativeScrollers: [...section.querySelectorAll('*')].filter((element) => {
+              const style = getComputedStyle(element)
+              return ['auto', 'scroll'].includes(style.overflowX) && style.scrollbarWidth !== 'none'
+            }).length,
+            innerScrollers: [...section.querySelectorAll('*')]
+              .filter((element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowY))
+              .filter((element) => element.scrollHeight > element.clientHeight).length,
+            pageWidth: document.documentElement.scrollWidth,
+            thumb: thumb ? getComputedStyle(thumb).backgroundColor : null,
+            border,
+          }
+        })()`)
+        assert.isAbove(state.overflow, 0, theme)
+        // No native bar: the viewport turns it off and takes no room for one.
+        assert.deepEqual([state.native, state.gutter, state.nativeScrollers], ['none', 0, 0], theme)
+        // The drawn bar is the Scroll Area's, in the theme's border colour.
+        await page.assertVisible(
+          page.locator(
+            '[data-slot="table-scroll"] [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]'
+          )
+        )
+        assert.equal(state.thumb, state.border, theme)
+        // #109 kept: one vertical scroll bar (the page's) and the page never scrolls sideways.
+        assert.equal(state.innerScrollers, 0, theme)
+        assert.isAtMost(state.pageWidth, 1024, theme)
+        // The actions column stays pinned at the inline end, with its shadow, while the
+        // columns scroll to the other end.
+        const actions = page.locator('thead th').last()
+        assert.include((await actions.getAttribute('class')) ?? '', 'sticky', theme)
+        assert.notEqual(
+          await page.evaluate<string>(
+            'getComputedStyle([...document.querySelectorAll("thead th")].at(-1)).boxShadow'
+          ),
+          'none',
+          theme
+        )
+        const box = (await page.locator(scroller).boundingBox())!
+        for (const end of ['start', 'end']) {
+          // In right-to-left the far end is a negative scrollLeft.
+          await page.evaluate(
+            `(() => { const viewport = document.querySelector('${scroller}'); viewport.scrollLeft = ${end === 'start' ? 0 : '-viewport.scrollWidth'} })()`
+          )
+          await page.waitForTimeout(100)
+          const cell = (await actions.boundingBox())!
+          assert.isAtMost(Math.abs(cell.x - box.x), 1, `${theme} ${end}: pinned at the inline end`)
+        }
+        assert.isBelow(
+          await page.evaluate<number>(`document.querySelector('${scroller}').scrollLeft`),
+          0,
+          theme
+        )
+        await page.evaluate(`document.querySelector('${scroller}').scrollLeft = 0`)
+        await page.screenshot({ path: join(shots, `list-overflow-1024-${theme}.png`) })
+      }
+
+      // Where the columns fit, the viewport stays visible: no sideways scroll and the header
+      // sticks to the page's scroller (#109).
+      await page.setViewportSize({ width: 2400, height: 700 })
+      await page.locator('[data-slot="table-scroll"]:not([data-overflowing])').waitFor()
+      assert.equal(
+        await page.evaluate<string>(
+          `getComputedStyle(document.querySelector('${scroller}')).overflowX`
+        ),
+        'visible'
+      )
+      await page.evaluate(
+        `(() => { const region = document.querySelector('[data-page-scroll]'); const head = document.querySelector('thead'); region.scrollTop += head.getBoundingClientRect().top - region.getBoundingClientRect().top + 300 })()`
+      )
+      await page.waitForTimeout(100)
+      const header = await page.evaluate<{ head: number; region: number; rowsBelow: boolean }>(
+        `(() => { const head = document.querySelector('thead').getBoundingClientRect(); const region = document.querySelector('[data-page-scroll]').getBoundingClientRect(); const last = [...document.querySelectorAll('tbody tr[aria-rowindex]')].at(-1).getBoundingClientRect(); return { head: head.top, region: region.top, rowsBelow: last.bottom > head.bottom } })()`
+      )
+      assert.isTrue(header.rowsBelow)
+      assert.isAtMost(Math.abs(header.head - header.region), 1)
+    } finally {
+      await knex()('settings')
+        .where({ key: 'preference.shell.theme', scope: 'user', scope_id: String(admin.user.id) })
+        .delete()
     }
   })
 

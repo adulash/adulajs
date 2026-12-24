@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The main resource list no longer shows the browser's native horizontal scrollbar when its
+  columns do not fit (#177): `data-table` now scrolls sideways inside `Table`'s Scroll Area,
+  with the theme's thin bar and the actions column still pinned with its shadow; while the
+  columns fit, the viewport stays visible, so the header sticks to the page as before.
+  Systems created earlier update `data-table` through `adula:ui`.
+
 * Integer fields can declare `display: 'plain'` to show an identifier such as a
   registration number as written, 12345 rather than 12,345, in lists, record details,
   filter chips and printed templates (#112). Integer fields without it keep their digit
