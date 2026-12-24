@@ -87,9 +87,19 @@ A single-line trimmed string, varchar(255).
 | `max` | `number` | — | Maximum length in characters. The column caps it: 255 for string, 254 for email, 32 for phone and 2048 for url. |
 | `pattern` | `string` | — | RegExp source the whole value must match (trimmed except for text): `'\\d{10}'` means ten digits. |
 
-### `integer`, `money`
+### `integer`
 
-`integer`: a whole number. `money`: an integer string of minor units (bigint).
+A whole number.
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `display` | `'plain'` | — | How lists, record details and filters show the value: `'plain'` shows the bare digits (12345) for identifiers such as registration numbers; without it the value is grouped (12,345). |
+| `min` | `number \| string` | — | Smallest allowed value. |
+| `max` | `number \| string` | — | Largest allowed value. |
+
+### `money`
+
+An integer string of minor units (bigint).
 
 | Prop | Type | Default | Description |
 |---|---|---|---|

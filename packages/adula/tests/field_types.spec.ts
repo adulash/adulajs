@@ -18,6 +18,7 @@ import vine from '@vinejs/vine'
 import { additionMigrationSource, inSync } from '../src/database/schema_diff.js'
 import { diagnoseResourceSchemas, diagnoseResourceSnapshots } from '../src/commands/doctor.js'
 import { resourceSnapshot } from '../src/commands/snapshot.js'
+import { wireField } from '../src/resource/dynamic.js'
 import { admin, db, setup } from './helpers.js'
 
 // A believable consumer: contacts tagged with scoped labels, every new field type used.
@@ -661,6 +662,20 @@ test.group('Field types: definition as the source of truth', (group) => {
       /cannot be sortable/
     )
     fails({ a: { type: 'decimal', scale: 5, precision: 3, label } }, {}, /scale must be/)
+    // display: 'plain' (#112) belongs to integer fields and has one value.
+    fails({ a: { type: 'money', display: 'plain', label } }, {}, /only integer fields have display/)
+    fails(
+      { a: { type: 'string', display: 'plain', label } },
+      {},
+      /only integer fields have display/
+    )
+    fails({ a: { type: 'integer', display: 'grouped', label } }, {}, /display must be 'plain'/)
+    const plain = defineResource({
+      ...base,
+      fields: { a: { type: 'integer', display: 'plain', label } },
+    } as never)
+    const wired = wireField('a', plain.fields.a)
+    assert.equal(wired.type === 'integer' && wired.display, 'plain')
     fails({ a: { type: 'integer', default: 'x', label } }, {}, /default is not a valid/)
     fails({ a: { type: 'decimal', default: '1.5', label } }, {}, /default is not a valid/)
     fails(

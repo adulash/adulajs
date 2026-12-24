@@ -10,6 +10,7 @@ import {
   foldArabic,
   foldedFilter,
   hiddenFields,
+  integerDisplay,
   relatedReturn,
   toLatinDigits,
   listInput,
@@ -234,4 +235,19 @@ test('a related create returns to the record the framework names, never to an ad
     ),
     null
   )
+})
+
+test('an integer field with display plain shows its bare digits; others stay grouped (#112)', () => {
+  const plain = { key: 'code', type: 'integer', display: 'plain', label: { ar: 'الرقم' } }
+  const grouped = { key: 'beds', type: 'integer', label: { ar: 'الأسرّة' } }
+  // R1: a registration number reads as written.
+  assert.equal(integerDisplay(plain, 12345), '12345')
+  assert.equal(integerDisplay(plain, -1234567), '-1234567')
+  assert.equal(integerDisplay(plain, 0), '0')
+  // R2: without the option the value keeps today's grouping with Latin digits.
+  assert.equal(integerDisplay(grouped, 12345), '12,345')
+  assert.equal(integerDisplay(grouped, 1234567), '1,234,567')
+  assert.equal(integerDisplay(grouped, 999), '999')
+  // A value that is not a number is shown as it came.
+  assert.equal(integerDisplay(plain, '12345'), '12345')
 })

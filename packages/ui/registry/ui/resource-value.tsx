@@ -12,6 +12,7 @@ import {
   decimalInput,
   decimalScale,
   emailHref,
+  integerDisplay,
   listInput,
   listValue,
   orderedSelection,
@@ -301,7 +302,7 @@ export function displayValue(
     case 'boolean':
       return value ? t('نعم') : t('لا')
     case 'integer':
-      return typeof value === 'number' ? integerFormat.format(value) : String(value)
+      return integerDisplay(field, value)
     case 'belongsTo':
     case 'user':
     case 'orgUnit':

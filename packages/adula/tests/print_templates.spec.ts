@@ -24,6 +24,13 @@ const bill = defineResource({
     amount: { type: 'money', permissionLevel: 1, label: { ar: 'المبلغ', en: 'Amount' } },
     issuedOn: { type: 'date', label: { ar: 'تاريخ الإصدار', en: 'Issued on' } },
     note: { type: 'text', label: { ar: 'ملاحظة', en: 'Note' } },
+    // A registration number prints as written; an ordinary integer is grouped (#112).
+    registration: {
+      type: 'integer',
+      display: 'plain',
+      label: { ar: 'رقم القيد', en: 'Registration' },
+    },
+    seats: { type: 'integer', label: { ar: 'المقاعد', en: 'Seats' } },
     lines: {
       type: 'hasMany',
       resource: 'pt_bill_lines',
@@ -39,9 +46,9 @@ const bill = defineResource({
       label: { ar: 'الدفعات', en: 'Payments' },
     },
   },
-  list: ['customer', 'amount', 'issuedOn'],
-  form: ['customer', 'amount', 'issuedOn', 'note', 'lines'],
-  show: ['customer', 'amount', 'issuedOn', 'note', 'lines'],
+  list: ['customer', 'amount', 'issuedOn', 'registration', 'seats'],
+  form: ['customer', 'amount', 'issuedOn', 'note', 'registration', 'seats', 'lines'],
+  show: ['customer', 'amount', 'issuedOn', 'note', 'registration', 'seats', 'lines'],
   actions: ['view', 'create', 'update', 'submit', 'cancel'],
   printTemplates: [
     {
@@ -51,7 +58,7 @@ const bill = defineResource({
       orientation: 'landscape',
       header: 'فاتورة رقم {{id}} — {{field.customer}}',
       footer: 'شكرًا لتعاملكم',
-      fields: ['customer', 'issuedOn', 'amount'],
+      fields: ['customer', 'issuedOn', 'amount', 'registration', 'seats'],
       lines: { lines: ['item', 'qty', 'price'] },
       totals: [
         { label: { ar: 'إجمالي الكمية' }, lines: 'lines', column: 'qty' },
@@ -338,6 +345,8 @@ test.group('Print templates', (group) => {
       amount: '1234500',
       issuedOn: '2026-03-20',
       note: 'ملاحظة للعميل',
+      registration: 12345,
+      seats: 12345,
       orgUnitId: 2,
       lines: [
         { item: 'قلم', qty: 3, price: '250' },
@@ -367,6 +376,8 @@ test.group('Print templates', (group) => {
     assert.include(html, 'فاتورة رقم')
     assert.include(html, 'شكرًا لتعاملكم')
     assert.include(html, '12,345.00')
+    assert.include(html, '<th>رقم القيد</th><td>12345</td>')
+    assert.include(html, '<th>المقاعد</th><td>12,345</td>')
     // Sum of the line columns: 3 + 2 and 2.50 + 10.00.
     assert.include(html, '<th>إجمالي الكمية</th><td>5</td>')
     assert.include(html, '<th>إجمالي السعر</th><td>12.50</td>')

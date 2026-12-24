@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Integer fields can declare `display: 'plain'` to show an identifier such as a
+  registration number as written, 12345 rather than 12,345, in lists, record details,
+  filter chips and printed templates (#112). Integer fields without it keep their digit
+  grouping, and `defineResource` refuses `display` on any other type or with another value.
+  Systems created earlier update `field_values` and `resource-value` through `adula:ui`.
+
 * The browser test that Back restores the page's scroll position (#177) presses Back only after
   the visit has finished and Inertia's debounced scroll save has run, so a fast Back no longer
   lets the previous page's save overwrite the restored entry on a slow runner.
