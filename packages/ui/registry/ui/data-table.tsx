@@ -893,6 +893,7 @@ const DataTableBody = memo(function DataTableBody({
         >
           <Table
             ref={tableElement}
+            scrollArea={false}
             className="text-start"
             aria-rowcount={rows.length + 1}
             aria-label={resource.label}

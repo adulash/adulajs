@@ -61,13 +61,24 @@ each deviation spread.
   own container is kept visible so the sticky header sticks to the page's scroller; the list
   scrolls sideways only when its columns do not fit (#109), and virtualisation and column
   preferences are unchanged.
-- The sidebar, the long dialog body and the administration tab row scroll inside shadcn
-  Scroll Area: on hover in the sidebar, always shown in long dialogs (`type="always"`, so the
-  reader sees there is more below), and with its bar hidden in the tab row, which scrolls
-  sideways below the medium breakpoint and wraps from it. The long dialog body is
+- The sidebar, the long dialog body, the administration tab row, the page and shadcn Table
+  scroll inside shadcn Scroll Area: on hover in the sidebar, always shown in long dialogs
+  (`type="always"`, so the reader sees there is more below), with its bar hidden in the tab
+  row, which scrolls sideways below the medium breakpoint and wraps from it, and while the
+  content overflows in the page and in tables (`type="auto"`, #177). The long dialog body is
   `[data-long-dialog-body]`; its `[data-slot=scroll-area-viewport]` is the element that
   scrolls. Where a Scroll Area holds text, its content is a block so long text wraps instead
   of widening the area.
+- The page area, from the large breakpoint, is a Scroll Area whose viewport is Inertia's
+  `scroll-region` and `[data-page-scroll]` (the shell sets both attributes on
+  `[data-slot=scroll-area-viewport]`, since ScrollArea forwards its props to the root), so
+  Inertia still saves and restores its position across visits, Back included. It passes
+  `dir`, so its bar stays at the inline end (the left in Arabic). Below the large breakpoint
+  and in print the viewport is left visible and the document scrolls, as before.
+- shadcn Table's container is a horizontal Scroll Area (`data-slot="table-container"`), so a
+  table wider than its column draws the theme's thin bar instead of the browser's.
+  `scrollArea={false}` keeps shadcn's plain `overflow-x-auto` container; the main list uses
+  it, since it keeps that container visible for its sticky header (above).
 - user-avatar composes shadcn Avatar (`data-slot="avatar"`, plus `data-user-avatar`),
   confirm-action composes shadcn Alert Dialog (`role="alertdialog"`, answered only by its two
   buttons), and the overview customisation dialog uses Label. Their public props are
@@ -75,11 +86,9 @@ each deviation spread.
 
 ### Exceptions
 
-- The page's own scroll stays the browser's, unstyled: from the large breakpoint the page
-  area is Inertia's `scroll-region`, which keeps and restores its position across visits
-  and moves the bar to the inline end (ADR 049); a Scroll Area viewport would lose both.
-  Plain `overflow-x-auto` around wide content (shadcn Table's own container, code blocks)
-  is browser scrolling too; nothing styles those bars.
+- Plain `overflow-x-auto` around other wide content (code blocks, the main list's own
+  sideways scroller while its columns do not fit, #109) is still browser scrolling; nothing
+  styles those bars. The page and shadcn Table no longer are (#177).
 - Hidden file inputs in `file-input` and the two file fields of `resource-field`: only a
   native file input opens the browser's file chooser; a shadcn Button opens it.
 - The sign-out entry of the account menu is a submit button inside `DropdownMenuItem
@@ -122,6 +131,8 @@ asChild`, so signing out works as a plain form post with the menu item's look, r
 - pagination: interface text through `useMessages` for the optional languages (ADR 041).
 - sidebar: no Ctrl+B shortcut (ADR 049: Ctrl+B means bold in editors and bookmarks in
   Firefox) and no `sidebar_state` cookie (the state is the user's preference).
+- table: the container scrolls sideways inside a Scroll Area that follows the interface
+  direction, and `scrollArea={false}` keeps the plain container (#177).
 
 Every other stored file differs from upstream only by `adaptSource`: logical spacing and
 positions, `dir="rtl"` on Radix roots, Arabic labels, the paired `ltr:`/`rtl:` translate and
@@ -131,7 +142,8 @@ resize-cursor classes, and the removed `"use client"` directive.
 
 - New registry items: `sidebar`, `use-mobile` (the file `use_mobile.ts`), `avatar`, `alert-dialog`, `scroll-area`, `collapsible`.
   `user-avatar` depends on `avatar`, `confirm-action` on `alert-dialog`, `long-dialog` and
-  `tabs` on `scroll-area`, and `data-table` on `table`. No new npm dependency: every item
+  `tabs` on `scroll-area`, `table` on `scroll-area` and `messages` (#177), and `data-table`
+  on `table`. No new npm dependency: every item
   uses the pinned `radix-ui`, `cn`, `class-variance-authority` and `lucide-react`.
 - Existing systems: `adula:ui add sidebar avatar alert-dialog scroll-area collapsible` installs the new
   items, and updating the changed items (`--preview` first) brings the rest. `adula:ui`
@@ -143,4 +155,4 @@ resize-cursor classes, and the removed `"use client"` directive.
   `[data-long-dialog-body]` with its viewport as the scroller; the sidebar is
   `data-slot="sidebar"` and no longer an `<aside>`; lists are `data-slot="table"`.
 - Upstream updates are a reviewed maintenance step: `sync`, then `prepare --sources-only`,
-  then merge the four edited files by hand and run the registry test.
+  then merge the five edited files by hand and run the registry test.

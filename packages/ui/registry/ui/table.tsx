@@ -1,18 +1,49 @@
 import * as React from "react"
 import { cn } from "cn"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+import { useMessages } from "~/components/ui/messages"
+import { ScrollArea, ScrollBar } from "~/components/ui/scroll-area"
+
+// AdulaJS: a table wider than its column scrolls sideways inside a shadcn Scroll Area, so it
+// draws the theme's thin bar instead of the browser's native one (ADR 055, #177). The bar shows
+// while the table overflows. `scrollArea={false}` keeps shadcn's plain container for a table
+// whose parent handles the overflow itself (the main list keeps it visible for its sticky header).
+function Table({
+  className,
+  scrollArea = true,
+  ...props
+}: React.ComponentProps<"table"> & {
+  /** Scroll sideways inside a Scroll Area (the default), or keep shadcn's plain container. */
+  scrollArea?: boolean
+}) {
+  const { dir } = useMessages()
+  const table = (
+    <table
+      data-slot="table"
+      className={cn("w-full caption-bottom text-sm", className)}
+      {...props}
+    />
+  )
+  if (!scrollArea)
+    return (
+      <div
+        data-slot="table-container"
+        className="relative w-full overflow-x-auto"
+      >
+        {table}
+      </div>
+    )
+  // Radix lays the area out left to right unless told the reading direction.
   return (
-    <div
+    <ScrollArea
+      dir={dir}
+      type="auto"
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative w-full"
     >
-      <table
-        data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
-        {...props}
-      />
-    </div>
+      {table}
+      <ScrollBar orientation="horizontal" />
+    </ScrollArea>
   )
 }
 

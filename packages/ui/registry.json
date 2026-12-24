@@ -119,7 +119,11 @@
           "type": "registry:ui"
         }
       ],
-      "type": "registry:ui"
+      "type": "registry:ui",
+      "registryDependencies": [
+        "scroll-area",
+        "messages"
+      ]
     },
     {
       "name": "form",
