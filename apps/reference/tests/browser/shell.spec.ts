@@ -353,12 +353,32 @@ test.group('Workspace shell in the browser', (group) => {
         await page.evaluate<number | null>('window.history.state?.scrollRegions?.[0]?.top ?? null'),
         240
       )
+      await page.evaluate(
+        `(() => { window.__visitFinished = false; document.addEventListener('inertia:finish', () => { window.__visitFinished = true }, { once: true }) })()`
+      )
       await page
         .getByRole('tablist', { name: /صفحات القسم/ })
         .getByRole('tab', { name: 'سجل النشاط', exact: true })
         .click()
       await page.waitForURL((url) => url.pathname === '/admin/activity')
       await settle(0)
+      // Back only once the visit has finished and its own position is saved, as a person
+      // pressing Back does. Inertia saves scroll regions after a 100 ms debounce, into
+      // whichever history entry is current when the save runs: a Back pressed inside that
+      // window has the previous page's save (0) written over the restored entry, in Inertia
+      // itself, with or without a Scroll Area (#177 follow-up).
+      for (const started = Date.now(); Date.now() - started < 5_000;) {
+        const settled = await page.evaluate<boolean>(
+          `window.__visitFinished === true && new URL(window.history.state?.page?.url ?? '/', location.href).pathname === '/admin/activity' && window.history.state?.scrollRegions?.[0]?.top === 0`
+        )
+        if (settled) break
+        await page.waitForTimeout(50)
+      }
+      assert.isTrue(
+        await page.evaluate<boolean>('window.__visitFinished === true'),
+        'the visit to /admin/activity finished'
+      )
+      await page.waitForTimeout(150)
       await page.goBack()
       await page.waitForURL((url) => url.pathname === '/admin/settings')
       await page.getByRole('cell', { name: longKey, exact: true }).waitFor()
