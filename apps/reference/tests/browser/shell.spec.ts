@@ -144,7 +144,8 @@ test.group('Workspace shell in the browser', (group) => {
       await page.evaluate<[number, string, string, boolean]>(
         `(() => { const element = document.querySelector('[data-page-scroll]'); const style = getComputedStyle(element); return [document.documentElement.scrollHeight - window.innerHeight, style.overflowY, style.direction, element.hasAttribute('scroll-region')] })()`
       ),
-      [0, 'auto', 'rtl', true]
+      // Radix Scroll Area's viewport scrolls with the native bar hidden (#177).
+      [0, 'scroll', 'rtl', true]
     )
     const pageBox = await box(region)
     assert.isAtMost(Math.abs(pageBox.x), 0.5)
@@ -217,6 +218,154 @@ test.group('Workspace shell in the browser', (group) => {
     assert.isFalse(await trigger.isVisible())
     assert.isAtMost(await page.evaluate<number>('document.documentElement.scrollWidth'), 375)
     await page.screenshot({ path: join(await screenshotDir(), `frame-375-${theme}.png`) })
+  })
+
+  test('the page and a wide table scroll inside shadcn Scroll Area with no native bar in either theme, and Back restores the page position (#177)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    // A system setting whose key is wider than the settings table's column.
+    const longKey = `test.scroll_${'wide_setting_key_'.repeat(8)}`
+    await knex()('settings').where({ key: longKey }).delete()
+    await knex()('settings').insert({
+      key: longKey,
+      scope: 'system',
+      scope_id: '0',
+      value: JSON.stringify({ note: 'a value wider than its column' }),
+    })
+    try {
+      await browserContext.loginAs(admin.user)
+      const page = await visit('/admin/settings')
+      await page.setViewportSize({ width: 1024, height: 500 })
+      const region = '[data-page-scroll]'
+      const table = '[data-slot=table-container]:has([data-slot=table])'
+      // Headless Chromium hides every scrollbar (--hide-scrollbars), so the check is the style
+      // that decides it on every platform: a plain scroller keeps the native bar
+      // (scrollbar-width auto), a Scroll Area viewport turns it off (none).
+      assert.equal(
+        await page.evaluate<string>(
+          `(() => { const probe = document.createElement('div'); probe.style.cssText = 'overflow: scroll; width: 100px; height: 100px'; document.body.append(probe); const width = getComputedStyle(probe).scrollbarWidth; probe.remove(); return width })()`
+        ),
+        'auto'
+      )
+      for (const theme of ['light', 'dark'] as const) {
+        await knex()('settings')
+          .where({ key: 'preference.shell.theme', scope: 'user', scope_id: String(admin.user.id) })
+          .delete()
+        await knex()('settings').insert({
+          key: 'preference.shell.theme',
+          scope: 'user',
+          scope_id: String(admin.user.id),
+          value: JSON.stringify(theme),
+        })
+        await page.goto('/admin/settings')
+        await page.locator(theme === 'dark' ? 'html.dark' : 'html:not(.dark)').waitFor({
+          state: 'attached',
+        })
+        await page.getByRole('cell', { name: longKey, exact: true }).waitFor()
+        const thumbColor = await tokenStyle(page, 'bg-border', 'backgroundColor')
+        const state = await page.evaluate<{
+          page: { overflow: number; native: string; gutter: number }
+          table: { overflow: number; native: string; gutter: number; plain: number }
+        }>(`(() => {
+          // The native bar's style, and the room a drawn native bar would take.
+          const measure = (element) => ({
+            native: getComputedStyle(element).scrollbarWidth,
+            gutter: element.offsetWidth - element.clientWidth + element.offsetHeight - element.clientHeight,
+          })
+          const viewport = document.querySelector('${region}')
+          const container = document.querySelector('${table}')
+          const tableViewport = container.querySelector(':scope > [data-slot=scroll-area-viewport]')
+          return {
+            page: { overflow: viewport.scrollHeight - viewport.clientHeight, ...measure(viewport) },
+            table: {
+              overflow: tableViewport.scrollWidth - tableViewport.clientWidth,
+              ...measure(tableViewport),
+              plain: [...container.querySelectorAll('*')].filter((element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowX) && element !== tableViewport).length,
+            },
+          }
+        })()`)
+        // R4: the page overflows its region, which draws no native bar.
+        assert.isAbove(state.page.overflow, 0, theme)
+        assert.deepEqual([state.page.native, state.page.gutter], ['none', 0], theme)
+        // R6: the table is wider than its column and scrolls sideways without a native bar.
+        assert.isAbove(state.table.overflow, 0, theme)
+        assert.deepEqual(
+          [state.table.native, state.table.gutter, state.table.plain],
+          ['none', 0, 0],
+          theme
+        )
+        // The bars drawn are the Scroll Area's, in the theme's border colour: the page's at the
+        // inline end (the left in Arabic), the table's along its bottom edge.
+        const pageBar = page.locator(
+          `[data-slot=scroll-area]:has(> ${region}) > [data-slot=scroll-area-scrollbar][data-orientation=vertical]`
+        )
+        const tableBar = page.locator(
+          `${table} [data-slot=scroll-area-scrollbar][data-orientation=horizontal]`
+        )
+        await page.assertVisible(pageBar)
+        await page.assertVisible(tableBar)
+        const regionBox = (await page.locator(region).boundingBox())!
+        const pageBarBox = (await pageBar.boundingBox())!
+        assert.isAtMost(Math.abs(pageBarBox.x - regionBox.x), 1, theme)
+        assert.isBelow(pageBarBox.width, 12, theme)
+        const tableBox = (await page.locator(table).boundingBox())!
+        const tableBarBox = (await tableBar.boundingBox())!
+        assert.isAtMost(
+          Math.abs(tableBarBox.y + tableBarBox.height - (tableBox.y + tableBox.height)),
+          1,
+          theme
+        )
+        assert.deepEqual(
+          await page.evaluate<string[]>(
+            `[...document.querySelectorAll('[data-slot=scroll-area]:has(> ${region}) > [data-slot=scroll-area-scrollbar][data-orientation=vertical] [data-slot=scroll-area-thumb], ${table} [data-slot=scroll-area-scrollbar][data-orientation=horizontal] [data-slot=scroll-area-thumb]')].map((thumb) => getComputedStyle(thumb).backgroundColor)`
+          ),
+          [thumbColor, thumbColor],
+          theme
+        )
+        await page.screenshot({
+          path: join(await screenshotDir(), `page-scroll-settings-${theme}.png`),
+        })
+      }
+
+      // R5: Inertia keeps the page's position and restores it on Back. The page's CSP refuses
+      // waitForFunction's string evaluation, so the wait polls page.evaluate.
+      const scrollTop = () => page.evaluate<number>(`document.querySelector('${region}').scrollTop`)
+      const settle = async (expected: number) => {
+        for (const started = Date.now(); Date.now() - started < 5_000;) {
+          if (Math.abs((await scrollTop()) - expected) <= 1) return
+          await page.waitForTimeout(100)
+        }
+        assert.equal(await scrollTop(), expected)
+      }
+      await page.evaluate(`document.querySelector('${region}').scrollTop = 240`)
+      // Inertia saves scroll regions in the history entry on their scroll events, after a
+      // debounce and through its own queue: Back restores what the entry holds.
+      for (const started = Date.now(); Date.now() - started < 5_000;) {
+        const saved = await page.evaluate<number | null>(
+          'window.history.state?.scrollRegions?.[0]?.top ?? null'
+        )
+        if (saved === 240) break
+        await page.waitForTimeout(100)
+      }
+      assert.equal(
+        await page.evaluate<number | null>('window.history.state?.scrollRegions?.[0]?.top ?? null'),
+        240
+      )
+      await page
+        .getByRole('tablist', { name: /صفحات القسم/ })
+        .getByRole('tab', { name: 'سجل النشاط', exact: true })
+        .click()
+      await page.waitForURL((url) => url.pathname === '/admin/activity')
+      await settle(0)
+      await page.goBack()
+      await page.waitForURL((url) => url.pathname === '/admin/settings')
+      await page.getByRole('cell', { name: longKey, exact: true }).waitFor()
+      await settle(240)
+    } finally {
+      await knex()('settings').where({ key: longKey }).delete()
+    }
   })
 
   test('changing «عند طي القائمة» while the sidebar is collapsed applies the new mode at once (owner decision 20)', async ({

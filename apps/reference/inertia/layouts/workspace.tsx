@@ -113,6 +113,17 @@ function returnsToNotifications(url: string) {
   )
 }
 
+/**
+ * Names the page Scroll Area's viewport, the element that scrolls: Inertia's `scroll-region`
+ * (it saves and restores the position of every such element across visits) and
+ * `data-page-scroll`. shadcn's ScrollArea forwards its props to the root only.
+ */
+function markPageScroll(root: HTMLDivElement | null) {
+  const viewport = root?.querySelector(':scope > [data-slot=scroll-area-viewport]')
+  viewport?.setAttribute('scroll-region', '')
+  viewport?.setAttribute('data-page-scroll', '')
+}
+
 export default function Workspace({ children }: { children: ReactNode }) {
   const preferences = useUiPreferences()
   const { t, dir } = useMessages()
@@ -535,12 +546,16 @@ export default function Workspace({ children }: { children: ReactNode }) {
                 <OccasionBanner className="px-5 pt-4 lg:px-10" />
                 <ImpersonationBar />
               </div>
-              <div
-                // The page's scroll container from the large breakpoint; Inertia keeps and restores
-                // its position across visits (scroll-region).
-                scroll-region=""
-                className="min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto print:overflow-visible"
-                data-page-scroll
+              <ScrollArea
+                // The page's scroll container from the large breakpoint, a shadcn Scroll Area so
+                // its bar is the theme's thin bar at the inline end, never the browser's (#177).
+                // Its viewport is the element that scrolls: Inertia keeps and restores that
+                // position across visits (scroll-region), and `data-page-scroll` names it. Below
+                // the breakpoint and in print the document scrolls, as before.
+                ref={markPageScroll}
+                dir={dir}
+                type="auto"
+                className="min-w-0 lg:min-h-0 lg:flex-1 max-lg:[&>[data-slot=scroll-area-viewport]]:overflow-visible! [&>[data-slot=scroll-area-viewport]>div]:block! print:[&>[data-slot=scroll-area-scrollbar]]:hidden! print:[&>[data-slot=scroll-area-viewport]]:overflow-visible!"
               >
                 <main className="mx-auto max-w-[1440px] p-5 lg:px-10 lg:py-9">
                   <AdminTabPanel>
@@ -566,7 +581,7 @@ export default function Workspace({ children }: { children: ReactNode }) {
                     </AppTabPanel>
                   </AdminTabPanel>
                 </main>
-              </div>
+              </ScrollArea>
             </AppTabs>
           </AdminSectionTabs>
         </div>

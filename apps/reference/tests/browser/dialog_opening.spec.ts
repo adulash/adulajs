@@ -694,7 +694,8 @@ test.group('Dialogs open over the mounted page', (group) => {
           url: '/resources/ui_samples?search=لا-توجد-نتيجة',
           scrolls: false,
         },
-        // From lg up the content region scrolls, and keeps its scrollbar while the dialog is open.
+        // From lg up the content region scrolls inside a Scroll Area (#177), and keeps its
+        // width while the dialog is open.
         {
           name: 'lg, content region scrolls',
           width: 1280,
@@ -715,17 +716,26 @@ test.group('Dialogs open over the mounted page', (group) => {
           scrolls,
           `${name}: the page scrolls`
         )
-        const gutters = await page.evaluate<{ page: number; region: number }>(`(() => {
+        const gutters = await page.evaluate<{
+          page: number
+          region: number
+          overflow: boolean
+        }>(`(() => {
           const region = document.querySelector('[scroll-region]')
           return {
             page: window.innerWidth - document.documentElement.clientWidth,
-            region: region && region.scrollHeight > region.clientHeight ? region.offsetWidth - region.clientWidth : 0,
+            region: region.offsetWidth - region.clientWidth,
+            overflow: region.scrollHeight > region.clientHeight,
           }
         })()`)
         if (scrolls) assert.isAbove(gutters.page, 0, `${name}: the page's scrollbar takes room`)
         else assert.equal(gutters.page, 0, `${name}: the page has no scrollbar`)
-        if (width >= 1024)
-          assert.isAbove(gutters.region, 0, `${name}: the region's scrollbar takes room`)
+        // The region overflows, yet with classic scrollbars it draws no native bar and loses no
+        // width: its bar is the Scroll Area's, laid over its inline edge (#177).
+        if (width >= 1024) {
+          assert.isTrue(gutters.overflow, `${name}: the region scrolls`)
+          assert.equal(gutters.region, 0, `${name}: the region draws no native scrollbar`)
+        }
         await watch()
         await page.getByRole('link', { name: 'إضافة عينة' }).click()
         await page.locator('[role=dialog][data-state=open]').waitFor()

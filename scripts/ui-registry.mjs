@@ -152,6 +152,7 @@ export const UPSTREAM_EDITS = {
   tabs: 'the `wrap` option of TabsList, its overflow Scroll Area and the interface direction (ADR 049, ADR 055)',
   pagination: 'interface text through useMessages for the optional languages (ADR 041)',
   sidebar: 'no Ctrl+B keyboard shortcut and no sidebar_state cookie: the state is the user preference shell.sidebar (ADR 049)',
+  table: 'the container scrolls sideways inside a Scroll Area that follows the interface direction, with scrollArea={false} for the plain container (ADR 055, #177)',
 }
 
 async function prepare({ sourcesOnly }) {
