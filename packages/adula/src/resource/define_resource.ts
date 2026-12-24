@@ -93,6 +93,10 @@ function assertFieldProps(name: string, key: string, field: Field, fields: Recor
     if (raw.format !== undefined && !['email', 'url', 'phone'].includes(String(raw.format)))
       throw new Error(`${context}: format must be email, url or phone`)
   }
+  if (raw.display !== undefined) {
+    if (field.type !== 'integer') throw new Error(`${context}: only integer fields have display`)
+    if (raw.display !== 'plain') throw new Error(`${context}: display must be 'plain'`)
+  }
   if (field.type === 'decimal' || field.type === 'percent') {
     const { precision, scale } = decimalShape(field)
     if (!Number.isSafeInteger(precision) || precision < 1 || precision > 1000)

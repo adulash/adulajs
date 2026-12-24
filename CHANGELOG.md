@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Integer fields can declare `display: 'plain'` to show an identifier such as a
+  registration number as written, 12345 rather than 12,345, in lists, record details,
+  filter chips and printed templates (#112). Integer fields without it keep their digit
+  grouping, and `defineResource` refuses `display` on any other type or with another value.
+  Systems created earlier update `field_values` and `resource-value` through `adula:ui`.
+
 * The browser test that a record page visited directly stays still once loaded now runs with
   the CPU slowed three times and starts measuring once the deferred sections (line items,
   related records and activity) are on screen rather than when their response arrives, so a

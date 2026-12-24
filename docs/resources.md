@@ -112,7 +112,7 @@ below and is exercised by `apps/reference/tests/functional/field_types.spec.ts`.
 | `email` | varchar(254) | trimmed, lower-case address | `min`, `max`, `pattern` | equality (normalized) |
 | `phone` | varchar(32) | `+?digits`, 7 to 15 digits, e.g. `+966551234567`; input may contain spaces, `-`, `.`, `()` and Arabic-Indic digits | `min`, `max`, `pattern` | equality (normalized) |
 | `url` | varchar(2048) | absolute `http://` or `https://` URL; `javascript:`, `data:` and relative URLs are refused | `min`, `max`, `pattern` | equality |
-| `integer` | integer | number | `min`, `max` | equality |
+| `integer` | integer | number | `min`, `max`, `display: 'plain'` (shown without digit grouping: 12345, not 12,345) | equality |
 | `money` | bigint | integer string of minor units, e.g. `"150000"` | `min`, `max` in minor units (string or safe integer) | equality |
 | `decimal` | numeric(precision, scale) | decimal string with exactly `scale` digits, e.g. `"12.50"`; numbers and shorter strings are accepted and normalized. A JSON number of magnitude `Number.MAX_SAFE_INTEGER` or more, or with more than 15 significant digits, is refused (422 `unsafeNumber`): send such values as strings | `precision` (default 18, 1 to 1000), `scale` (default 2, 0 to precision), `min`, `max` | equality |
 | `percent` | numeric(precision, scale) | like decimal; `"12.50"` means 12.5 % | as decimal, defaults precision 7 and scale 2 | equality |

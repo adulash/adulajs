@@ -174,8 +174,18 @@ export type Field = {
      * `url`: an absolute http(s) URL. `phone`: `+?digits`, 7 to 15 digits.
      */
     | ({ type: 'text' | 'email' | 'url' | 'phone' } & TextConstraints)
-    /** `integer`: a whole number. `money`: an integer string of minor units (bigint). */
-    | ({ type: 'integer' | 'money' } & NumberConstraints)
+    /** A whole number. */
+    | ({
+        type: 'integer'
+        /**
+         * How lists, record details and filters show the value: `'plain'` shows the bare
+         * digits (12345) for identifiers such as registration numbers; without it the value
+         * is grouped (12,345).
+         */
+        display?: 'plain'
+      } & NumberConstraints)
+    /** An integer string of minor units (bigint). */
+    | ({ type: 'money' } & NumberConstraints)
     /** A fixed-point number; for `percent`, '12.50' means 12.5 %. */
     | ({
         /** numeric(precision, scale); the wire value is a decimal string with `scale` digits. */

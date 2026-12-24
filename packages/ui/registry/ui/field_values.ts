@@ -71,6 +71,20 @@ export function decimalDisplay(value: unknown, scale: number, language = 'ar') {
   return format.format(String(value) as unknown as number)
 }
 
+const integerGrouping = new Intl.NumberFormat('ar-u-nu-latn')
+
+/**
+ * A stored integer as people read it: grouped with Latin digits («12,345»), or the bare
+ * digits («12345») for an integer field declaring `display: 'plain'`, such as a
+ * registration number (#112).
+ */
+export function integerDisplay(field: ResourceField, value: unknown) {
+  if (typeof value !== 'number') return String(value)
+  return field.type === 'integer' && field.display === 'plain'
+    ? String(value)
+    : integerGrouping.format(value)
+}
+
 /** Multi-value controls keep a JSON array of strings in the string form state. */
 export function listValue(raw: string): string[] {
   if (!raw) return []

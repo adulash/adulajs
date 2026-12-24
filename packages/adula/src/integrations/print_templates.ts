@@ -451,6 +451,9 @@ export function formatDate(value: JsonValue, type: string, format: Formatting) {
 
 function formatNumber(field: Field, value: JsonValue, format: Formatting) {
   if (field.type === 'money') return formatMoney(value, format.digits)
+  // A registration number or similar identifier prints as written (#112).
+  if (field.type === 'integer' && field.display === 'plain')
+    return withDigits(String(value), format.digits)
   const text = groupNumber(String(value), format.digits)
   return field.type === 'percent' ? `${text}%` : text
 }
