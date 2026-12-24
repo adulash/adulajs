@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* The workspace page and wide tables no longer show the browser's native scrollbars (#177).
+  From the large breakpoint the page area is a shadcn Scroll Area whose viewport is Inertia's
+  `scroll-region` (and `[data-page-scroll]`), so its thin bar uses the theme's colours, stays
+  at the inline end and Inertia still restores the position on Back. shadcn `Table` wraps its
+  container in a horizontal Scroll Area by default; `scrollArea={false}` keeps the plain
+  `overflow-x-auto` container, which `data-table` uses. ADR 055's exceptions are updated.
+  Systems created earlier update `table` and `data-table` through `adula:ui` (`table` now
+  depends on `scroll-area` and `messages`) and copy `inertia/layouts/workspace.tsx` from a
+  new system.
+
 * The browser test that a record page visited directly stays still once loaded now runs with
   the CPU slowed three times and starts measuring once the deferred sections (line items,
   related records and activity) are on screen rather than when their response arrives, so a
