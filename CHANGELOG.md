@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* The browser test that Back restores the page's scroll position (#177) presses Back only after
+  the visit has finished and Inertia's debounced scroll save has run, so a fast Back no longer
+  lets the previous page's save overwrite the restored entry on a slow runner.
+
 * The workspace page and wide tables no longer show the browser's native scrollbars (#177).
   From the large breakpoint the page area is a shadcn Scroll Area whose viewport is Inertia's
   `scroll-region` (and `[data-page-scroll]`), so its thin bar uses the theme's colours, stays
