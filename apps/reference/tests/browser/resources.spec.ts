@@ -1116,6 +1116,12 @@ test.group('Generic resource browser acceptance', (group) => {
         assert.isAtLeast(await page.locator('tbody tr[aria-rowindex]').count(), 10, theme)
         // The columns do not fit at this width (#109): the list scrolls sideways.
         await page.locator('[data-slot="table-scroll"][data-overflowing]').waitFor()
+        // Radix shows a type="auto" bar once it has measured the overflow, a moment later.
+        await page.assertVisible(
+          page.locator(
+            '[data-slot="table-scroll"] [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]'
+          )
+        )
         const state = await page.evaluate<{
           overflow: number
           native: string
@@ -1155,11 +1161,6 @@ test.group('Generic resource browser acceptance', (group) => {
         // No native bar: the viewport turns it off and takes no room for one.
         assert.deepEqual([state.native, state.gutter, state.nativeScrollers], ['none', 0, 0], theme)
         // The drawn bar is the Scroll Area's, in the theme's border colour.
-        await page.assertVisible(
-          page.locator(
-            '[data-slot="table-scroll"] [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]'
-          )
-        )
         assert.equal(state.thumb, state.border, theme)
         // #109 kept: one vertical scroll bar (the page's) and the page never scrolls sideways.
         assert.equal(state.innerScrollers, 0, theme)
