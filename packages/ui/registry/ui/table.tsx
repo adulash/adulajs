@@ -7,7 +7,8 @@ import { ScrollArea, ScrollBar } from "~/components/ui/scroll-area"
 // AdulaJS: a table wider than its column scrolls sideways inside a shadcn Scroll Area, so it
 // draws the theme's thin bar instead of the browser's native one (ADR 055, #177). The bar shows
 // while the table overflows. `scrollArea={false}` keeps shadcn's plain container for a table
-// whose parent handles the overflow itself (the main list keeps it visible for its sticky header).
+// whose parent handles the overflow itself. The main list keeps the Scroll Area and leaves its
+// viewport visible while the columns fit, so its sticky header follows the page.
 function Table({
   className,
   scrollArea = true,

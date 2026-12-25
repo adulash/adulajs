@@ -58,9 +58,12 @@ each deviation spread.
 - The main list (`data-table`), the inbound webhooks log, record collaboration, the child
   tables of record fields and record details, and the print templates, mail templates,
   webhooks and workflows administration tables use shadcn Table. In the list, the table's
-  own container is kept visible so the sticky header sticks to the page's scroller; the list
-  scrolls sideways only when its columns do not fit (#109), and virtualisation and column
-  preferences are unchanged.
+  Scroll Area viewport is kept visible while the columns fit, so the sticky header sticks to
+  the page's scroller; the list scrolls sideways only when its columns do not fit (#109), and
+  then inside that Scroll Area with the theme's thin bar, its actions column pinned to the
+  viewport's inline end with its shadow (#177). A scroller on one axis is one on both, so
+  while the columns overflow the header sticks to the viewport, not the page, as it did with
+  the earlier `overflow-x-auto` wrapper. Virtualisation and column preferences are unchanged.
 - The sidebar, the long dialog body, the administration tab row, the page and shadcn Table
   scroll inside shadcn Scroll Area: on hover in the sidebar, always shown in long dialogs
   (`type="always"`, so the reader sees there is more below), with its bar hidden in the tab
@@ -77,8 +80,8 @@ each deviation spread.
   and in print the viewport is left visible and the document scrolls, as before.
 - shadcn Table's container is a horizontal Scroll Area (`data-slot="table-container"`), so a
   table wider than its column draws the theme's thin bar instead of the browser's.
-  `scrollArea={false}` keeps shadcn's plain `overflow-x-auto` container; the main list uses
-  it, since it keeps that container visible for its sticky header (above).
+  `scrollArea={false}` keeps shadcn's plain `overflow-x-auto` container for a parent that
+  handles the overflow itself.
 - user-avatar composes shadcn Avatar (`data-slot="avatar"`, plus `data-user-avatar`),
   confirm-action composes shadcn Alert Dialog (`role="alertdialog"`, answered only by its two
   buttons), and the overview customisation dialog uses Label. Their public props are
@@ -86,9 +89,9 @@ each deviation spread.
 
 ### Exceptions
 
-- Plain `overflow-x-auto` around other wide content (code blocks, the main list's own
-  sideways scroller while its columns do not fit, #109) is still browser scrolling; nothing
-  styles those bars. The page and shadcn Table no longer are (#177).
+- Plain `overflow-x-auto` around other wide content (code blocks) is still browser
+  scrolling; nothing styles those bars. The page, shadcn Table and the main list no longer
+  are (#177).
 - Hidden file inputs in `file-input` and the two file fields of `resource-field`: only a
   native file input opens the browser's file chooser; a shadcn Button opens it.
 - The sign-out entry of the account menu is a submit button inside `DropdownMenuItem

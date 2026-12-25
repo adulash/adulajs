@@ -887,13 +887,17 @@ const DataTableBody = memo(function DataTableBody({
           data-slot="table-scroll"
           data-overflowing={overflowing ? '' : undefined}
           // No scroller of its own: horizontal scrolling only when the columns do not fit (#109).
-          // shadcn Table's container scrolls sideways too, which would hold the sticky header
-          // inside it; it stays visible so the header sticks to the page's scroller (ADR 055).
-          className={`[&>[data-slot=table-container]]:overflow-visible ${overflowing ? 'overflow-x-auto' : ''}`}
+          // Table's Scroll Area viewport stays visible while they fit, so the header sticks to
+          // the page's scroller; once they overflow it scrolls sideways with the theme's thin
+          // bar instead of the browser's (ADR 055, #177), and the actions column pins to it.
+          className={
+            overflowing
+              ? undefined
+              : '[&>[data-slot=table-container]>[data-slot=scroll-area-viewport]]:overflow-visible!'
+          }
         >
           <Table
             ref={tableElement}
-            scrollArea={false}
             className="text-start"
             aria-rowcount={rows.length + 1}
             aria-label={resource.label}
