@@ -134,12 +134,20 @@ test.group('Scope from the narrowest optional parent (#132)', (group) => {
       missing.messages.map((entry) => entry.field),
       ['siteId']
     )
+    // A record placed at the root while there was one root.
+    const rooted = await service.save('scope_visits', admin, { note: 'rooted' })
+    assert.equal(rooted.orgUnitId, 1)
     // Several roots: the root is not guessed.
     await db('org_units').insert({ id: 90, name: 'Other', type: 'root', path: '90' })
     try {
       const several = await failure(service.save('scope_visits', admin, { note: 'none' }))
       assert.equal(several.status, 422)
       assert.equal(several.code, 'E_SCOPE_ROOT')
+      assert.include(several.message, 'أكثر من وحدة جذر')
+      // An update that still names no parent keeps the stored unit (#130).
+      const kept = await service.save('scope_visits', admin, { note: 'kept' }, Number(rooted.id))
+      assert.equal(kept.orgUnitId, 1)
+      assert.equal(await stored(rooted.id), 1)
       // A parent still decides with several roots.
       const area = await areaIn(3)
       const placed = await service.save('scope_visits', admin, { areaId: area.id })
@@ -147,6 +155,24 @@ test.group('Scope from the narrowest optional parent (#132)', (group) => {
     } finally {
       await db('org_units').where('id', 90).delete()
     }
+    // No root at all (unit 1 made a child inside a rolled-back transaction): no unit to take.
+    const none = await db
+      .transaction(async (trx) => {
+        await trx('org_units').where('id', 1).update({ parent_id: 2 })
+        const answer = await failure(
+          service.systemSave('scope_visits', { note: 'none' }, undefined, {
+            actorId: admin.id,
+            trx,
+          })
+        )
+        throw Object.assign(new Error('rollback'), { answer })
+      })
+      .catch((error: { answer?: Awaited<ReturnType<typeof failure>> }) => error.answer!)
+    assert.equal(none.status, 422)
+    assert.equal(none.code, 'E_SCOPE_ROOT')
+    assert.include(none.message, 'لا توجد وحدة جذر')
+    const restored = await db('org_units').where('id', 1).first('parent_id')
+    assert.isNull(restored.parent_id)
     const before = await db('scope_visits').count<{ count: string }[]>('* as count')
     const single = await service.save('scope_visits', admin, { note: 'one root' })
     assert.equal(single.orgUnitId, 1)
