@@ -1982,7 +1982,7 @@
     },
     "RoleDetail": {
       "kind": "TypeAliasDeclaration",
-      "type": "Omit<RoleSummary, \"rules\"> & { rules: RoleRule[]; }"
+      "type": "Omit<RoleSummary, \"rules\"> & { rules: RoleRule[]; warnings: { resource: string; resourceLabel: string; field: string; parent: string; parentLabel: string; }[]; }"
     },
     "RoleHolders": {
       "kind": "ClassDeclaration",
