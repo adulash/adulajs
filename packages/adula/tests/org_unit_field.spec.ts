@@ -227,6 +227,58 @@ test.group('The orgUnit field type (ADR 057 §4)', (group) => {
     assert.include(messages[0], 'لا توجد وحدة بهذا الرمز')
   })
 
+  test("with orgUnitCode unique 'type' only a single-type orgUnit field imports by code", async ({
+    assert,
+  }) => {
+    // A code unique per type names one unit only when the field allows exactly one type.
+    const places = defineResource({
+      name: 'unit_code_type_places',
+      label: label('الأماكن'),
+      recordLabel: label('مكان'),
+      scoped: true,
+      fields: {
+        notes: { type: 'string', label: label('ملاحظات') },
+        facility: { type: 'orgUnit', types: ['facility'], label: label('المنشأة') },
+        place: { type: 'orgUnit', types: ['unit', 'facility'], label: label('المكان') },
+        anywhere: { type: 'orgUnit', label: label('أي وحدة') },
+      },
+      list: ['notes'],
+      form: ['notes', 'facility', 'place', 'anywhere'],
+      show: ['notes'],
+      actions: ['view', 'create', 'update', 'delete'],
+    })
+    const placesActor: Actor = {
+      ...branchA,
+      rules: [{ subject: 'unit_code_type_places', action: ['view', 'create', 'update'] }],
+    }
+    const loader = { load: async () => placesActor }
+    const keys = (scoped: ResourceRegistry) =>
+      new ImportBatches(db, scoped, new ResourceService(db, scoped), loader)
+        .targets('unit_code_type_places', placesActor)
+        .map((target) => target.key)
+        .filter((key) => key !== 'orgUnitId')
+    const perType = new ResourceRegistry().register([
+      { ...organization([places]), orgUnitCode: { unique: 'type' } },
+    ])
+    const perSystem = new ResourceRegistry().register([organization([places])])
+    assert.deepEqual(keys(perType), ['notes', 'facility'])
+    assert.deepEqual(keys(perSystem), ['notes', 'facility', 'place', 'anywhere'])
+
+    // A mapping that names a refused column is refused at start.
+    await createResourceTable(db, places)
+    const imports = new ImportBatches(db, perType, new ResourceService(db, perType), loader)
+    const batch = await imports.create('unit_code_type_places', placesActor, {
+      fileName: 'places.csv',
+      content: 'ملاحظات,المكان\nأولى,FA\n',
+    })
+    assert.deepEqual(batch.mapping, { 0: 'notes' })
+    const refused = await failure(() =>
+      imports.start(batch.id, placesActor, { 0: 'notes', 1: 'place' })
+    )
+    assert.equal(refused.status, 422)
+    assert.equal(refused.code, 'E_IMPORT_MAPPING')
+  })
+
   test('a referenced unit is neither deleted nor retyped to a type the field refuses', async ({
     assert,
   }) => {

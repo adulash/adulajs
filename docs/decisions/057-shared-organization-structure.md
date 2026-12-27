@@ -366,3 +366,23 @@ verbatim: «١ب، ٢ب».
 * **2b:** the second factor that the system requires of administrators is required of
   anyone holding a structural action deployment-wide, not of administrators only. A grant at
   a unit is not deployment-wide and is not asked.
+
+## Implementation notes (2026-12-27)
+
+Differences between the text above and the implementation (PRs #255 to #279), recorded after
+an audit against the code. They change no decision.
+
+* **The unit page** is `/admin/org-units/:id` (`apps/reference/start/routes.ts`, the
+  `org-units/:id` route of the structure group under the `admin` prefix), not
+  `/org-units/:id` as §2 says. It sits beside the structure screen at `/admin/org-units`.
+* **Import of an `orgUnit` field with `orgUnitCode.unique: 'type'`** (§4): the rule "the
+  field must name exactly one type" is enforced when the import targets are built
+  (`ImportBatches.targets`, `src/integrations/imports.ts`). A field with no `types` or with
+  more than one type is left out of the importable columns, so the file's column is never
+  mapped to it, and a mapping that names it is refused at start (`422 E_IMPORT_MAPPING`).
+  With the `'system'` scope every `orgUnit` field imports by code. Covered by
+  `packages/adula/tests/org_unit_field.spec.ts`.
+* **Upgrade test** (Tests, last item): `scripts/test-upgrade.mjs` writes a tree with
+  free-text types on the baseline and asserts after the upgrade that the types and paths are
+  unchanged, `org_units.code` exists and is null for those units, and doctor reports
+  `PASS org.types` with its note that no module declares `orgUnitTypes`.
