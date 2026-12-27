@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* The reference application takes a saved view's audience over HTTP (#147, ADR 065):
+  `POST /resources/:resource/views` accepts an optional `audience` of role and unit ids
+  (left out, it keeps a shared view's stored audience; null clears it), and
+  `GET /resources/:resource/views/audience` returns the roles and units the actor may name,
+  each unit with the names of its path, or 403 without the `share` action. A malformed or
+  out-of-scope audience answers 422 `E_VIEW_AUDIENCE`.
+
 * A shared saved view can name an audience of roles and units (#147, ADR 065): it then
   reaches only its author and readers who hold one of the roles and belong to one of the
   units or a unit below them. `SavedViews.audienceOptions` offers the roles and units within
