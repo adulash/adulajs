@@ -173,6 +173,61 @@ export async function createSavedViewsSchema(db: Knex) {
   })
 }
 
+/** Subjects of the role matrix that are not resources and never take `share`. */
+const SHARE_EXCLUDED_SUBJECTS = ['core.users', 'core.ai', 'core.org_units']
+
+/**
+ * A shared saved view reaches an audience (#147, ADR 065): `audience_roles` and
+ * `audience_units` hold role and unit ids, and null means no limit on that dimension.
+ * Arrays and not join tables, so deleting a role or unit can never cascade a row away and
+ * widen a view: an id that no longer exists simply matches nobody.
+ *
+ * Publishing a view becomes its own `share` action. So that nobody gains or loses the right
+ * on upgrade, every role holding an allowed `update` or `manage` on a subject receives
+ * `share` there (with the same conditions; the unit comes from the role's assignments), and
+ * every unconditional, field-less `update` denial is copied as a `share` denial.
+ */
+export async function createSavedViewAudiencesSchema(db: Knex) {
+  await db.transaction(async (trx) => {
+    await trx.schema.alterTable('saved_views', (t) => {
+      t.specificType('audience_roles', 'integer[]').nullable()
+      t.specificType('audience_units', 'integer[]').nullable()
+    })
+    // One `share` per role and subject: an unconditional source rule is preferred, since
+    // the right to share is checked on the resource and not on a record.
+    await trx.raw(
+      `INSERT INTO role_rules (role_id, subject, action, conditions, fields, inverted)
+       SELECT DISTINCT ON (r.role_id, r.subject) r.role_id, r.subject, 'share', r.conditions, NULL, false
+       FROM role_rules r
+       WHERE r.action IN ('update', 'manage') AND r.inverted = false
+         AND r.subject <> ALL (?::text[])
+         AND NOT EXISTS (
+           SELECT 1 FROM role_rules s
+           WHERE s.role_id = r.role_id AND s.subject = r.subject
+             AND s.action = 'share' AND s.inverted = false
+         )
+       ORDER BY r.role_id, r.subject, (r.conditions IS NOT NULL), r.id`,
+      [SHARE_EXCLUDED_SUBJECTS]
+    )
+    // A denial with conditions or fields never refused sharing (the check names no record
+    // and no field), so only the unconditional, field-less ones carry over.
+    await trx.raw(
+      `INSERT INTO role_rules (role_id, subject, action, conditions, fields, inverted)
+       SELECT DISTINCT r.role_id, r.subject, 'share', NULL::jsonb, NULL::jsonb, true
+       FROM role_rules r
+       WHERE r.action = 'update' AND r.inverted = true
+         AND r.conditions IS NULL AND r.fields IS NULL
+         AND r.subject <> ALL (?::text[])
+         AND NOT EXISTS (
+           SELECT 1 FROM role_rules s
+           WHERE s.role_id = r.role_id AND s.subject = r.subject
+             AND s.action = 'share' AND s.inverted = true
+         )`,
+      [SHARE_EXCLUDED_SUBJECTS]
+    )
+  })
+}
+
 /** The definition parts that decide a resource table (what create-migrations embed). */
 export type ResourceTableDefinition = Pick<
   Resource,

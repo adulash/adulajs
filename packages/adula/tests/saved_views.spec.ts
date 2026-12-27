@@ -183,7 +183,7 @@ test.group('Saved views', (group) => {
     assert.deepEqual(await names(admin), ['المفتوحة', 'بحث', 'حسب الإجمالي'].sort())
   })
 
-  test('sharing a view requires the right to update the resource', async ({ assert }) => {
+  test('sharing a view requires the share action on the resource', async ({ assert }) => {
     await seedActor(viewer())
     const refused = await failure(() =>
       views().save('orders', viewer(), { name: 'للجميع', query: {}, shared: true })
@@ -200,14 +200,20 @@ test.group('Saved views', (group) => {
     assert.equal(promoted.code, 'E_FORBIDDEN')
     const kept = await db('saved_views').where({ user_id: 4 }).first()
     assert.isFalse(kept.shared)
-    const shared = await views().save('orders', reader, { name: 'للفريق', query: {}, shared: true })
+    // The right to update records no longer publishes a view (ADR 065): share does.
+    const updating = await failure(() =>
+      views().save('orders', reader, { name: 'للفريق', query: {}, shared: true })
+    )
+    assert.equal(updating.code, 'E_FORBIDDEN')
+    const sharer = { ...reader, rules: [...reader.rules, { subject: 'orders', action: 'share' }] }
+    const shared = await views().save('orders', sharer, { name: 'للفريق', query: {}, shared: true })
     assert.isTrue(shared.shared)
   })
 
   test('views shared by an author who may no longer share them stay with their author', async ({
     assert,
   }) => {
-    // Published by user 2 (no stored role) before sharing required update.
+    // Published by user 2 (no stored role, so no share) before sharing required it.
     await db('saved_views').insert({
       user_id: 2,
       resource: 'orders',

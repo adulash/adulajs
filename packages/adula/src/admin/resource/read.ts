@@ -15,6 +15,7 @@ import { accessibleBy } from '../../auth/sql.js'
 import { fromRow, serialize } from '../contracts.js'
 import { AdulaError, assertFeature, notFound } from '../errors.js'
 import { avatarUrlFor, avatarVersionColumn } from '../../core/user_avatars.js'
+import { offersShare, SHARE_ACTION } from '../../core/roles.js'
 import { formatTitle, titleFields } from '../record_title.js'
 import { labelText } from '../../languages/catalog.js'
 import type {
@@ -244,6 +245,7 @@ export function describe(ctx: ResourceContext, name: string, actor: Actor): Reso
     trash: resource.actions.includes('delete') && ability.can('delete', name),
     exportable: hasFeature(resource, 'export'),
     features: featuresOf(resource),
+    canShareViews: offersShare(resource) && ability.can(SHARE_ACTION, name),
     bulk: (['delete', 'submit', 'cancel', 'update'] as const).some(
       (action) => resource.actions.includes(action) && ability.can(action, name)
     ),

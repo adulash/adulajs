@@ -74,6 +74,12 @@ export type ResourceDescription = {
   trash?: boolean
   /** The list can be exported as CSV through GET …/export (ADR 046). */
   exportable?: boolean
+  /**
+   * Whether the actor may publish a saved view to colleagues: the resource offers saved
+   * views and the actor holds `share` on it (#147, ADR 065). The list offers the shared
+   * option only when true. Optional for compatibility with descriptions built by older code.
+   */
+  canShareViews?: boolean
   /** Whether GET …/bulk may offer any action to this actor; the list decides each action. */
   bulk?: boolean
   /**

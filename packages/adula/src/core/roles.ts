@@ -13,6 +13,7 @@ import { AdulaError } from '../admin/errors.js'
 import { logActivity } from './activity.js'
 import { STRUCTURE_ACTIONS, STRUCTURE_SUBJECT } from './org_structure.js'
 import { administrationGuard } from './administration_guard.js'
+import { hasFeature } from '../resource/features.js'
 
 export type RoleSummary = {
   id: number
@@ -63,6 +64,13 @@ export type RoleMatrix = { actions: string[]; subjects: MatrixSubject[] }
 const RESOURCE = 'core.roles'
 const ACTION_ORDER: Action[] = ['view', 'create', 'update', 'delete', 'submit', 'cancel', 'amend']
 export const ALL_SUBJECT_LABEL: Label = { ar: 'كل الكيانات', en: 'All resources' }
+/** Publishing a saved view to colleagues (#147, ADR 065). */
+export const SHARE_ACTION = 'share'
+
+/** A resource takes `share` while it offers saved views (ADR 063, ADR 065). */
+export function offersShare(resource: Resource) {
+  return resource.actions.includes('view') && hasFeature(resource, 'savedViews')
+}
 
 function standardConditionFields(resource: Resource): MatrixField[] {
   const field = (key: string, ar: string, en: string): MatrixField => ({
@@ -317,12 +325,12 @@ export class RolesAdmin {
     // `delete` already sit there when any resource declares them.
     const structural = STRUCTURE_ACTIONS.filter((action) => !union.includes(action as Action))
     return {
-      actions: [...union, ...structural, 'invite', 'use', 'manage'],
+      actions: [...union, SHARE_ACTION, ...structural, 'invite', 'use', 'manage'],
       subjects: [
         {
           name: 'all',
           label: ALL_SUBJECT_LABEL,
-          actions: [...union, 'invite', 'use', 'manage'],
+          actions: [...union, SHARE_ACTION, 'invite', 'use', 'manage'],
           fields: [],
           conditionFields: [],
         },
@@ -355,7 +363,11 @@ export class RolesAdmin {
           return {
             name: resource.name,
             label: resource.label,
-            actions: [...ACTION_ORDER.filter((a) => resource.actions.includes(a)), 'manage'],
+            actions: [
+              ...ACTION_ORDER.filter((a) => resource.actions.includes(a)),
+              ...(offersShare(resource) ? [SHARE_ACTION] : []),
+              'manage',
+            ],
             fields,
             conditionFields: [
               ...standardConditionFields(resource),
@@ -528,14 +540,15 @@ export class RolesAdmin {
           : subject === STRUCTURE_SUBJECT
             ? [...STRUCTURE_ACTIONS, 'manage']
             : resource
-              ? [...resource.actions, 'manage']
+              ? [...resource.actions, ...(offersShare(resource) ? [SHARE_ACTION] : []), 'manage']
               : [
                   ...new Set(this.registry.all().flatMap((r) => [...r.actions])),
+                  SHARE_ACTION,
                   'invite',
                   'use',
                   'manage',
                 ]
-    if (!allowed.includes(action as Action))
+    if (!allowed.includes(action))
       throw new AdulaError(422, 'E_RULE_ACTION', 'الإجراء غير متاح لهذا الكيان')
     const inverted = Boolean(input.inverted)
     let conditions: Conditions | null = null
@@ -646,6 +659,9 @@ export class RolesAdmin {
     ) {
       if (!resource)
         throw new AdulaError(422, 'E_RULE_FIELDS', 'قائمة الحقول تتطلب اختيار كيان محدد')
+      // Sharing publishes a whole view and names no field.
+      if (action === SHARE_ACTION)
+        throw new AdulaError(422, 'E_RULE_FIELDS', 'مشاركة العروض لا تقبل قائمة حقول')
       if (!Array.isArray(input.fields) || !input.fields.every((f) => typeof f === 'string'))
         throw new AdulaError(422, 'E_RULE_FIELDS', 'قائمة الحقول غير صالحة')
       for (const field of input.fields)
