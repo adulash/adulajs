@@ -7,6 +7,13 @@
   the message after saving or removing a rule carries the same warning, and the warning
   goes once the parent is granted. `GET /admin/roles/:id` returns `warnings`, and so does
   each rule write as JSON.
+* The reference application takes a saved view's audience over HTTP (#147, ADR 065):
+  `POST /resources/:resource/views` accepts an optional `audience` of role and unit ids
+  (left out, it keeps a shared view's stored audience; null clears it), and
+  `GET /resources/:resource/views/audience` returns the roles and units the actor may name,
+  each unit with the names of its path, or 403 without the `share` action. A malformed or
+  out-of-scope audience answers 422 `E_VIEW_AUDIENCE`.
+
 * `RolesAdmin.get` returns `warnings` (#149): every scope-inheriting resource the role may
   create or update without any view rule on a parent named by `scope.from` or `scope.or`,
   with the child, the parent field, the parent resource and their Arabic labels. The doctor,
