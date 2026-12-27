@@ -36,6 +36,7 @@ export const ACTION_LABELS: Record<string, string> = {
   submit: 'اعتماد',
   cancel: 'إلغاء',
   amend: 'تعديل معتمد',
+  share: 'مشاركة العروض',
   manage: 'إدارة كاملة',
   invite: 'دعوة مستخدم',
   use: 'استخدام',

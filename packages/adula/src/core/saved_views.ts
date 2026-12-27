@@ -184,11 +184,17 @@ export class SavedViews {
     // Publishing a view into colleagues' lists takes the `share` action on the resource.
     if (shared && !canShareViews(resource, ability))
       throw new AdulaError(403, 'E_FORBIDDEN', 'مشاركة العرض تتطلب صلاحية المشاركة في هذا الكيان')
-    // A private view has no audience; a shared one names only what the author may offer.
-    const audience = shared ? await this.audience(actor, input.audience) : null
     const existing = await this.db('saved_views')
       .where({ user_id: actor.id, resource: resource.name, name: label })
-      .first('id', 'shared')
+      .first('id', 'shared', 'audience_roles', 'audience_units')
+    // A private view has no audience; a shared one names only what the author may offer.
+    // Re-saving a shared view without `audience` keeps the stored one, so leaving it out
+    // never opens the view to everybody; null or empty lists clear it.
+    const audience = !shared
+      ? null
+      : input.audience === undefined && existing?.shared
+        ? this.storedAudience(existing)
+        : await this.audience(actor, input.audience)
     if (shared && !existing?.shared) {
       const [{ count }] = await this.db('saved_views')
         .where({ resource: resource.name, shared: true })

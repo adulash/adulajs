@@ -174,6 +174,31 @@ test.group('Saved view audiences', (group) => {
     assert.deepEqual(await reach('وحدة محذوفة'), [])
   })
 
+  test('re-saving a shared view without an audience keeps the stored one', async ({ assert }) => {
+    const save = (audience?: unknown) =>
+      views().save('orders', admin, {
+        name: 'للكتبة',
+        query: {},
+        shared: true,
+        ...(audience === undefined ? {} : { audience }),
+      })
+    await save({ roles: [roleIds.clerk] })
+    const kept = await save()
+    assert.deepEqual(kept.audience, { roles: [roleIds.clerk], units: null })
+    assert.deepEqual(await reach('للكتبة'), ['clerk', 'childClerk'])
+    // Null or empty lists clear it explicitly.
+    const cleared = await save({ roles: [], units: [] })
+    assert.isNull(cleared.audience)
+    assert.deepEqual(await reach('للكتبة'), ['clerk', 'auditor', 'childClerk', 'plain'])
+    await save({ units: [3] })
+    const nulled = await save(null)
+    assert.isNull(nulled.audience)
+    // A private view saved as shared again starts without an audience.
+    await views().save('orders', admin, { name: 'للكتبة', query: {} })
+    const again = await save()
+    assert.isNull(again.audience)
+  })
+
   test('audience options follow the author organization scope', async ({ assert }) => {
     const wide = await views().audienceOptions('orders', admin)
     assert.deepEqual(
@@ -332,6 +357,17 @@ test.group('Saved view audiences: the share action', (group) => {
       await refused({ subject: 'sv_open', action: 'share', fields: ['title'] }),
       'E_RULE_FIELDS'
     )
+    // Sharing is checked on the resource, never on a record: conditions would mean nothing.
+    for (const inverted of [false, true])
+      assert.equal(
+        await refused({
+          subject: 'sv_open',
+          action: 'share',
+          inverted,
+          conditions: { title: 'x' },
+        }),
+        'E_RULE_CONDITIONS'
+      )
     // Module default roles are validated the same way.
     const result = await roles.ensureDefaults(1, [
       { key: 'sv_sharer', name: 'ناشر', rules: [{ subject: 'sv_open', action: 'share' }] },
@@ -346,6 +382,15 @@ test.group('Saved view audiences: the share action', (group) => {
     )
   })
 })
+
+/** A JSON null stored in a jsonb column (`'null'::jsonb`), not an SQL NULL. */
+const JSON_NULL = 'json-null'
+const stored = (value: unknown) =>
+  value === JSON_NULL ? db.raw("'null'::jsonb") : JSON.stringify(value)
+const roleUnitRules = [
+  { subject: 'orders', action: 'update', conditions: { orgUnitId: '$role.unit' } },
+  { subject: 'orders', action: 'update', conditions: { status: 'open' } },
+]
 
 test.group('Saved view audiences: the upgrade backfill', (group) => {
   group.setup(async () => {
@@ -388,8 +433,29 @@ test.group('Saved view audiences: the upgrade backfill', (group) => {
       ],
       // Assigned at unit A: shares orders there, like it updated them.
       unitUpdater: [{ subject: 'orders', action: 'update' }],
+      // A JSON null in conditions or fields is no condition and no field list for ActorStore:
+      // these denials refused updating, so they must refuse sharing.
+      nullConditionsDenied: [
+        { subject: 'all', action: 'update' },
+        { subject: 'orders', action: 'update', inverted: true, conditions: JSON_NULL },
+      ],
+      nullFieldsDenied: [
+        { subject: 'all', action: 'update' },
+        { subject: 'orders', action: 'update', inverted: true, fields: JSON_NULL },
+      ],
+      // An allow with a JSON null is unconditional and copied as such.
+      nullConditionsAllowed: [{ subject: 'orders', action: 'update', conditions: JSON_NULL }],
+      // ActorStore drops a '$role.unit' rule that cannot apply; the second allow still grants
+      // update, so its own share copy must exist, deployment-wide and at a unit.
+      roleUnitWide: roleUnitRules,
+      roleUnitAtUnit: roleUnitRules,
+      // Identical sources give one share.
+      twice: [
+        { subject: 'orders', action: 'update' },
+        { subject: 'orders', action: 'manage' },
+      ],
     }
-    let userId = 20
+    let userId = 40
     const users: Record<string, number> = {}
     for (const [name, list] of Object.entries(rules)) {
       roles[name] = await role(name)
@@ -397,8 +463,8 @@ test.group('Saved view audiences: the upgrade backfill', (group) => {
         list.map((rule) => ({
           role_id: roles[name],
           ...rule,
-          ...(rule.conditions ? { conditions: JSON.stringify(rule.conditions) } : {}),
-          ...(rule.fields ? { fields: JSON.stringify(rule.fields) } : {}),
+          ...(rule.conditions ? { conditions: stored(rule.conditions) } : {}),
+          ...(rule.fields ? { fields: stored(rule.fields) } : {}),
         }))
       )
       users[name] = userId++
@@ -406,7 +472,7 @@ test.group('Saved view audiences: the upgrade backfill', (group) => {
       await db('user_roles').insert({
         user_id: users[name],
         role_id: roles[name],
-        ...(name === 'unitUpdater' ? { org_unit_id: 2 } : {}),
+        ...(['unitUpdater', 'roleUnitAtUnit'].includes(name) ? { org_unit_id: 2 } : {}),
       })
     }
     const store = () => new ActorStore(db, registry)
@@ -432,6 +498,12 @@ test.group('Saved view audiences: the upgrade backfill', (group) => {
       viewer: false,
       structure: false,
       unitUpdater: true,
+      nullConditionsDenied: false,
+      nullFieldsDenied: false,
+      nullConditionsAllowed: true,
+      roleUnitWide: true,
+      roleUnitAtUnit: true,
+      twice: true,
     })
     const shares = await db('role_rules')
       .where('action', 'share')
@@ -465,6 +537,18 @@ test.group('Saved view audiences: the upgrade backfill', (group) => {
     assert.deepEqual(of('partlyDenied'), [allow('orders')])
     assert.deepEqual(of('viewer'), [])
     assert.deepEqual(of('structure'), [])
+    for (const name of ['nullConditionsDenied', 'nullFieldsDenied'])
+      assert.deepEqual(of(name), [
+        allow('all'),
+        { subject: 'orders', conditions: null, fields: null, inverted: true },
+      ])
+    assert.deepEqual(of('nullConditionsAllowed'), [allow('orders')])
+    for (const name of ['roleUnitWide', 'roleUnitAtUnit'])
+      assert.sameDeepMembers(of(name), [
+        allow('orders', { orgUnitId: '$role.unit' }),
+        allow('orders', { status: 'open' }),
+      ])
+    assert.deepEqual(of('twice'), [allow('orders')])
     // The audience columns are back, null for every existing view.
     const columns = await db('information_schema.columns')
       .where({ table_schema: 'adula_test', table_name: 'saved_views' })

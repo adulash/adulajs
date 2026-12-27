@@ -46,18 +46,24 @@ Publishing one took the right to update the resource's records (`canShare` in
 5. **The share action.** `share` is a per-resource action, offered by `RolesAdmin.matrix()` on
    every resource that has the `savedViews` feature and on the all-resources row. `setRule`,
    `validateRule` and module `defaultRoles` accept it there and refuse it elsewhere. It takes
-   no field list (422 `E_RULE_FIELDS`). `manage` grants it, as it grants every action.
+   no field list (422 `E_RULE_FIELDS`) and no conditions (422 `E_RULE_CONDITIONS`): sharing is
+   checked on the resource and never on a record, so a conditional denial would deny nothing
+   and a conditional allow would act everywhere. `manage` grants it, as it grants every action.
 6. **Who may share.** Saving `shared: true` without `share` on the resource is
    403 `E_FORBIDDEN`, and so is `audienceOptions`. `describe()` returns `canShareViews`, so
    the list offers the shared option only to actors who hold the action.
 7. **Who is reached.** A colleague's shared view is listed only while its author still holds
    `share` on the resource, as it was with `update`. An author who loses the right keeps the
-   view, and colleagues stop seeing it.
-8. **Backfill.** The migration grants `share` to every role holding an allowed `update` or
-   `manage` on a subject (other than the people, structure and assistant subjects), one rule
-   per role and subject, with the conditions of the source rule, preferring an unconditional
-   one; the unit comes from the role's assignments, which are unchanged. Every unconditional,
-   field-less `update` denial is copied as a `share` denial. A denial with conditions or fields
+   view, and colleagues stop seeing it. Re-saving a shared view without `audience` keeps the
+   stored audience; null or empty lists clear it.
+8. **Backfill.** The migration copies every allowed `update` or `manage` rule on a subject
+   (other than the people, structure and assistant subjects) as an allowed `share` with the
+   same conditions, merging only identical ones. Each copy is kept or dropped by ActorStore
+   exactly like its source (a `'$role.unit'` rule is dropped on a deployment-wide assignment),
+   and the unit comes from the role's assignments, which are unchanged. These are the only
+   conditional `share` rules; the type-level check ignores their conditions as it ignored the
+   source's. Every unconditional, field-less `update` denial is copied as a `share` denial. A
+   JSON `null` stored in `conditions` or `fields` counts as absent, as ActorStore reads it. A denial with conditions or fields
    never refused sharing, because the check names neither a record nor a field, so it is not
    copied. Who may share, and so who sees existing shared views, is the same after the upgrade.
 

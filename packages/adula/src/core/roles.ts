@@ -561,6 +561,10 @@ export class RolesAdmin {
         !Object.keys(input.conditions).length
       )
     ) {
+      // Sharing is checked on the resource and never on a record, so a condition would deny
+      // nothing or allow everywhere (ADR 065). Rules copied by the upgrade keep theirs.
+      if (action === SHARE_ACTION)
+        throw new AdulaError(422, 'E_RULE_CONDITIONS', 'مشاركة العروض لا تقبل شروطًا')
       if (!resource) throw new AdulaError(422, 'E_RULE_CONDITIONS', 'الشروط تتطلب اختيار كيان محدد')
       if (typeof input.conditions !== 'object' || Array.isArray(input.conditions))
         throw new AdulaError(422, 'E_RULE_CONDITIONS', 'الشروط يجب أن تكون كائناً')
