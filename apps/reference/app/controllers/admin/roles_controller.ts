@@ -1,9 +1,45 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import { RolesAdmin } from 'adula'
+import { RolesAdmin, type RoleDetail } from 'adula'
 import { adula } from '#services/adula'
 import { actorId, knex, mutate, positiveId, wantsJson } from './support.js'
 
 const service = () => new RolesAdmin(knex(), adula().registry)
+
+/** One sentence per scope-parent gap, for the message after a rule is saved or removed (#149). */
+function warningText(warnings: RoleDetail['warnings']) {
+  return warnings
+    .map(
+      (warning) =>
+        `لا يستطيع مستخدمو الدور حفظ «${warning.resourceLabel}» قبل منح الدور «عرض» على «${warning.parentLabel}».`
+    )
+    .join(' ')
+}
+
+/**
+ * Saves or removes a rule, then re-reads the role: the JSON answer carries its warnings and
+ * the page message names each child and the parent that still needs «عرض» (#149).
+ */
+async function withScopeWarnings(
+  ctx: HttpContext,
+  success: string,
+  run: (id: number) => Promise<unknown>
+) {
+  let warnings: RoleDetail['warnings'] = []
+  const response = await mutate(
+    ctx,
+    async () => {
+      const id = positiveId(ctx.params.id)
+      const data = await run(id)
+      const role = await service().get(id)
+      warnings = role.warnings
+      return data
+    },
+    success
+  )
+  if (wantsJson(ctx)) return { ...(response as { data: unknown }), warnings }
+  if (warnings.length) ctx.session.flash('success', `${success}. ${warningText(warnings)}`)
+  return response
+}
 
 export default class RolesController {
   async index(ctx: HttpContext) {
@@ -57,24 +93,18 @@ export default class RolesController {
   }
 
   async setRule(ctx: HttpContext) {
-    return mutate(
-      ctx,
-      () =>
-        service().setRule(
-          actorId(ctx),
-          positiveId(ctx.params.id),
-          ctx.request.only(['subject', 'action', 'inverted', 'conditions', 'fields'])
-        ),
-      'تم حفظ القاعدة'
+    return withScopeWarnings(ctx, 'تم حفظ القاعدة', (id) =>
+      service().setRule(
+        actorId(ctx),
+        id,
+        ctx.request.only(['subject', 'action', 'inverted', 'conditions', 'fields'])
+      )
     )
   }
 
   async removeRule(ctx: HttpContext) {
-    return mutate(
-      ctx,
-      () =>
-        service().removeRule(actorId(ctx), positiveId(ctx.params.id), positiveId(ctx.params.rule)),
-      'تم حذف القاعدة'
+    return withScopeWarnings(ctx, 'تم حذف القاعدة', (id) =>
+      service().removeRule(actorId(ctx), id, positiveId(ctx.params.rule))
     )
   }
 }

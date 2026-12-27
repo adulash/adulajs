@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* The role page warns about a role that may create or edit a scope-inheriting resource
+  without «عرض» on its parent (#149): one entry per gap names the resource and the parent,
+  the message after saving or removing a rule carries the same warning, and the warning
+  goes once the parent is granted. `GET /admin/roles/:id` returns `warnings`, and so does
+  each rule write as JSON.
 * `RolesAdmin.get` returns `warnings` (#149): every scope-inheriting resource the role may
   create or update without any view rule on a parent named by `scope.from` or `scope.or`,
   with the child, the parent field, the parent resource and their Arabic labels. The doctor,
