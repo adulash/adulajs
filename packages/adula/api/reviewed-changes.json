@@ -45,5 +45,12 @@
     "./types ResourceInput": "same as . ResourceInput",
     ". ResourceTableDefinition": "optional orgUnitProfile and personProfile (ADR 057, ADR 058)",
     ". UserSummary": "optional signIn of a summary the framework returns (ADR 058)"
+  },
+  "2.8.0": {
+    ". Resource": "optional scope.or and scope.fallback of an inherited scope (#132, PR #315); scope.from is unchanged",
+    "./types Resource": "same as . Resource",
+    ". ResourceDescription": "optional canShareViews of a description the framework returns (#147, PR #316)",
+    ". SavedView": "optional audience of a saved view the framework returns (#147, PR #316)",
+    ". RoleDetail": "new warnings property of the role detail the framework returns (#149, PR #319)"
   }
 }

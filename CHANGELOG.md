@@ -9,6 +9,11 @@
   each unit with the names of its path, or 403 without the `share` action. A malformed or
   out-of-scope audience answers 422 `E_VIEW_AUDIENCE`.
 
+* `RolesAdmin.get` returns `warnings` (#149): every scope-inheriting resource the role may
+  create or update without any view rule on a parent named by `scope.from` or `scope.or`,
+  with the child, the parent field, the parent resource and their Arabic labels. The doctor,
+  the installer and the roles screen now share one check, and the doctor's output is
+  unchanged.
 * A shared saved view can name an audience of roles and units (#147, ADR 065): it then
   reaches only its author and readers who hold one of the roles and belong to one of the
   units or a unit below them. `SavedViews.audienceOptions` offers the roles and units within

@@ -9,6 +9,7 @@ import type { Knex } from 'knex'
 import type { Field, Module, OrgUnitType, Resource } from '../resource/types.js'
 import { FRAMEWORK_PATHS } from '../resource/registry.js'
 import type { Rule } from '../auth/ability.js'
+import { scopeParentGaps } from '../auth/scope_parents.js'
 import { describeDrift, inSync, migratable, schemaDrift } from '../database/schema_diff.js'
 import type { WorkflowDefinition } from '../workflows/define_workflow.js'
 import type { RuntimeHealth } from '../core/health.js'
@@ -461,34 +462,16 @@ export function diagnoseScopeParentRoles(
     rules: readonly Pick<Rule, 'subject' | 'action' | 'inverted'>[]
   }[]
 ): Finding {
-  const grants = (
-    rules: readonly Pick<Rule, 'subject' | 'action' | 'inverted'>[],
-    subject: string,
-    wanted: readonly string[]
-  ) =>
-    rules.some((rule) => {
-      const actions = Array.isArray(rule.action) ? rule.action : [rule.action]
-      return (
-        !rule.inverted &&
-        (rule.subject === subject || rule.subject === 'all') &&
-        actions.some((action) => action === 'manage' || wanted.includes(action))
-      )
-    })
+  const perRole = roles.map((role) => ({ role, gaps: scopeParentGaps(resources, role.rules) }))
   const problems: string[] = []
   for (const child of resources)
-    for (const key of scopeParents(child)) {
-      const field = child.fields[key]
-      if (field?.type !== 'belongsTo') continue
-      const declared = key === child.scope!.from ? 'scope.from' : 'scope.or'
-      for (const role of roles)
-        if (
-          grants(role.rules, child.name, ['create', 'update']) &&
-          !grants(role.rules, field.resource, ['view'])
-        )
-          problems.push(
-            `role "${role.name}": create/update on ${child.name} needs view on ${field.resource} (${declared} ${key})`
-          )
-    }
+    for (const key of scopeParents(child))
+      for (const { role, gaps } of perRole)
+        for (const gap of gaps)
+          if (gap.resource === child.name && gap.field === key)
+            problems.push(
+              `role "${role.name}": create/update on ${gap.resource} needs view on ${gap.parent} (${gap.declared} ${gap.field})`
+            )
   return {
     check: 'roles.scope_parents',
     status: problems.length ? 'warn' : 'pass',

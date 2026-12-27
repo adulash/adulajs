@@ -14,6 +14,7 @@ import { logActivity } from './activity.js'
 import { STRUCTURE_ACTIONS, STRUCTURE_SUBJECT } from './org_structure.js'
 import { administrationGuard } from './administration_guard.js'
 import { hasFeature } from '../resource/features.js'
+import { scopeParentGaps } from '../auth/scope_parents.js'
 
 export type RoleSummary = {
   id: number
@@ -35,7 +36,20 @@ export type RoleRule = {
   conditions: Conditions | null
   fields: string[] | null
 }
-export type RoleDetail = Omit<RoleSummary, 'rules'> & { rules: RoleRule[] }
+export type RoleDetail = Omit<RoleSummary, 'rules'> & {
+  rules: RoleRule[]
+  /**
+   * Scope-inheriting children the role may create or update without any view rule on a
+   * listed parent, so those saves are refused (#149, ADR 029). Labels are Arabic.
+   */
+  warnings: Array<{
+    resource: string
+    resourceLabel: string
+    field: string
+    parent: string
+    parentLabel: string
+  }>
+}
 export type RuleInput = {
   subject: string
   action: string
@@ -201,7 +215,21 @@ export class RolesAdmin {
       permissionLevel: role.permission_level,
       users: Number(users?.count ?? 0),
       rules: rules.map(toRule),
+      warnings: this.scopeWarnings(rules.map(toRule)),
     }
+  }
+
+  /** The scope-parent gaps of these rules, named with the resources' Arabic labels (#149). */
+  private scopeWarnings(rules: readonly RoleRule[]): RoleDetail['warnings'] {
+    const label = (name: string) =>
+      this.registry.has(name) ? this.registry.get(name).label.ar : name
+    return scopeParentGaps(this.registry.all(), rules).map((gap) => ({
+      resource: gap.resource,
+      resourceLabel: label(gap.resource),
+      field: gap.field,
+      parent: gap.parent,
+      parentLabel: label(gap.parent),
+    }))
   }
 
   async create(
