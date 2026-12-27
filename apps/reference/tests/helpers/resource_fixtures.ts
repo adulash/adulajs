@@ -309,6 +309,32 @@ export const resourceFixtures: Record<string, ResourceFixture> = {
       updated: { ...values, notes: `تقييم محدث ${unique}` },
     }
   },
+  // Optional scope parents (#132): the supplier decides the unit; the client sends none.
+  supplier_visits: async ({ userId, orgUnitId, unique }) => {
+    const runtime = adula()
+    const actor = await runtime.actors.load(userId)
+    const category = await runtime.resources.save('supply_categories', actor, {
+      name: `فئة الزيارة ${unique}`,
+      orgUnitId,
+    })
+    const supplier = await runtime.resources.save('suppliers', actor, {
+      code: `SUP-${String(++supplierCodes % 10000).padStart(4, '0')}`,
+      name: `مورد الزيارة ${unique}`,
+      commercialRegister: '1010123456',
+      orgUnitId,
+    })
+    const values = {
+      supplierId: Number(supplier.id),
+      categoryId: Number(category.id),
+      purpose: `زيارة ${unique}`,
+    }
+    return {
+      input: values,
+      expected: { ...values, orgUnitId },
+      update: { ...values, purpose: `زيارة محدثة ${unique}` },
+      updated: { ...values, purpose: `زيارة محدثة ${unique}` },
+    }
+  },
   // The related columns consumer (ADR 062): an employee file, and a leave linked to one.
   staff_files: ({ orgUnitId, unique }) => {
     const values = { name: `موظف ${unique}`, jobTitle: 'محاسب', phone: '+966500000001' }

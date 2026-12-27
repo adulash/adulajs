@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The reference application's supplier visits fixture consumes optional scope parents
+  (#132): a visit created without `orgUnitId` lands in its supplier's unit, else its supply
+  category's, else the single root, its form has no unit picker, and a listener on each
+  parent's `updated` event rehomes the visits when a supplier or category moves unit.
+  Functional and browser acceptance tests cover each case over HTTP and in the form.
+
 * The users screen («الأشخاص») warns when single sign-on can create accounts while a person
   without an e-mail exists (#218, ADR 058 §6): signup is open, at least one provider is
   configured and not switched off, and such a person is stored. That person's first sign-in
