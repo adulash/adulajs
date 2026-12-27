@@ -182,10 +182,14 @@ const SHARE_EXCLUDED_SUBJECTS = ['core.users', 'core.ai', 'core.org_units']
  * Arrays and not join tables, so deleting a role or unit can never cascade a row away and
  * widen a view: an id that no longer exists simply matches nobody.
  *
- * Publishing a view becomes its own `share` action. So that nobody gains or loses the right
- * on upgrade, every allowed `update` or `manage` rule on a subject gives its role `share`
- * there, with the same conditions (the unit comes from the role's assignments), and
- * every unconditional, field-less `update` denial is copied as a `share` denial.
+ * Publishing a view becomes its own `share` action, checked on the resource as `update` was.
+ * So that nobody gains or loses the right on upgrade, every `update` rule is mirrored as a
+ * `share` rule with the same role, subject, inverted flag and stored conditions (a JSON null
+ * included): ActorStore and CASL treat the copy exactly like its source, because nothing
+ * they do depends on the action. Two parts of a rule matter neither way for a check that
+ * names no field, and are not copied: an allow's field list (it still grants the type-level
+ * check), and a denial with a field list (it never matched one). `manage` already covers
+ * `share`, so its rules need no copy.
  */
 export async function createSavedViewAudiencesSchema(db: Knex) {
   await db.transaction(async (trx) => {
@@ -193,40 +197,19 @@ export async function createSavedViewAudiencesSchema(db: Knex) {
       t.specificType('audience_roles', 'integer[]').nullable()
       t.specificType('audience_units', 'integer[]').nullable()
     })
-    // A stored JSON null is no condition and no field list, as ActorStore reads it.
-    const conditions = "NULLIF(r.conditions, 'null'::jsonb)"
-    // One `share` per distinct allow: ActorStore keeps or drops each rule by its own
-    // conditions (a '$role.unit' rule is dropped on a deployment-wide assignment), so every
-    // allow is copied with its conditions and only identical ones merge.
+    // A stored JSON null in `fields` is no field list, as ActorStore reads it.
     await trx.raw(
       `INSERT INTO role_rules (role_id, subject, action, conditions, fields, inverted)
-       SELECT DISTINCT r.role_id, r.subject, 'share', ${conditions}, NULL::jsonb, false
+       SELECT DISTINCT r.role_id, r.subject, 'share', r.conditions, NULL::jsonb, r.inverted
        FROM role_rules r
-       WHERE r.action IN ('update', 'manage') AND r.inverted = false
+       WHERE r.action = 'update'
          AND r.subject <> ALL (?::text[])
+         AND (NOT r.inverted OR NULLIF(r.fields, 'null'::jsonb) IS NULL)
          AND NOT EXISTS (
            SELECT 1 FROM role_rules s
-           WHERE s.role_id = r.role_id AND s.subject = r.subject
-             AND s.action = 'share' AND s.inverted = false
-             AND NULLIF(s.conditions, 'null'::jsonb) IS NOT DISTINCT FROM ${conditions}
-         )`,
-      [SHARE_EXCLUDED_SUBJECTS]
-    )
-    // A denial with conditions or fields never refused sharing (the check names no record
-    // and no field), so only the unconditional, field-less ones carry over.
-    await trx.raw(
-      `INSERT INTO role_rules (role_id, subject, action, conditions, fields, inverted)
-       SELECT DISTINCT r.role_id, r.subject, 'share', NULL::jsonb, NULL::jsonb, true
-       FROM role_rules r
-       WHERE r.action = 'update' AND r.inverted = true
-         AND ${conditions} IS NULL AND NULLIF(r.fields, 'null'::jsonb) IS NULL
-         AND r.subject <> ALL (?::text[])
-         AND NOT EXISTS (
-           SELECT 1 FROM role_rules s
-           WHERE s.role_id = r.role_id AND s.subject = r.subject
-             AND s.action = 'share' AND s.inverted = true
-             AND NULLIF(s.conditions, 'null'::jsonb) IS NULL
-             AND NULLIF(s.fields, 'null'::jsonb) IS NULL
+           WHERE s.role_id = r.role_id AND s.subject = r.subject AND s.action = 'share'
+             AND s.inverted = r.inverted AND s.fields IS NULL
+             AND s.conditions IS NOT DISTINCT FROM r.conditions
          )`,
       [SHARE_EXCLUDED_SUBJECTS]
     )

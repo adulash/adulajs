@@ -8,8 +8,8 @@
   the author's organization scope, and `save` refuses others with 422 `E_VIEW_AUDIENCE`.
   Publishing a view now takes a `share` action of its own, which the role matrix offers on
   resources with saved views; `describe()` returns `canShareViews`. Migration
-  `1770000000062_saved_view_audiences` adds the audience columns and grants `share` wherever
-  `update` allowed sharing, so nobody gains or loses the right on upgrade. A deleted role or
+  `1770000000062_saved_view_audiences` adds the audience columns and mirrors each `update`
+  allow and denial as a `share` rule, so nobody gains or loses the right on upgrade. A deleted role or
   unit narrows an audience and never widens it.
 
 * The reference application's supplier visits fixture consumes optional scope parents

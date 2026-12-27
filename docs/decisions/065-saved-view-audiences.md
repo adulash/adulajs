@@ -56,16 +56,22 @@ Publishing one took the right to update the resource's records (`canShare` in
    `share` on the resource, as it was with `update`. An author who loses the right keeps the
    view, and colleagues stop seeing it. Re-saving a shared view without `audience` keeps the
    stored audience; null or empty lists clear it.
-8. **Backfill.** The migration copies every allowed `update` or `manage` rule on a subject
-   (other than the people, structure and assistant subjects) as an allowed `share` with the
-   same conditions, merging only identical ones. Each copy is kept or dropped by ActorStore
-   exactly like its source (a `'$role.unit'` rule is dropped on a deployment-wide assignment),
-   and the unit comes from the role's assignments, which are unchanged. These are the only
-   conditional `share` rules; the type-level check ignores their conditions as it ignored the
-   source's. Every unconditional, field-less `update` denial is copied as a `share` denial. A
-   JSON `null` stored in `conditions` or `fields` counts as absent, as ActorStore reads it. A denial with conditions or fields
-   never refused sharing, because the check names neither a record nor a field, so it is not
-   copied. Who may share, and so who sees existing shared views, is the same after the upgrade.
+8. **Backfill.** Sharing is checked on the resource, as `update` was: a type-level check
+   that names no record and no field. The migration mirrors every `update` rule on a subject
+   (other than the people, structure and assistant subjects) as a `share` rule with the same
+   role, subject, inverted flag and stored conditions, a JSON `null` included, and skips only
+   an identical `share` rule that already exists. ActorStore keeps, drops, widens or resolves
+   a rule by its subject, conditions and assignment, never by its action, so each copy reaches
+   the ability exactly as its source does: a `'$role.unit'` allow is dropped on a
+   deployment-wide assignment, a `'$role.unit'` denial there becomes unconditional, and a unit
+   assignment adds the unit's path to both. CASL then answers `share` from the copies as it
+   answered `update` from their sources. Two parts that cannot change that answer are left
+   out: an allow keeps no field list (a field-limited allow still grants the type-level
+   check), and a denial with a field list is not copied (it never matched a check without a
+   field). `manage` rules grant and deny `share` as they did `update`, so they are not copied.
+   Who may share, and so who sees existing shared views, is the same after the upgrade. These
+   copies are the only `share` rules with conditions; an administrator can remove them in the
+   role matrix but not add new ones.
 
 ## Consequences
 

@@ -386,169 +386,238 @@ test.group('Saved view audiences: the share action', (group) => {
 /** A JSON null stored in a jsonb column (`'null'::jsonb`), not an SQL NULL. */
 const JSON_NULL = 'json-null'
 const stored = (value: unknown) =>
-  value === JSON_NULL ? db.raw("'null'::jsonb") : JSON.stringify(value)
-const roleUnitRules = [
-  { subject: 'orders', action: 'update', conditions: { orgUnitId: '$role.unit' } },
-  { subject: 'orders', action: 'update', conditions: { status: 'open' } },
+  value === undefined
+    ? null
+    : value === JSON_NULL
+      ? db.raw("'null'::jsonb")
+      : db.raw('?::jsonb', [JSON.stringify(value)])
+
+type StoredRule = {
+  subject: string
+  action: string
+  inverted?: boolean
+  conditions?: unknown
+  fields?: unknown
+}
+
+/**
+ * Every single-rule shape the role matrix can store, and some it refuses but a database may
+ * still hold: each action that carries sharing, subject, polarity, condition and field list.
+ */
+function ruleShapes(): StoredRule[] {
+  const shapes: StoredRule[] = []
+  const conditionShapes = [
+    undefined,
+    JSON_NULL,
+    {},
+    { status: 'open' },
+    { orgUnitId: '$role.unit' },
+    { orgUnitId: { $in: ['$role.unit'] } },
+    { notes: '$actor.id' },
+    { 'customerId.name': 'x' },
+  ]
+  const fieldShapes = [undefined, JSON_NULL, ['notes'], []]
+  for (const action of ['update', 'manage'])
+    for (const subject of ['orders', 'all'])
+      for (const inverted of [false, true])
+        for (const conditions of conditionShapes)
+          for (const fieldList of fieldShapes)
+            shapes.push({ subject, action, inverted, conditions, fields: fieldList })
+  return shapes
+}
+
+/** What a shape sits on: nothing, a wide allow, an allow on the resource, or a wide denial. */
+const backgrounds: StoredRule[][] = [
+  [],
+  [{ subject: 'all', action: 'update' }],
+  [{ subject: 'orders', action: 'update' }],
+  [
+    { subject: 'orders', action: 'update' },
+    { subject: 'all', action: 'update', inverted: true },
+  ],
 ]
+
+/** The shapes of earlier reviews (PR #316), each a whole role. */
+const allowAll: StoredRule = { subject: 'all', action: 'update' }
+const reviewedShapes: Record<string, { rules: StoredRule[]; unit?: boolean }> = {
+  denyNullCond: {
+    rules: [
+      allowAll,
+      { subject: 'orders', action: 'update', inverted: true, conditions: JSON_NULL },
+    ],
+  },
+  denyNullFields: {
+    rules: [allowAll, { subject: 'orders', action: 'update', inverted: true, fields: JSON_NULL }],
+  },
+  denyEmptyObj: {
+    rules: [allowAll, { subject: 'orders', action: 'update', inverted: true, conditions: {} }],
+  },
+  denyCond: {
+    rules: [
+      allowAll,
+      { subject: 'orders', action: 'update', inverted: true, conditions: { status: 'x' } },
+    ],
+  },
+  denyFields: {
+    rules: [allowAll, { subject: 'orders', action: 'update', inverted: true, fields: ['notes'] }],
+  },
+  denyRoleUnitWide: {
+    rules: [
+      allowAll,
+      {
+        subject: 'orders',
+        action: 'update',
+        inverted: true,
+        conditions: { orgUnitId: '$role.unit' },
+      },
+    ],
+  },
+  denyManage: { rules: [allowAll, { subject: 'orders', action: 'manage', inverted: true }] },
+  denyAll: {
+    rules: [
+      { subject: 'orders', action: 'update' },
+      { subject: 'all', action: 'update', inverted: true },
+    ],
+  },
+  denyUnit: {
+    rules: [allowAll, { subject: 'orders', action: 'update', inverted: true }],
+    unit: true,
+  },
+  allowNullCond: { rules: [{ subject: 'orders', action: 'update', conditions: JSON_NULL }] },
+  allowFields: { rules: [{ subject: 'orders', action: 'update', fields: ['notes'] }] },
+  allowCond: { rules: [{ subject: 'orders', action: 'update', conditions: { status: 'open' } }] },
+  allowRoleUnitOnlyWide: {
+    rules: [{ subject: 'orders', action: 'update', conditions: { orgUnitId: '$role.unit' } }],
+  },
+  allowRoleUnitMixWide: {
+    rules: [
+      { subject: 'orders', action: 'update', conditions: { orgUnitId: '$role.unit' } },
+      { subject: 'orders', action: 'update', conditions: { status: 'open' } },
+    ],
+  },
+  allowRoleUnitMixUnit: {
+    rules: [
+      { subject: 'orders', action: 'update', conditions: { orgUnitId: '$role.unit' } },
+      { subject: 'orders', action: 'update', conditions: { status: 'open' } },
+    ],
+    unit: true,
+  },
+  allowManageAllUnit: { rules: [{ subject: 'all', action: 'manage' }], unit: true },
+  allowUnit: { rules: [{ subject: 'orders', action: 'update' }], unit: true },
+  allowNullCondUnit: {
+    rules: [{ subject: 'orders', action: 'update', conditions: JSON_NULL }],
+    unit: true,
+  },
+}
 
 test.group('Saved view audiences: the upgrade backfill', (group) => {
   group.setup(async () => {
     await setup()
   })
 
-  test('the migration keeps exactly who may share, in allow and deny cases', async ({ assert }) => {
+  test('the migration keeps exactly who may share, for every rule shape and assignment', async ({
+    assert,
+  }) => {
     // Back to the schema before the migration: no audience columns, no share rules.
     await db.raw('ALTER TABLE saved_views DROP COLUMN audience_roles, DROP COLUMN audience_units')
-    const roles: Record<string, number> = {}
-    const rules: Record<string, Record<string, unknown>[]> = {
-      // Plain update on the resource.
-      updater: [{ subject: 'orders', action: 'update' }],
-      // Update limited to some records and fields still shared before.
-      conditional: [{ subject: 'orders', action: 'update', conditions: { status: 'open' } }],
-      fieldLimited: [{ subject: 'orders', action: 'update', fields: ['status'] }],
-      manager: [{ subject: 'orders', action: 'manage' }],
-      everywhere: [{ subject: 'all', action: 'update' }],
-      // An unconditional update denial over a wide grant: could not share orders.
-      deniedOrders: [
-        { subject: 'all', action: 'update' },
-        { subject: 'orders', action: 'update', inverted: true },
-      ],
-      // A conditional or field denial never refused sharing.
-      partlyDenied: [
-        { subject: 'orders', action: 'update' },
-        { subject: 'orders', action: 'update', inverted: true, conditions: { status: 'closed' } },
+    await db('role_rules').where('action', 'share').del()
+    const cases: { name: string; rules: StoredRule[]; unit: boolean }[] = []
+    for (const unit of [false, true]) {
+      const kind = unit ? 'unit' : 'wide'
+      ruleShapes().forEach((shape, index) =>
+        backgrounds.forEach((background, base) =>
+          cases.push({ name: `${kind}:${index}:${base}`, rules: [...background, shape], unit })
+        )
+      )
+      // Roles with only unrelated or excluded rules, to show nobody gains share.
+      cases.push(
+        { name: `${kind}:viewer`, rules: [{ subject: 'orders', action: 'view' }], unit },
         {
-          subject: 'orders',
-          action: 'update',
-          inverted: true,
-          fields: ['total'],
-        },
-      ],
-      viewer: [{ subject: 'orders', action: 'view' }],
-      // Not resources: never take share.
-      structure: [
-        { subject: 'core.org_units', action: 'manage' },
-        { subject: 'core.users', action: 'manage' },
-      ],
-      // Assigned at unit A: shares orders there, like it updated them.
-      unitUpdater: [{ subject: 'orders', action: 'update' }],
-      // A JSON null in conditions or fields is no condition and no field list for ActorStore:
-      // these denials refused updating, so they must refuse sharing.
-      nullConditionsDenied: [
-        { subject: 'all', action: 'update' },
-        { subject: 'orders', action: 'update', inverted: true, conditions: JSON_NULL },
-      ],
-      nullFieldsDenied: [
-        { subject: 'all', action: 'update' },
-        { subject: 'orders', action: 'update', inverted: true, fields: JSON_NULL },
-      ],
-      // An allow with a JSON null is unconditional and copied as such.
-      nullConditionsAllowed: [{ subject: 'orders', action: 'update', conditions: JSON_NULL }],
-      // ActorStore drops a '$role.unit' rule that cannot apply; the second allow still grants
-      // update, so its own share copy must exist, deployment-wide and at a unit.
-      roleUnitWide: roleUnitRules,
-      roleUnitAtUnit: roleUnitRules,
-      // Identical sources give one share.
-      twice: [
-        { subject: 'orders', action: 'update' },
-        { subject: 'orders', action: 'manage' },
-      ],
+          name: `${kind}:structure`,
+          rules: [
+            { subject: 'core.org_units', action: 'update' },
+            { subject: 'core.users', action: 'update' },
+          ],
+          unit,
+        }
+      )
     }
-    let userId = 40
-    const users: Record<string, number> = {}
-    for (const [name, list] of Object.entries(rules)) {
-      roles[name] = await role(name)
-      await db('role_rules').insert(
-        list.map((rule) => ({
-          role_id: roles[name],
-          ...rule,
-          ...(rule.conditions ? { conditions: stored(rule.conditions) } : {}),
-          ...(rule.fields ? { fields: stored(rule.fields) } : {}),
+    for (const [name, shape] of Object.entries(reviewedShapes))
+      cases.push({ name, rules: shape.rules, unit: shape.unit ?? false })
+
+    const caseRoles = await db('roles')
+      .insert(cases.map((entry) => ({ name: `backfill ${entry.name}` })))
+      .returning('id')
+    const userIds = cases.map((_, index) => 1000 + index)
+    await db('users').insert(userIds.map((id) => ({ id })))
+    await db('role_rules').insert(
+      cases.flatMap((entry, index) =>
+        entry.rules.map((rule) => ({
+          role_id: caseRoles[index].id,
+          subject: rule.subject,
+          action: rule.action,
+          inverted: rule.inverted ?? false,
+          conditions: stored(rule.conditions),
+          fields: stored(rule.fields),
         }))
       )
-      users[name] = userId++
-      await db('users').insert({ id: users[name] })
-      await db('user_roles').insert({
-        user_id: users[name],
-        role_id: roles[name],
-        ...(['unitUpdater', 'roleUnitAtUnit'].includes(name) ? { org_unit_id: 2 } : {}),
-      })
+    )
+    await db('user_roles').insert(
+      cases.map((entry, index) => ({
+        user_id: userIds[index],
+        role_id: caseRoles[index].id,
+        org_unit_id: entry.unit ? 2 : null,
+      }))
+    )
+    // A rule set ActorStore or buildAbility refuses refuses alike before and after.
+    const may = async (userId: number, action: string) => {
+      try {
+        const actor = await new ActorStore(db, registry).load(userId)
+        return String(buildAbility(actor.rules, registry.all()).can(action, 'orders'))
+      } catch (error) {
+        return `throws: ${(error as Error).message}`
+      }
     }
-    const store = () => new ActorStore(db, registry)
-    const may = async (name: string, action: string) => {
-      const actor = await store().load(users[name])
-      return buildAbility(actor.rules, registry.all()).can(action, 'orders')
-    }
-    const before: Record<string, boolean> = {}
-    for (const name of Object.keys(rules)) before[name] = await may(name, 'update')
+    const before = await Promise.all(userIds.map((id) => may(id, 'update')))
 
     await createSavedViewAudiencesSchema(db)
 
-    for (const name of Object.keys(rules))
-      assert.equal(await may(name, 'share'), before[name], `${name} may share as it updated`)
-    assert.deepEqual(before, {
-      updater: true,
-      conditional: true,
-      fieldLimited: true,
-      manager: true,
-      everywhere: true,
-      deniedOrders: false,
-      partlyDenied: true,
-      viewer: false,
-      structure: false,
-      unitUpdater: true,
-      nullConditionsDenied: false,
-      nullFieldsDenied: false,
-      nullConditionsAllowed: true,
-      roleUnitWide: true,
-      roleUnitAtUnit: true,
-      twice: true,
-    })
-    const shares = await db('role_rules')
-      .where('action', 'share')
-      .orderBy(['role_id', 'inverted'])
-      .select('role_id', 'subject', 'conditions', 'fields', 'inverted')
-    const of = (name: string) =>
-      shares
-        .filter((rule) => rule.role_id === roles[name])
-        .map((rule) => ({
-          subject: rule.subject,
-          conditions: rule.conditions,
-          fields: rule.fields,
-          inverted: rule.inverted,
-        }))
-    const allow = (subject: string, conditions: unknown = null) => ({
-      subject,
-      conditions,
-      fields: null,
-      inverted: false,
-    })
-    assert.deepEqual(of('updater'), [allow('orders')])
-    // The conditions come along; the fields never do.
-    assert.deepEqual(of('conditional'), [allow('orders', { status: 'open' })])
-    assert.deepEqual(of('fieldLimited'), [allow('orders')])
-    assert.deepEqual(of('manager'), [allow('orders')])
-    assert.deepEqual(of('everywhere'), [allow('all')])
-    assert.deepEqual(of('deniedOrders'), [
-      allow('all'),
-      { subject: 'orders', conditions: null, fields: null, inverted: true },
-    ])
-    assert.deepEqual(of('partlyDenied'), [allow('orders')])
-    assert.deepEqual(of('viewer'), [])
-    assert.deepEqual(of('structure'), [])
-    for (const name of ['nullConditionsDenied', 'nullFieldsDenied'])
-      assert.deepEqual(of(name), [
-        allow('all'),
-        { subject: 'orders', conditions: null, fields: null, inverted: true },
-      ])
-    assert.deepEqual(of('nullConditionsAllowed'), [allow('orders')])
-    for (const name of ['roleUnitWide', 'roleUnitAtUnit'])
-      assert.sameDeepMembers(of(name), [
-        allow('orders', { orgUnitId: '$role.unit' }),
-        allow('orders', { status: 'open' }),
-      ])
-    assert.deepEqual(of('twice'), [allow('orders')])
+    const after = await Promise.all(userIds.map((id) => may(id, 'share')))
+    const differences = cases
+      .map((entry, index) => ({ ...entry, before: before[index], after: after[index] }))
+      .filter((entry) => entry.before !== entry.after)
+    assert.deepEqual(differences, [], 'share after the migration equals update before it')
+    // The matrix reaches every outcome, so the equality is not vacuous.
+    assert.includeMembers([...new Set(before)], ['true', 'false'])
+    assert.isTrue(before.some((outcome) => outcome.startsWith('throws')))
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.keys(reviewedShapes).map((name) => [
+          name,
+          before[cases.findIndex((entry) => entry.name === name)],
+        ])
+      ),
+      {
+        denyNullCond: 'false',
+        denyNullFields: 'false',
+        denyEmptyObj: 'true',
+        denyCond: 'true',
+        denyFields: 'true',
+        denyRoleUnitWide: 'false',
+        denyManage: 'false',
+        denyAll: 'false',
+        denyUnit: 'true',
+        allowNullCond: 'true',
+        allowFields: 'true',
+        allowCond: 'true',
+        allowRoleUnitOnlyWide: 'false',
+        allowRoleUnitMixWide: 'true',
+        allowRoleUnitMixUnit: 'true',
+        allowManageAllUnit: 'true',
+        allowUnit: 'true',
+        allowNullCondUnit: 'true',
+      }
+    )
     // The audience columns are back, null for every existing view.
     const columns = await db('information_schema.columns')
       .where({ table_schema: 'adula_test', table_name: 'saved_views' })
@@ -558,5 +627,89 @@ test.group('Saved view audiences: the upgrade backfill', (group) => {
       { column_name: 'audience_roles', data_type: 'ARRAY', is_nullable: 'YES' },
       { column_name: 'audience_units', data_type: 'ARRAY', is_nullable: 'YES' },
     ])
+  })
+
+  test('each share copy mirrors its update source, and only what can matter is copied', async ({
+    assert,
+  }) => {
+    await db.raw('ALTER TABLE saved_views DROP COLUMN audience_roles, DROP COLUMN audience_units')
+    await db('role_rules').where('action', 'share').del()
+    const rules: Record<string, StoredRule[]> = {
+      // Conditions come along verbatim, a JSON null and '$role.unit' included.
+      conditional: [
+        { subject: 'orders', action: 'update', conditions: { status: 'open' } },
+        { subject: 'orders', action: 'update', conditions: JSON_NULL },
+        {
+          subject: 'all',
+          action: 'update',
+          inverted: true,
+          conditions: { orgUnitId: '$role.unit' },
+        },
+      ],
+      // An allow's fields are dropped; field sources with the same conditions merge.
+      fieldLimited: [
+        { subject: 'orders', action: 'update', fields: ['notes'] },
+        { subject: 'orders', action: 'update', fields: ['status'] },
+      ],
+      // A denial with a field list never refused sharing; one with a JSON null did.
+      fieldDenials: [
+        { subject: 'orders', action: 'update', inverted: true, fields: ['notes'] },
+        { subject: 'orders', action: 'update', inverted: true, fields: JSON_NULL },
+      ],
+      // manage already grants and denies share.
+      manager: [
+        { subject: 'orders', action: 'manage' },
+        { subject: 'all', action: 'manage', inverted: true },
+      ],
+      structure: [{ subject: 'core.org_units', action: 'update' }],
+      // A share rule already identical to the copy is not duplicated.
+      alreadyShares: [
+        { subject: 'orders', action: 'update' },
+        { subject: 'orders', action: 'share' },
+      ],
+    }
+    const roles: Record<string, number> = {}
+    for (const [name, list] of Object.entries(rules)) {
+      roles[name] = await role(`mirror ${name}`)
+      await db('role_rules').insert(
+        list.map((rule) => ({
+          role_id: roles[name],
+          subject: rule.subject,
+          action: rule.action,
+          inverted: rule.inverted ?? false,
+          conditions: stored(rule.conditions),
+          fields: stored(rule.fields),
+        }))
+      )
+    }
+    await createSavedViewAudiencesSchema(db)
+    const shares = await db('role_rules')
+      .where('action', 'share')
+      .select('role_id', 'subject', 'inverted', 'fields', db.raw('conditions::text as conditions'))
+    const of = (name: string) =>
+      shares
+        .filter((rule) => rule.role_id === roles[name])
+        .map((rule) => ({
+          subject: rule.subject,
+          inverted: rule.inverted,
+          fields: rule.fields,
+          conditions: rule.conditions,
+        }))
+    const share = (subject: string, conditions: string | null = null, inverted = false) => ({
+      subject,
+      inverted,
+      fields: null,
+      conditions,
+    })
+    assert.sameDeepMembers(of('conditional'), [
+      share('orders', '{"status": "open"}'),
+      share('orders', 'null'),
+      share('all', '{"orgUnitId": "$role.unit"}', true),
+    ])
+    assert.deepEqual(of('fieldLimited'), [share('orders')])
+    assert.deepEqual(of('fieldDenials'), [share('orders', null, true)])
+    assert.deepEqual(of('manager'), [])
+    assert.deepEqual(of('structure'), [])
+    assert.deepEqual(of('alreadyShares'), [share('orders')])
   })
 })
