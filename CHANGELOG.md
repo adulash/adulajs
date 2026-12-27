@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* «حفظ العرض الحالي» in the list opens a Dialog (#147, ADR 065) with the view's name and,
+  only when `describe()` returns `canShareViews`, «مشترك» with searchable role and unit
+  pickers loaded from `GET /resources/:resource/views/audience`. Leaving both empty shares
+  the view with every reader of the resource. Consumers update `data-table` through
+  `node ace adula:ui` (it now also needs `dialog`, `long-dialog` and `label`).
+
 * The reference application takes a saved view's audience over HTTP (#147, ADR 065):
   `POST /resources/:resource/views` accepts an optional `audience` of role and unit ids
   (left out, it keeps a shared view's stored audience; null clears it), and

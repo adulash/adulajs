@@ -675,7 +675,10 @@
         "list-filters",
         "resource-bulk",
         "user-avatar",
-        "table"
+        "table",
+        "dialog",
+        "long-dialog",
+        "label"
       ],
       "dependencies": [
         "@tanstack/react-table@9.2.4",
