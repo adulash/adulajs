@@ -66,6 +66,7 @@ test.group('Core administration services', (group) => {
       'submit',
       'cancel',
       'amend',
+      'share',
       'rename',
       'code',
       'retype',
@@ -75,12 +76,13 @@ test.group('Core administration services', (group) => {
       'manage',
     ])
     const orders = matrix.subjects.find((subject) => subject.name === 'orders')!
-    assert.deepEqual(orders.actions, [...registry.get('orders').actions, 'manage'])
+    assert.deepEqual(orders.actions, [...registry.get('orders').actions, 'share', 'manage'])
     assert.deepEqual(matrix.subjects.find((subject) => subject.name === 'customers')!.actions, [
       'view',
       'create',
       'update',
       'delete',
+      'share',
       'manage',
     ])
     assert.isFalse(orders.fields.find((field) => field.key === 'lines')!.conditionable)

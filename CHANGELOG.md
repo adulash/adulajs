@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* A shared saved view can name an audience of roles and units (#147, ADR 065): it then
+  reaches only its author and readers who hold one of the roles and belong to one of the
+  units or a unit below them. `SavedViews.audienceOptions` offers the roles and units within
+  the author's organization scope, and `save` refuses others with 422 `E_VIEW_AUDIENCE`.
+  Publishing a view now takes a `share` action of its own, which the role matrix offers on
+  resources with saved views; `describe()` returns `canShareViews`. Migration
+  `1770000000062_saved_view_audiences` adds the audience columns and mirrors each `update`
+  allow and denial as a `share` rule, so nobody gains or loses the right on upgrade. A deleted role or
+  unit narrows an audience and never widens it.
+
 * The reference application's supplier visits fixture consumes optional scope parents
   (#132): a visit created without `orgUnitId` lands in its supplier's unit, else its supply
   category's, else the single root, its form has no unit picker, and a listener on each

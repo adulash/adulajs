@@ -1898,7 +1898,7 @@
     },
     "ResourceDescription": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ name: string; label: string; recordLabel: string | null; createLabel: string | null; fields: ResourceField[]; list: string[]; show: string[]; searchable: boolean; canCreate: boolean; scoped: boolean; submittable: boolean; requireCancelReason?: boolean | undefined; trash?: boolean | undefined; exportable?: boolean | undefined; bulk?: boolean | undefined; printTemplates?: { key: string; label: Label; }[] | undefined; features?: RecordFeature[] | undefined; }"
+      "type": "{ name: string; label: string; recordLabel: string | null; createLabel: string | null; fields: ResourceField[]; list: string[]; show: string[]; searchable: boolean; canCreate: boolean; scoped: boolean; submittable: boolean; requireCancelReason?: boolean | undefined; trash?: boolean | undefined; exportable?: boolean | undefined; canShareViews?: boolean | undefined; bulk?: boolean | undefined; printTemplates?: { key: string; label: Label; }[] | undefined; features?: RecordFeature[] | undefined; }"
     },
     "ResourceEditor": {
       "kind": "TypeAliasDeclaration",
@@ -2042,7 +2042,15 @@
     },
     "SavedView": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ id: number; name: string; query: SavedViewQuery; shared: boolean; own: boolean; }"
+      "type": "{ id: number; name: string; query: SavedViewQuery; shared: boolean; own: boolean; audience?: SavedViewAudience | null | undefined; }"
+    },
+    "SavedViewAudience": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ roles: number[] | null; units: number[] | null; }"
+    },
+    "SavedViewAudienceOptions": {
+      "kind": "TypeAliasDeclaration",
+      "type": "{ roles: { id: number; name: string; }[]; units: { id: number; name: string; }[]; }"
     },
     "SavedViewQuery": {
       "kind": "TypeAliasDeclaration",

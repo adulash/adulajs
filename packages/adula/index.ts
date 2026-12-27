@@ -492,7 +492,12 @@ export {
 } from './src/core/org_structure.js'
 export type { OrgUnitNode, OrgUnitTypeOption, StructureNode } from './src/core/org_units.js'
 export { SavedViews } from './src/core/saved_views.js'
-export type { SavedView, SavedViewQuery } from './src/core/saved_views.js'
+export type {
+  SavedView,
+  SavedViewAudience,
+  SavedViewAudienceOptions,
+  SavedViewQuery,
+} from './src/core/saved_views.js'
 export { NotificationsAdmin, notificationLinkHref } from './src/core/notifications.js'
 export type {
   Notification,

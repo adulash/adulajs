@@ -173,6 +173,49 @@ export async function createSavedViewsSchema(db: Knex) {
   })
 }
 
+/** Subjects of the role matrix that are not resources and never take `share`. */
+const SHARE_EXCLUDED_SUBJECTS = ['core.users', 'core.ai', 'core.org_units']
+
+/**
+ * A shared saved view reaches an audience (#147, ADR 065): `audience_roles` and
+ * `audience_units` hold role and unit ids, and null means no limit on that dimension.
+ * Arrays and not join tables, so deleting a role or unit can never cascade a row away and
+ * widen a view: an id that no longer exists simply matches nobody.
+ *
+ * Publishing a view becomes its own `share` action, checked on the resource as `update` was.
+ * So that nobody gains or loses the right on upgrade, every `update` rule is mirrored as a
+ * `share` rule with the same role, subject, inverted flag and stored conditions (a JSON null
+ * included): ActorStore and CASL treat the copy exactly like its source, because nothing
+ * they do depends on the action. Two parts of a rule matter neither way for a check that
+ * names no field, and are not copied: an allow's field list (it still grants the type-level
+ * check), and a denial with a field list (it never matched one). `manage` already covers
+ * `share`, so its rules need no copy.
+ */
+export async function createSavedViewAudiencesSchema(db: Knex) {
+  await db.transaction(async (trx) => {
+    await trx.schema.alterTable('saved_views', (t) => {
+      t.specificType('audience_roles', 'integer[]').nullable()
+      t.specificType('audience_units', 'integer[]').nullable()
+    })
+    // A stored JSON null in `fields` is no field list, as ActorStore reads it.
+    await trx.raw(
+      `INSERT INTO role_rules (role_id, subject, action, conditions, fields, inverted)
+       SELECT DISTINCT r.role_id, r.subject, 'share', r.conditions, NULL::jsonb, r.inverted
+       FROM role_rules r
+       WHERE r.action = 'update'
+         AND r.subject <> ALL (?::text[])
+         AND (NOT r.inverted OR NULLIF(r.fields, 'null'::jsonb) IS NULL)
+         AND NOT EXISTS (
+           SELECT 1 FROM role_rules s
+           WHERE s.role_id = r.role_id AND s.subject = r.subject AND s.action = 'share'
+             AND s.inverted = r.inverted AND s.fields IS NULL
+             AND s.conditions IS NOT DISTINCT FROM r.conditions
+         )`,
+      [SHARE_EXCLUDED_SUBJECTS]
+    )
+  })
+}
+
 /** The definition parts that decide a resource table (what create-migrations embed). */
 export type ResourceTableDefinition = Pick<
   Resource,

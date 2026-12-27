@@ -36,6 +36,7 @@ export const ACTION_LABELS: Record<string, string> = {
   submit: 'اعتماد',
   cancel: 'إلغاء',
   amend: 'تعديل معتمد',
+  share: 'مشاركة العروض',
   manage: 'إدارة كاملة',
   invite: 'دعوة مستخدم',
   use: 'استخدام',
@@ -98,7 +99,8 @@ function RuleEditor({
   const { confirm, confirmation } = useConfirmAction()
   const [predicates, setPredicates] = useState<Predicate[]>(toPredicates(rule.conditions))
   const [fields, setFields] = useState<string[]>(rule.fields ?? [])
-  const editable = subject.conditionFields.length > 0
+  // Share is checked on the resource, never on a record: it takes no conditions or fields.
+  const editable = rule.action !== 'share' && subject.conditionFields.length > 0
   const update = (index: number, patch: Partial<Predicate>) =>
     setPredicates((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   const save = (event: FormEvent) => {
@@ -154,7 +156,9 @@ function RuleEditor({
           description={
             editable
               ? 'الشروط تُقيّد القاعدة بسجلات محددة، وقائمة الحقول تحصرها في حقول بعينها.'
-              : 'الشروط والحقول تتطلب اختيار كيان محدد بدلاً من كل الكيانات.'
+              : rule.action === 'share'
+                ? 'قاعدة المشاركة تشمل الكيان كله، ولا تقبل شروطًا أو حقولًا.'
+                : 'الشروط والحقول تتطلب اختيار كيان محدد بدلاً من كل الكيانات.'
           }
           footer={
             <>

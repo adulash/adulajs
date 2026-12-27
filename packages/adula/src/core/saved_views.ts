@@ -8,6 +8,7 @@ import { canQueryField } from '../admin/resource_service.js'
 import { logActivity } from './activity.js'
 import { ActorStore } from '../auth/actor_store.js'
 import { filterCondition, type ListFilterValue } from '../admin/resource/query.js'
+import { offersShare, SHARE_ACTION } from './roles.js'
 
 export type SavedViewQuery = {
   search?: string
@@ -16,12 +17,25 @@ export type SavedViewQuery = {
   /** Equality values or the operator objects of ADR 046 ({ in }, { gte, lte }, { empty }). */
   filters?: Record<string, ListFilterValue>
 }
+/**
+ * Who a shared view reaches besides its author (#147, ADR 065). A reader matches when they
+ * hold one of `roles` (at any assignment) and belong to one of `units` or a unit below it;
+ * null leaves that dimension unlimited.
+ */
+export type SavedViewAudience = { roles: number[] | null; units: number[] | null }
+/** The roles and units an author may name in an audience (ADR 065 §4). */
+export type SavedViewAudienceOptions = {
+  roles: { id: number; name: string }[]
+  units: { id: number; name: string }[]
+}
 export type SavedView = {
   id: number
   name: string
   query: SavedViewQuery
   shared: boolean
   own: boolean
+  /** The audience of the actor's own shared view; never sent with a colleague's view. */
+  audience?: SavedViewAudience | null
 }
 
 const NAME_LIMIT = 60
@@ -29,6 +43,8 @@ const VIEW_LIMIT = 50
 /** Shared views are visible to every viewer of a resource; cap them per resource. */
 const SHARED_LIMIT = 100
 const ACTIVITY_RESOURCE = 'core.saved_views'
+/** Roles and units one audience may name, each. */
+const AUDIENCE_LIMIT = 50
 
 /** The fields a view queries: its sort, its filters and, with a search, every searchable field. */
 function queriedKeys(resource: Resource, query: SavedViewQuery) {
@@ -43,9 +59,28 @@ function queriedKeys(resource: Resource, query: SavedViewQuery) {
   ]
 }
 
-/** Publishing a view to every reader takes the right to change the resource's records. */
-function canShare(resource: Resource, ability: AdulaAbility) {
-  return resource.actions.includes('update') && ability.can('update', resource.name)
+/** Publishing a view to colleagues takes the resource's own `share` action (ADR 065). */
+export function canShareViews(resource: Resource, ability: AdulaAbility) {
+  return offersShare(resource) && ability.can(SHARE_ACTION, resource.name)
+}
+
+/** Distinct positive integer ids, null for none; anything else is refused. */
+function audienceIds(value: unknown, label: string): number[] | null {
+  if (value === undefined || value === null) return null
+  if (!Array.isArray(value) || !value.every((id) => Number.isInteger(id) && id > 0))
+    throw new AdulaError(422, 'E_VIEW_AUDIENCE', `قائمة ${label} في جمهور العرض غير صالحة`)
+  const ids = [...new Set(value as number[])].sort((a, b) => a - b)
+  if (ids.length > AUDIENCE_LIMIT)
+    throw new AdulaError(
+      422,
+      'E_VIEW_AUDIENCE',
+      `جمهور العرض يقبل ${AUDIENCE_LIMIT} من ${label} على الأكثر`
+    )
+  return ids.length ? ids : null
+}
+
+function storedIds(value: unknown): number[] | null {
+  return Array.isArray(value) ? value.map(Number) : null
 }
 
 /**
@@ -64,15 +99,33 @@ export class SavedViews {
     const { resource, ability } = this.authorize(name, actor)
     // A resource without saved views lists none (ADR 063); stored rows stay for re-enabling.
     if (!hasFeature(resource, 'savedViews')) return []
-    // Own views first, so colleagues' shared views can never crowd them out.
+    // Own views first, so colleagues' shared views can never crowd them out. A colleague's
+    // view reaches only its audience (ADR 065): a role or unit id that no longer exists
+    // matches nobody, so a deletion narrows a view and never widens it.
     const rows = await this.db('saved_views')
       .where('resource', resource.name)
-      .where((where) => where.where('user_id', actor.id).orWhere('shared', true))
+      .where((where) =>
+        where.where('user_id', actor.id).orWhere((shared) =>
+          shared
+            .where('shared', true)
+            .whereRaw(
+              `(audience_roles IS NULL OR audience_roles &&
+                 ARRAY(SELECT role_id FROM user_roles WHERE user_id = ?)::integer[])`,
+              [actor.id]
+            )
+            .whereRaw(
+              `(audience_units IS NULL OR EXISTS (
+                 SELECT 1 FROM org_units u
+                 WHERE u.id = ANY(saved_views.audience_units) AND ?::ltree[] <@ u.path))`,
+              [actor.orgPaths]
+            )
+        )
+      )
       .orderByRaw('(user_id = ?) DESC', [actor.id])
       .orderBy('name')
       .limit(VIEW_LIMIT + SHARED_LIMIT)
-    // A colleague's shared view reaches this reader only while its author may still share
-    // it: views published by read-only users before sharing required `update` stay private.
+    // A colleague's shared view reaches this reader only while its author still holds
+    // `share` (ADR 065): a view whose author lost the right stays with its author.
     const authors = new Map<number, Promise<boolean>>()
     const store = new ActorStore(this.db, this.registry)
     const mayShare = (userId: number) => {
@@ -81,7 +134,9 @@ export class SavedViews {
           userId,
           store
             .load(userId)
-            .then((author) => canShare(resource, buildAbility(author.rules, this.registry.all())))
+            .then((author) =>
+              canShareViews(resource, buildAbility(author.rules, this.registry.all()))
+            )
         )
       return authors.get(userId)!
     }
@@ -104,6 +159,7 @@ export class SavedViews {
         query,
         shared: Boolean(row.shared),
         own,
+        ...(own ? { audience: this.storedAudience(row) } : {}),
       })
     }
     return views
@@ -112,7 +168,7 @@ export class SavedViews {
   async save(
     name: string,
     actor: Actor,
-    input: { name: string; query: unknown; shared?: boolean }
+    input: { name: string; query: unknown; shared?: boolean; audience?: unknown }
   ): Promise<SavedView> {
     const { resource, ability } = this.authorize(name, actor)
     assertFeature(resource, 'savedViews')
@@ -125,13 +181,20 @@ export class SavedViews {
       if (!canQueryField(resource, actor, ability, key))
         throw new AdulaError(403, 'E_FIELD_FORBIDDEN', `لا يمكنك الاستعلام بهذا الحقل: ${key}`)
     const shared = input.shared === true
-    // A shared view reaches every reader of the resource; publishing one takes the right to
-    // change its records, so read-only roles cannot push views into other users' lists.
-    if (shared && !canShare(resource, ability))
-      throw new AdulaError(403, 'E_FORBIDDEN', 'مشاركة العرض تتطلب صلاحية تعديل هذا الكيان')
+    // Publishing a view into colleagues' lists takes the `share` action on the resource.
+    if (shared && !canShareViews(resource, ability))
+      throw new AdulaError(403, 'E_FORBIDDEN', 'مشاركة العرض تتطلب صلاحية المشاركة في هذا الكيان')
     const existing = await this.db('saved_views')
       .where({ user_id: actor.id, resource: resource.name, name: label })
-      .first('id', 'shared')
+      .first('id', 'shared', 'audience_roles', 'audience_units')
+    // A private view has no audience; a shared one names only what the author may offer.
+    // Re-saving a shared view without `audience` keeps the stored one, so leaving it out
+    // never opens the view to everybody; null or empty lists clear it.
+    const audience = !shared
+      ? null
+      : input.audience === undefined && existing?.shared
+        ? this.storedAudience(existing)
+        : await this.audience(actor, input.audience)
     if (shared && !existing?.shared) {
       const [{ count }] = await this.db('saved_views')
         .where({ resource: resource.name, shared: true })
@@ -152,6 +215,8 @@ export class SavedViews {
       name: label,
       query: JSON.stringify(query),
       shared,
+      audience_roles: audience?.roles ?? null,
+      audience_units: audience?.units ?? null,
       updated_at: this.db.fn.now(),
     }
     const [row] = existing
@@ -161,8 +226,23 @@ export class SavedViews {
       resource: resource.name,
       name: label,
       shared,
+      ...(audience ? { audience } : {}),
     })
-    return { id: Number(row.id), name: label, query, shared, own: true }
+    return { id: Number(row.id), name: label, query, shared, own: true, audience }
+  }
+
+  /**
+   * The roles and units the actor may name in a shared view's audience (ADR 065 §4): units
+   * within the actor's organization scope (its units and those below them), and roles held
+   * deployment-wide or at a unit the actor's scope names (#124). Others are never offered,
+   * so the options reveal nothing about the rest of the organization.
+   */
+  async audienceOptions(name: string, actor: Actor): Promise<SavedViewAudienceOptions> {
+    const { resource, ability } = this.authorize(name, actor)
+    assertFeature(resource, 'savedViews')
+    if (!canShareViews(resource, ability))
+      throw new AdulaError(403, 'E_FORBIDDEN', 'مشاركة العرض تتطلب صلاحية المشاركة في هذا الكيان')
+    return this.options(actor)
   }
 
   async remove(name: string, actor: Actor, id: number) {
@@ -193,6 +273,65 @@ export class SavedViews {
       action,
       changes,
     })
+  }
+
+  private async options(actor: Actor): Promise<SavedViewAudienceOptions> {
+    const paths = actor.orgPaths
+    const [roles, units] = await Promise.all([
+      this.db('roles as r')
+        .whereExists((held) =>
+          held
+            .select(this.db.raw('1'))
+            .from('user_roles as ur')
+            .leftJoin('org_units as o', 'o.id', 'ur.org_unit_id')
+            .whereRaw('ur.role_id = r.id')
+            .where((where) =>
+              where
+                .whereNull('ur.org_unit_id')
+                .orWhereRaw('?::ltree[] @> o.path', [paths])
+                .orWhereRaw('?::ltree[] <@ o.path', [paths])
+            )
+        )
+        .orderBy([{ column: 'r.name' }, { column: 'r.id' }])
+        .select('r.id', 'r.name'),
+      this.db('org_units')
+        .whereRaw('?::ltree[] @> path', [paths])
+        .orderBy([{ column: 'name' }, { column: 'id' }])
+        .select('id', 'name'),
+    ])
+    const entries = (rows: { id: unknown; name: unknown }[]) =>
+      rows.map((row) => ({ id: Number(row.id), name: String(row.name) }))
+    return { roles: entries(roles), units: entries(units) }
+  }
+
+  /** Validates an audience against the actor's options; null when it limits nothing. */
+  private async audience(actor: Actor, value: unknown): Promise<SavedViewAudience | null> {
+    if (value === undefined || value === null) return null
+    if (typeof value !== 'object' || Array.isArray(value))
+      throw new AdulaError(422, 'E_VIEW_AUDIENCE', 'جمهور العرض غير صالح')
+    const input = value as Record<string, unknown>
+    for (const key of Object.keys(input))
+      if (key !== 'roles' && key !== 'units')
+        throw new AdulaError(422, 'E_VIEW_AUDIENCE', `مفتاح غير مدعوم في جمهور العرض: ${key}`)
+    const roles = audienceIds(input.roles, 'الأدوار')
+    const units = audienceIds(input.units, 'الوحدات')
+    if (!roles && !units) return null
+    const options = await this.options(actor)
+    const offered = (list: { id: number }[]) => new Set(list.map((entry) => entry.id))
+    const roleIds = offered(options.roles)
+    const unitIds = offered(options.units)
+    if (roles?.some((id) => !roleIds.has(id)))
+      throw new AdulaError(422, 'E_VIEW_AUDIENCE', 'جمهور العرض يضم دورًا خارج النطاق المتاح')
+    if (units?.some((id) => !unitIds.has(id)))
+      throw new AdulaError(422, 'E_VIEW_AUDIENCE', 'جمهور العرض يضم وحدة خارج النطاق المتاح')
+    return { roles, units }
+  }
+
+  private storedAudience(row: Record<string, unknown>): SavedViewAudience | null {
+    if (!row.shared) return null
+    const roles = storedIds(row.audience_roles)
+    const units = storedIds(row.audience_units)
+    return roles || units ? { roles, units } : null
   }
 
   private authorize(name: string, actor: Actor): { resource: Resource; ability: AdulaAbility } {
