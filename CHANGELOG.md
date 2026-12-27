@@ -4,8 +4,8 @@
 
 * The role page warns about a role that may create or edit a scope-inheriting resource
   without «عرض» on its parent (#149): one entry per gap names the resource and the parent,
-  the message after saving or removing a rule carries the same warning, and the warning
-  goes once the parent is granted. `GET /admin/roles/:id` returns `warnings`, and so does
+  it appears as soon as a saved or removed rule leaves such a gap, and it goes once the
+  parent is granted. `GET /admin/roles/:id` returns `warnings`, and so does
   each rule write as JSON.
 * The reference application takes a saved view's audience over HTTP (#147, ADR 065):
   `POST /resources/:resource/views` accepts an optional `audience` of role and unit ids

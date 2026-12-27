@@ -435,10 +435,8 @@ test.group('Core administration screens', (group) => {
         .redirects(0)
         .json({ subject: 'supplier_evaluations', action: 'create' })
       assert.oneOf(html.status(), [302, 303])
-      html.assertFlashMessage(
-        'success',
-        'تم حفظ القاعدة. لا يستطيع مستخدمو الدور حفظ «تقييمات الموردين» قبل منح الدور «عرض» على «الموردون».'
-      )
+      // The page alert carries the warning; the save message stays a plain success.
+      html.assertFlashMessage('success', 'تم حفظ القاعدة')
     } finally {
       await knex()('role_rules').where('role_id', id).delete()
       await knex()('roles').where('id', id).delete()

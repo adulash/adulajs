@@ -204,8 +204,7 @@ function RuleEditor({
                               !subject.conditionFields.find((entry) => entry.key === field)
                                 ?.actor) ||
                             (predicate.value === ROLE_UNIT &&
-                              subject.conditionFields.find((entry) => entry.key === field)?.type !==
-                                'orgUnit')
+                              subject.conditionFields.find((entry) => entry.key === field)?.type !== 'orgUnit')
                               ? { value: '' }
                               : {}),
                           })

@@ -5,19 +5,9 @@ import { actorId, knex, mutate, positiveId, wantsJson } from './support.js'
 
 const service = () => new RolesAdmin(knex(), adula().registry)
 
-/** One sentence per scope-parent gap, for the message after a rule is saved or removed (#149). */
-function warningText(warnings: RoleDetail['warnings']) {
-  return warnings
-    .map(
-      (warning) =>
-        `لا يستطيع مستخدمو الدور حفظ «${warning.resourceLabel}» قبل منح الدور «عرض» على «${warning.parentLabel}».`
-    )
-    .join(' ')
-}
-
 /**
- * Saves or removes a rule, then re-reads the role: the JSON answer carries its warnings and
- * the page message names each child and the parent that still needs «عرض» (#149).
+ * Saves or removes a rule. The JSON answer re-reads the role and carries its warnings (#149);
+ * the page shows them in its own warning alert after the redirect.
  */
 async function withScopeWarnings(
   ctx: HttpContext,
@@ -30,14 +20,15 @@ async function withScopeWarnings(
     async () => {
       const id = positiveId(ctx.params.id)
       const data = await run(id)
-      const role = await service().get(id)
-      warnings = role.warnings
+      if (wantsJson(ctx)) {
+        const role = await service().get(id)
+        warnings = role.warnings
+      }
       return data
     },
     success
   )
   if (wantsJson(ctx)) return { ...(response as { data: unknown }), warnings }
-  if (warnings.length) ctx.session.flash('success', `${success}. ${warningText(warnings)}`)
   return response
 }
 
