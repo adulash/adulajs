@@ -7,6 +7,12 @@
   configured and not switched off, and such a person is stored. That person's first sign-in
   through the provider would create a second user; the warning says to store their e-mail,
   then invite them. The page receives the condition as the `ssoPersonWarning` prop.
+* A scoped record can take its organization unit from the narrowest of several optional
+  parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
+  create without `orgUnitId` in the site's unit, else the area's, else the single root unit
+  (`422 E_SCOPE_ROOT` with several roots). The form shows no unit picker, and
+  `ResourceService.rehome` on a site or an area moves only the records that parent decides.
+  Existing `scope: { from }` declarations behave as before.
 
 * Tests and records for the shared organization structure and persons without sign-in
   (#218): a workflow step whose only role holder cannot sign in behaves as with no holder,

@@ -52,7 +52,7 @@ export const FIELD_OPTIONS = [
 ]
 export const RESOURCE_OPTIONS = [
   'scoped (required)',
-  'scope.from (the unit follows a required belongsTo parent)',
+  "scope.from (the unit follows a required belongsTo parent; scope.or lists further optional parents, the first non-empty one decides; scope.fallback: 'root' places a record without a parent in the single root unit)",
   'title (fields that name the record in relations, pickers, tasks and approvals)',
   'submittable (docStatus, submit/cancel/amend-by-copy)',
   'version (optimistic locking, default with submittable)',
