@@ -1,5 +1,11 @@
 import type { Module, OrgUnitType, Resource } from './types.js'
-import { RELATED_COLUMN_TYPES, assertLabel, identifier, joinTable } from './define_resource.js'
+import {
+  RELATED_COLUMN_TYPES,
+  assertLabel,
+  identifier,
+  joinTable,
+  scopeParents,
+} from './define_resource.js'
 import { assertPrintTemplateColumns } from '../integrations/print_templates.js'
 import { choiceSql, conditionSql } from '../auth/sql.js'
 import {
@@ -92,10 +98,14 @@ export class ResourceRegistry {
         tables.add(table)
       }
     for (const resource of next.all()) {
-      if (resource.scope) {
-        const field = resource.fields[resource.scope.from]
+      for (const key of scopeParents(resource)) {
+        const field = resource.fields[key]
         if (field.type === 'belongsTo' && !next.get(field.resource).scoped)
-          throw new Error(`${resource.name}: scope.from must reference a scoped resource`)
+          throw new Error(
+            key === resource.scope!.from
+              ? `${resource.name}: scope.from must reference a scoped resource`
+              : `${resource.name}: scope.or ${key} must reference a scoped resource`
+          )
       }
       for (const field of Object.values(resource.fields)) {
         if (field.type !== 'belongsTo' && field.type !== 'hasMany' && field.type !== 'manyToMany')

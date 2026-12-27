@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* A scoped record can take its organization unit from the narrowest of several optional
+  parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
+  create without `orgUnitId` in the site's unit, else the area's, else the single root unit
+  (`422 E_SCOPE_ROOT` with several roots). The form shows no unit picker, and
+  `ResourceService.rehome` on a site or an area moves only the records that parent decides.
+  Existing `scope: { from }` declarations behave as before.
+
 * The main resource list no longer shows the browser's native horizontal scrollbar when its
   columns do not fit (#177): `data-table` now scrolls sideways inside `Table`'s Scroll Area,
   with the theme's thin bar and the actions column still pinned with its shadow; while the

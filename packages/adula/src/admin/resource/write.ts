@@ -8,7 +8,7 @@ import type {
   Resource,
   SerializedRecord,
 } from '../../resource/types.js'
-import { columnName, joinTable } from '../../resource/define_resource.js'
+import { columnName, joinTable, scopeParents } from '../../resource/define_resource.js'
 import { fieldValue, isMultipleAttachment, TEXT_LIMITS } from '../../resource/values.js'
 import { applyVisibility, resourceValidator, TEXT_LIKE } from '../../resource/definition.js'
 import {
@@ -403,17 +403,22 @@ export async function rehome(
     const parent = await findAny(trx, ctx.registry.get(parentName), parentId)
     let moved = 0
     for (const child of ctx.registry.all()) {
-      const field = child.scope && child.fields[child.scope.from]
-      if (!field || field.type !== 'belongsTo' || field.resource !== parentName) continue
-      const column = field.column ?? columnName(child.scope!.from)
-      const ids = await trx(child.name)
-        .where(column, parentId)
-        .whereNull('deleted_at')
-        .whereNot('org_unit_id', Number(parent.orgUnitId))
-        .orderBy('id')
-        .pluck('id')
-      for (const id of ids) {
-        await systemSave(ctx, child.name, {}, Number(id), { ...options, trx })
+      const parents = scopeParents(child)
+      const column = (key: string) => child.fields[key].column ?? columnName(key)
+      // Only the records this parent decides: the earlier parents of `scope.or` are empty.
+      const ids = new Set<number>()
+      for (const [index, key] of parents.entries()) {
+        const field = child.fields[key]
+        if (field.type !== 'belongsTo' || field.resource !== parentName) continue
+        const query = trx(child.name)
+          .where(column(key), parentId)
+          .whereNull('deleted_at')
+          .whereNot('org_unit_id', Number(parent.orgUnitId))
+        for (const earlier of parents.slice(0, index)) query.whereNull(column(earlier))
+        for (const found of await query.pluck('id')) ids.add(Number(found))
+      }
+      for (const id of [...ids].sort((a, b) => a - b)) {
+        await systemSave(ctx, child.name, {}, id, { ...options, trx })
         moved++
       }
     }
@@ -538,40 +543,64 @@ export async function persist(
     const locate = async () => {
       if (!resource.scoped) return
       if (resource.scope) {
-        // Inherited scope: the parent decides the unit before any authorization (#45).
-        const field = resource.fields[resource.scope.from]
-        const parentId = Number(candidate[resource.scope.from])
-        if (field.type !== 'belongsTo' || !Number.isSafeInteger(parentId) || parentId <= 0)
-          throw requiredField(resource.scope.from)
-        const parentResource = registry.get(field.resource)
+        // Inherited scope: the parent decides the unit before any authorization (#45). With
+        // `or`, the first non-empty parent decides; with none, `fallback: 'root'` (#132).
+        const { from } = resource.scope
+        const parents = scopeParents(resource)
+        const deciding = (record: RecordData) =>
+          parents.find((key) => ![undefined, null, ''].includes(record[key] as never))
+        const key = deciding(candidate)
+        const optional = parents.length > 1 || resource.scope.fallback !== undefined
+        // Without a parent the record needs one: a 422 naming `from` (a field error under it
+        // when `from` is optional, so the form shows it there).
+        const parentRequired = () => (optional ? fieldError(from, 'required') : requiredField(from))
+        if (key === undefined && resource.scope.fallback !== 'root') throw parentRequired()
         // Like any belongsTo, an unchanged parent is not re-checked (#130): when it was
-        // deleted or moved out of the writer's scope, the record keeps its unit.
-        const unchanged = id !== undefined && parentId === Number(existing[resource.scope.from])
-        let parent: RecordData | undefined
-        try {
-          parent = await load(trx, parentResource, parentId)
-          check(parentResource, 'view', parent)
-        } catch (error) {
-          if (!(error instanceof AdulaError) || ![403, 404].includes(error.status)) throw error
-          // An unchanged parent keeps the record's unit whether it is now missing, out of
-          // scope or hidden, so the three cannot be told apart (#130, #234).
-          if (!unchanged) {
-            // A new parent the writer may not view is refused like a missing one, with the
-            // same 422 (#234); the administrator receives the missing rule (#140).
-            if (error.status === 403)
-              reportRefusedReference(
-                ctx,
-                ability,
-                actor,
-                resource,
-                resource.scope.from,
-                parentResource
-              )
-            throw invalidReference(resource.scope.from)
+        // deleted or moved out of the writer's scope, the record keeps its unit. A parent
+        // that newly decides the unit, even one already linked, is checked.
+        const unchanged =
+          id !== undefined &&
+          key === deciding(existing) &&
+          (key === undefined || Number(candidate[key]) === Number(existing[key]))
+        if (key === undefined) {
+          // No parent: the single root unit, when the writer's scope reaches it.
+          const roots = await trx('org_units').whereNull('parent_id').limit(2).select('id', 'path')
+          const root = roots.length === 1 ? roots[0] : undefined
+          if (root && (system || inOrgScope(String(root.path), actor.orgPaths)))
+            candidate.orgUnitId = root.id
+          else if (unchanged) candidate.orgUnitId = existing.orgUnitId
+          else if (root) throw parentRequired()
+          else
+            throw new AdulaError(
+              422,
+              'E_SCOPE_ROOT',
+              'يوجد أكثر من وحدة جذر في الهيكل التنظيمي، لذلك يحتاج السجل إلى سجل أب يحدد وحدته'
+            )
+        } else {
+          const field = resource.fields[key]
+          const parentId = Number(candidate[key])
+          if (field.type !== 'belongsTo' || !Number.isSafeInteger(parentId) || parentId <= 0)
+            throw optional ? invalidReference(key) : requiredField(key)
+          const parentResource = registry.get(field.resource)
+          let parent: RecordData | undefined
+          try {
+            parent = await load(trx, parentResource, parentId)
+            check(parentResource, 'view', parent)
+          } catch (error) {
+            if (!(error instanceof AdulaError) || ![403, 404].includes(error.status)) throw error
+            // An unchanged parent keeps the record's unit whether it is now missing, out of
+            // scope or hidden, so the three cannot be told apart (#130, #234).
+            if (!unchanged) {
+              // A new parent the writer may not view is refused like a missing one, with the
+              // same 422 (#234); the administrator receives the missing rule (#140).
+              if (error.status === 403)
+                reportRefusedReference(ctx, ability, actor, resource, key, parentResource)
+              throw invalidReference(key)
+            }
+            parent = undefined
           }
-          parent = undefined
+          candidate.orgUnitId = parent ? parent.orgUnitId : existing.orgUnitId
         }
-        candidate.orgUnitId = parent ? parent.orgUnitId : existing.orgUnitId
       } else if (!system || 'orgUnitId' in input || id === undefined) {
         candidate.orgUnitId = input.orgUnitId ?? existing.orgUnitId
         // A user write without a unit, or with a new unit that does not exist or lies outside

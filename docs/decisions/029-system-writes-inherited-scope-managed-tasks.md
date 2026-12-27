@@ -100,3 +100,42 @@ pass the application logger; without the option it goes to `console.warn`. A mis
 out-of-scope link is not reported, since the lookup cannot tell them apart without a second
 query. `adula:doctor` keeps `roles.scope_parents`, and the domain architect checks, for every
 link, that the roles that write it can view the linked record.
+
+## Addendum (#132): optional parents and the root fallback
+
+A scoped record may live in the unit of the narrowest of several optional parents, for
+example an order in its site's unit, else its area's, else the organization root. Before,
+`scope.from` needed one required parent, and a `beforeSave` that chose the unit came too
+late: the create was authorized on the client's `orgUnitId` first, so the form kept a unit
+picker for a value the hook overwrote, and `rehome` did not follow the other parents.
+
+`scope` now takes `{ from, or?, fallback? }`:
+
+- `or` lists further belongsTo parents. The first non-empty one of `from`, then `or` in
+  declared order, decides the unit, before any authorization, exactly as `from` alone does.
+  The writer must be able to view the deciding parent; one that is missing or hidden is a
+  422 on that field (#234). An update that keeps the same deciding parent (same field, same
+  id) keeps the stored unit (#130); a parent that newly decides, for example the area once
+  the site is cleared, is always checked. `locate()` runs again after `beforeSave`, so a hook
+  that changes a parent moves the unit.
+- `fallback: 'root'` places a record with no parent in the single root unit. With several
+  roots the write is `422 E_SCOPE_ROOT`; when the root lies outside the writer's scope, or
+  when no fallback is declared, it is a 422 on `from`. System writes skip the scope check.
+- With `or` or `fallback`, `from` may be an optional belongsTo. Without them it stays
+  required, and existing declarations keep their behaviour, errors and types.
+- The client never sends `orgUnitId` (`422 E_FIELD_NOT_WRITABLE`), `editor()` returns
+  `scopeFrom` and no `orgUnits`, so forms show no unit picker.
+- `ResourceService.rehome('<parent resource>', id)` moves only the records that parent
+  decides: for an `or` parent, those whose earlier parents are empty. A listener on each
+  parent's `updated` event calls it, as for `from`.
+- Boot refuses an `or` field that is not a belongsTo, one that repeats `from` or another
+  entry, an empty `or`, a parent resource that is not scoped, a `fallback` other than
+  `'root'`, and `or` or `fallback` on an `orgUnitProfile`. `adula:doctor`
+  `roles.scope_parents` warns for every listed parent that a writing role cannot view.
+
+Decisions: `from` stays a `string` and is not widened to an array, so code that reads
+`scope.from` keeps working; there is no `resolveUnit` hook, because a declaration lets
+`rehome`, the doctor and the forms know the parents. The extra parents are named `or`, not
+`then`. `'root'` means the single root unit; choosing among several roots is refused rather
+than guessed. Out of scope: the deepest-path choice, rehome without a listener, and checking
+that the parents agree with each other.
