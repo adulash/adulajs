@@ -9,8 +9,8 @@ const theme = process.env.ADULA_TEST_THEME ?? 'light'
 
 /**
  * Applications as one sidebar entry with their tabs in the page (#217): the suppliers example
- * declares «مواعيد المراجعة» (`pages`), orders it before the suppliers list and the
- * categories (`tabs`), and leaves the
+ * declares «مواعيد المراجعة» (`pages`), orders it before the suppliers list, the
+ * categories and the visits (`tabs`), and leaves the
  * evaluations list out (`nav: false`) because the page shows it.
  */
 test.group('Application pages and tabs in the browser (#217)', (group) => {
@@ -76,6 +76,7 @@ test.group('Application pages and tabs in the browser (#217)', (group) => {
       'مواعيد المراجعة',
       'الموردون',
       'فئات التوريد',
+      'زيارات الموردين',
     ])
     assert.equal(
       await tabs.getByRole('tab', { name: 'مواعيد المراجعة' }).getAttribute('aria-selected'),
@@ -85,6 +86,7 @@ test.group('Application pages and tabs in the browser (#217)', (group) => {
 
     // Each tab opens its own address, stays selected there, and the entry stays current.
     for (const [name, href] of [
+      ['زيارات الموردين', '/resources/supplier_visits'],
       ['فئات التوريد', '/resources/supply_categories'],
       ['الموردون', '/resources/suppliers'],
       ['مواعيد المراجعة', '/suppliers/reviews'],
