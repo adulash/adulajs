@@ -225,3 +225,26 @@ the `check:api` note of §8):
   each path explicitly.
 * An SSO system with automatic account creation must store e-mails for persons it wants
   to match later.
+
+## Implementation notes (2026-12-27)
+
+Differences between the text above and the implementation (PRs #255 to #279), recorded after
+an audit against the code. They change no decision.
+
+* **`UserSummary.email` stays `string`** (§8), not `string | null`: a person stored without
+  an e-mail reads as `''` (`src/core/users.ts`, the summary type and `hydrate`). The type
+  did not widen, so the `check:api` question of §8 did not arise. `UserSummary` gained
+  `signIn?: 'enabled' | 'none' | 'invited' | 'disabled'`, optional so code that builds a
+  summary itself keeps compiling; `UsersAdmin` always sets it.
+* **The missing `sign_in_enabled` column is detected per query, not once at boot** (§8).
+  Every query that filters or reads sign-in uses `signInEnabledSql(alias)`
+  (`src/core/sign_in.ts`), which reads the column through `to_jsonb(row)` and treats its
+  absence as `true`; `canSignIn` treats a missing property the same way. `createPerson`
+  checks `information_schema` on each call and refuses with `E_PERSON_MIGRATION` until the
+  migration has run. A project therefore starts honouring the column as soon as the
+  migration runs, without a restart.
+* **Tests** for §3 and §4/§6 that the list above names: a workflow step whose only role
+  holder cannot sign in behaves as with no holder (`packages/adula/tests/workflow_sign_in.spec.ts`:
+  SLA notify to `{ manager }`, SLA reassign to `{ role }`, an approval step addressed to a
+  role, and a notify step), and a person refused at password sign-in signs in with the
+  password set on accepting the invitation (`apps/reference/tests/functional/persons.spec.ts`).

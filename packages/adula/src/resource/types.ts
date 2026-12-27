@@ -380,8 +380,18 @@ export type Resource = {
    * example a clinic follows its facility. The unit is copied from the parent before
    * authorization, the actor must be able to view the parent, and the form has no unit
    * picker. `ResourceService.rehome` moves the children after the parent moves.
+   *
+   * `or` lists further belongsTo parents for a record whose unit comes from the narrowest
+   * of several optional parents (#132): the first non-empty one of `from`, then `or` in
+   * order, decides, for example `{ from: 'siteId', or: ['areaId'], fallback: 'root' }`.
+   * `fallback: 'root'` places a record without any parent in the single root unit
+   * (`422 E_SCOPE_ROOT` when there are several roots; a 422 on `from` when the root is
+   * outside the writer's scope). With `or` or `fallback`, `from` may be optional; without
+   * them a record with no parent is a 422 on `from`. Every parent resource is scoped, and
+   * the writer must be able to view the parent that decides. `rehome('<parent>', id)`
+   * moves only the records that parent decides.
    */
-  scope?: { from: string }
+  scope?: { from: string; or?: readonly string[]; fallback?: 'root' }
   /**
    * The resource is an application's profile of an organization unit (ADR 057 §2): at most
    * one live record per unit, its unit chosen on create and fixed afterwards

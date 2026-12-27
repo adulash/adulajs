@@ -367,6 +367,46 @@ function withPersonProfile<F extends Record<string, Field>>(
 }
 
 /**
+ * The belongsTo fields whose record decides the unit of a scope-inheriting resource, in
+ * order: `scope.from`, then `scope.or` (#132). The first non-empty one decides.
+ */
+export function scopeParents(resource: Pick<Resource, 'scope'>): string[] {
+  return resource.scope ? [resource.scope.from, ...(resource.scope.or ?? [])] : []
+}
+
+/**
+ * Inherited scope (ADR 029): `from` names a belongsTo, required unless `or` or `fallback`
+ * covers the records without it; `or` lists further distinct belongsTo fields; `fallback`
+ * is `'root'`. The registry checks that every parent resource is scoped.
+ */
+function assertScope(input: ResourceInput<Record<string, Field>>) {
+  const scope = input.scope!
+  const fields = input.fields as Record<string, Field>
+  if (!input.scoped) throw new Error(`${input.name}: scope.from requires scoped: true`)
+  if (scope.fallback !== undefined && scope.fallback !== 'root')
+    throw new Error(`${input.name}: scope.fallback must be 'root'`)
+  if (scope.or !== undefined) {
+    if (!Array.isArray(scope.or) || !scope.or.length)
+      throw new Error(`${input.name}: scope.or must list one or more belongsTo fields`)
+    const seen = new Set([scope.from])
+    for (const key of scope.or) {
+      if (fields[key]?.type !== 'belongsTo')
+        throw new Error(`${input.name}: scope.or must name belongsTo fields, not ${String(key)}`)
+      if (seen.has(key)) throw new Error(`${input.name}: scope.or repeats the parent ${key}`)
+      seen.add(key)
+    }
+  }
+  const parent = fields[scope.from]
+  const optional = scope.or !== undefined || scope.fallback !== undefined
+  if (parent?.type !== 'belongsTo' || (!parent.required && !optional))
+    throw new Error(
+      optional
+        ? `${input.name}: scope.from must name a belongsTo field`
+        : `${input.name}: scope.from must name a required belongsTo field`
+    )
+}
+
+/**
  * A unit profile is scoped, takes its unit directly (no `scope.from`) and stores no
  * structural fact. Declared `types` are checked against the unit types by the registry.
  */
@@ -379,7 +419,9 @@ function assertOrgUnitProfile(input: ResourceInput<Record<string, Field>>) {
     throw new Error(`${input.name}: orgUnitProfile must be an object`)
   if (!input.scoped) throw new Error(`${input.name}: orgUnitProfile requires scoped: true`)
   if (input.scope)
-    throw new Error(`${input.name}: orgUnitProfile takes its unit directly, not scope.from`)
+    throw new Error(
+      `${input.name}: orgUnitProfile takes its unit directly, not scope.from, scope.or or scope.fallback`
+    )
   const types = profile.types
   if (
     types !== undefined &&
@@ -462,12 +504,7 @@ function defineNormalized<const F extends Record<string, Field>>(
         `${input.name}: the unique index name ${index} is longer than 63 bytes (PostgreSQL limit); shorten the resource name or the field columns`
       )
   }
-  if (input.scope) {
-    const parent = input.fields[input.scope.from]
-    if (!input.scoped) throw new Error(`${input.name}: scope.from requires scoped: true`)
-    if (parent?.type !== 'belongsTo' || !parent.required)
-      throw new Error(`${input.name}: scope.from must name a required belongsTo field`)
-  }
+  if (input.scope) assertScope(input)
   if (input.orgUnitProfile !== undefined) assertOrgUnitProfile(input)
   if (input.defaultSort !== undefined) {
     const { field, direction } = input.defaultSort

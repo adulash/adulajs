@@ -3,7 +3,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import type { Settings } from '../services/settings.js'
 import { ADULA_VERSION } from '../version.js'
 import { agentAssets, managedRules, digest } from './agent_assets.js'
-import { columnName, identifier, joinTable } from '../resource/define_resource.js'
+import { columnName, identifier, joinTable, scopeParents } from '../resource/define_resource.js'
 import { decimalShape, uniqueIgnoresCase } from '../resource/values.js'
 import type { Knex } from 'knex'
 import type { Field, Module, OrgUnitType, Resource } from '../resource/types.js'
@@ -449,9 +449,10 @@ export function diagnoseWorkflowRoles(
 }
 
 /**
- * A child declared with `scope: { from }` takes its unit from its parent, so creating or
- * updating it needs `view` on the parent (ADR 029). List roles that may write such a child
- * but have no rule that lets them view the parent: every create and update refuses them (#140).
+ * A child declared with `scope: { from, or }` takes its unit from a parent, so creating or
+ * updating it needs `view` on every parent it may take it from (ADR 029). List roles that
+ * may write such a child but have no rule that lets them view one of those parents: the
+ * creates and updates that parent decides refuse them (#140, #132).
  */
 export function diagnoseScopeParentRoles(
   resources: readonly Pick<Resource, 'name' | 'fields' | 'scope'>[],
@@ -474,18 +475,20 @@ export function diagnoseScopeParentRoles(
       )
     })
   const problems: string[] = []
-  for (const child of resources) {
-    const field = child.scope ? child.fields[child.scope.from] : undefined
-    if (!child.scope || field?.type !== 'belongsTo') continue
-    for (const role of roles)
-      if (
-        grants(role.rules, child.name, ['create', 'update']) &&
-        !grants(role.rules, field.resource, ['view'])
-      )
-        problems.push(
-          `role "${role.name}": create/update on ${child.name} needs view on ${field.resource} (scope.from ${child.scope.from})`
+  for (const child of resources)
+    for (const key of scopeParents(child)) {
+      const field = child.fields[key]
+      if (field?.type !== 'belongsTo') continue
+      const declared = key === child.scope!.from ? 'scope.from' : 'scope.or'
+      for (const role of roles)
+        if (
+          grants(role.rules, child.name, ['create', 'update']) &&
+          !grants(role.rules, field.resource, ['view'])
         )
-  }
+          problems.push(
+            `role "${role.name}": create/update on ${child.name} needs view on ${field.resource} (${declared} ${key})`
+          )
+    }
   return {
     check: 'roles.scope_parents',
     status: problems.length ? 'warn' : 'pass',
