@@ -208,6 +208,7 @@ router
     router.post('/resources/:resource/:id/submit', [ResourcesController, 'submit'])
     router.post('/resources/:resource/:id/cancel', [ResourcesController, 'cancel'])
     router.post('/resources/:resource/:id/amend', [ResourcesController, 'amend'])
+    router.get('/resources/:resource/views/audience', [SavedViewsController, 'audience'])
     router.post('/resources/:resource/views', [SavedViewsController, 'store'])
     router.delete('/resources/:resource/views/:id', [SavedViewsController, 'destroy'])
     router.post('/attachments', [AttachmentsController, 'store'])
