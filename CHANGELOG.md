@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The users screen («الأشخاص») warns when single sign-on can create accounts while a person
+  without an e-mail exists (#218, ADR 058 §6): signup is open, at least one provider is
+  configured and not switched off, and such a person is stored. That person's first sign-in
+  through the provider would create a second user; the warning says to store their e-mail,
+  then invite them. The page receives the condition as the `ssoPersonWarning` prop.
+
 * Tests and records for the shared organization structure and persons without sign-in
   (#218): a workflow step whose only role holder cannot sign in behaves as with no holder,
   a person activated by invitation signs in with the password set on acceptance, an
