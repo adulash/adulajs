@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* A scoped record can take its organization unit from the narrowest of several optional
+  parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
+  create without `orgUnitId` in the site's unit, else the area's, else the single root unit
+  (`422 E_SCOPE_ROOT` with several roots). The form shows no unit picker, and
+  `ResourceService.rehome` on a site or an area moves only the records that parent decides.
+  Existing `scope: { from }` declarations behave as before.
+
 * Tests and records for the shared organization structure and persons without sign-in
   (#218): a workflow step whose only role holder cannot sign in behaves as with no holder,
   a person activated by invitation signs in with the password set on acceptance, an
