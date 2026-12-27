@@ -25,10 +25,28 @@ import {
   impersonationReason,
 } from '#services/impersonation'
 import { requestContext } from '#services/auth_activity'
+import { providerStatuses } from '#services/social_accounts'
+import { signupEnabled } from '#services/signup'
 import { actorId, knex, mutate, optionalId, positiveId, text, wantsJson } from './support.js'
 
 const service = () => new UsersAdmin(knex())
 const RESOURCE = 'core.users'
+
+/**
+ * ADR 058 §6: a person stored without an e-mail cannot be matched to a provider identity, so
+ * while single sign-on can create accounts their first sign-in there makes a second user. True
+ * when signup is open, at least one provider is offered (configured and not switched off) and
+ * at least one person has no e-mail.
+ */
+async function ssoMayDuplicatePersons() {
+  if (!(await signupEnabled())) return false
+  const providers = await providerStatuses()
+  if (!providers.some((provider) => provider.enabled)) return false
+  const person = await knex()('users')
+    .where((query) => query.whereNull('email').orWhere('email', ''))
+    .first('id')
+  return Boolean(person)
+}
 
 /** The viewed user's versioned picture URL, or null so the page shows initials. */
 async function viewedAvatarUrl(userId: number) {
@@ -47,7 +65,13 @@ export default class UsersController {
     })
     if (wantsJson(ctx)) return users
     const canCreatePerson = await service().canCreatePerson(actorId(ctx))
-    return ctx.inertia.render('admin/users/index', { users, search, canCreatePerson })
+    const ssoPersonWarning = await ssoMayDuplicatePersons()
+    return ctx.inertia.render('admin/users/index', {
+      users,
+      search,
+      canCreatePerson,
+      ssoPersonWarning,
+    })
   }
 
   /**

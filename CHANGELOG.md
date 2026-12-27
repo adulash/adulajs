@@ -8,6 +8,11 @@
   parent's `updated` event rehomes the visits when a supplier or category moves unit.
   Functional and browser acceptance tests cover each case over HTTP and in the form.
 
+* The users screen («الأشخاص») warns when single sign-on can create accounts while a person
+  without an e-mail exists (#218, ADR 058 §6): signup is open, at least one provider is
+  configured and not switched off, and such a person is stored. That person's first sign-in
+  through the provider would create a second user; the warning says to store their e-mail,
+  then invite them. The page receives the condition as the `ssoPersonWarning` prop.
 * A scoped record can take its organization unit from the narrowest of several optional
   parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
   create without `orgUnitId` in the site's unit, else the area's, else the single root unit

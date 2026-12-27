@@ -1,13 +1,14 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router, usePage } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
-import { Search } from 'lucide-react'
+import { Search, TriangleAlert } from 'lucide-react'
 import type { UserPage } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { InviteUserDialog, closeInvite, openInvite } from '~/components/invite-user-dialog'
@@ -23,9 +24,15 @@ import {
   TableRow,
 } from '~/components/ui/table'
 
-type Props = { users: UserPage; search: string; canCreatePerson?: boolean }
+type Props = {
+  users: UserPage
+  search: string
+  canCreatePerson?: boolean
+  /** Signup and a provider are open while persons without e-mail exist (ADR 058 §6). */
+  ssoPersonWarning?: boolean
+}
 
-export default function UsersIndex({ users, search, canCreatePerson }: Props) {
+export default function UsersIndex({ users, search, canCreatePerson, ssoPersonWarning }: Props) {
   // `?person=new` opens «إضافة شخص» over the list (decision 30).
   const adding = useDialogParam('person', (value) => (value === 'new' ? true : undefined))
   const page = usePage<{ canInviteUsers?: boolean }>()
@@ -65,6 +72,20 @@ export default function UsersIndex({ users, search, canCreatePerson }: Props) {
           </Button>
         )}
       </AdminHeader>
+      {ssoPersonWarning && (
+        <Alert
+          className="mb-6 border-warning/30 bg-warning/10 [&>svg]:text-warning"
+          data-sso-person-warning
+        >
+          <TriangleAlert />
+          <AlertTitle>يوجد أشخاص ليس لهم بريد إلكتروني</AlertTitle>
+          <AlertDescription>
+            إنشاء الحسابات الجديدة مفتوح، والدخول عبر مزوّد خارجي متاح. إذا دخل أحد هؤلاء الأشخاص
+            عبر المزوّد أول مرة، فسينشئ النظام له حسابًا جديدًا منفصلًا عن سجله الحالي. لتجنب ذلك،
+            أضف بريده الإلكتروني في صفحته، ثم ادعه للدخول.
+          </AlertDescription>
+        </Alert>
+      )}
       <form onSubmit={submit} role="search" className="mb-6 flex flex-wrap gap-2">
         <Input
           aria-label="البحث عن مستخدم"
