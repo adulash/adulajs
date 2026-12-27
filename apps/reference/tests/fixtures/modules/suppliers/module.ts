@@ -2,6 +2,7 @@ import type { Module } from 'adula'
 import supplyCategories from './resources/supply_categories.js'
 import suppliers from './resources/suppliers.js'
 import supplierEvaluations from './resources/supplier_evaluations.js'
+import supplierVisits from './resources/supplier_visits.js'
 
 // The consumer of the 2.2 field types (ADR 045). A test fixture like the other example
 // modules (ADR 017): the normal runtime registers no example module.
@@ -10,7 +11,7 @@ export default {
   reference: true,
   label: { ar: 'الموردون', en: 'Suppliers' },
   dependsOn: [],
-  resources: [supplyCategories, suppliers, supplierEvaluations],
+  resources: [supplyCategories, suppliers, supplierEvaluations, supplierVisits],
   // The consumer of application pages (#217): «مواعيد المراجعة» is the first tab, then the
   // suppliers list (`tabs` orders them), then the categories; the evaluations list is
   // `nav: false`, the page shows it.

@@ -25,9 +25,10 @@ exists to prove an AdulaJS capability, which the Rung and reason column names.
 | Order document (مستند الطلب) | orders | `order_documents` | — | Up to three ordered files. |
 | Task (المهمة) | tasks | `tasks` | — | Follow-up work on an order. |
 | Leave request (طلب الإجازة) | leave_requests | `leave_requests` | — | The tutorial application (docs/tutorial-leave-requests.md). |
-| Supplier (المورد) | suppliers | `suppliers` | supplier_evaluations | — |
-| Supply category (فئة التوريد) | suppliers | `supply_categories` | suppliers | Many-to-many with suppliers. |
+| Supplier (المورد) | suppliers | `suppliers` | supplier_evaluations, supplier_visits | — |
+| Supply category (فئة التوريد) | suppliers | `supply_categories` | suppliers, supplier_visits | Many-to-many with suppliers. |
 | Supplier evaluation (تقييم المورد) | suppliers | `supplier_evaluations` | — | Takes its unit from the supplier. |
+| Supplier visit (زيارة المورد) | suppliers | `supplier_visits` | — | Takes its unit from the supplier, else the supply category, else the root (#132). |
 | Employee file (ملف الموظف) | staff | `staff_files` | staff_leaves | Scoped to the employee's unit; managers see the files under their unit (owner, 2026-12-13). |
 | Employee leave (إجازة الموظف) | staff | `staff_leaves` | — | Seen across units; shows the employee's job title as a related column, never a copy (ADR 062). |
 | Facility profile (ملف المنشأة) | organization | `facility_profiles` | — | The organization application's facts about a facility unit (ADR 057 §2); the unit's name, type and code stay in `org_units`. |
@@ -52,6 +53,7 @@ feature. A resource that declares `features` (ADR 063) names each one with its r
 | `supply_categories` | suppliers | Supply category | Defaults | 4: the target of a `manyToMany` field; a lookup cannot carry its own records and rules. |
 | `suppliers` | suppliers | Supplier | Defaults | 5: proves the 2.2 field types (ADR 045). |
 | `supplier_evaluations` | suppliers | Supplier evaluation | Defaults | 4: dated evaluations of a supplier with `scope.from`; a field of the supplier would keep only the latest. |
+| `supplier_visits` | suppliers | Supplier visit | Defaults | 4: proves optional scope parents (`scope.or`, `fallback: 'root'`, #132); a visit may concern a supplier, a category or neither, and several visits per supplier cannot be a field. |
 | `staff_files` | staff | Employee file | Defaults | 5: scoped employee records, the target of related columns (ADR 062). |
 | `staff_leaves` | staff | Employee leave | Defaults | 4: a central leave list whose `employee.jobTitle` column follows the employee's own visibility; a copied title would drift and bypass it. |
 | `facility_profiles` | organization | Facility profile | Defaults | 4: a unit profile (`orgUnitProfile`, ADR 057 §2); one record per facility, never a column added to `org_units`. |
