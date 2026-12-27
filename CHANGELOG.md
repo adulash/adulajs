@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Tests and records for the shared organization structure and persons without sign-in
+  (#218): a workflow step whose only role holder cannot sign in behaves as with no holder,
+  a person activated by invitation signs in with the password set on acceptance, an
+  `orgUnit` field imports by code under `orgUnitCode.unique: 'type'` only with one type, and
+  the upgrade test keeps a free-text tree's types with no code and doctor `org.types`
+  passing. ADR 057 and ADR 058 gain implementation notes on where the code differs from
+  their text. No behaviour changes.
 * The main resource list no longer shows the browser's native horizontal scrollbar when its
   columns do not fit (#177): `data-table` now scrolls sideways inside `Table`'s Scroll Area,
   with the theme's thin bar and the actions column still pinned with its shadow; while the

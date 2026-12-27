@@ -203,6 +203,29 @@ try {
     )
     console.log('PASS baseline-has-1.x-names')
   }
+  // ADR 057 "Upgrade": a tree with free-text unit types, written on the baseline, keeps its
+  // types and gains no code; doctor passes org.types with its note (no declared types).
+  const unitLabel = `upgrade_${randomUUID().replaceAll('-', '')}`
+  const [freeRoot] = await query(
+    consumerEnv.TEST_DATABASE_URL,
+    'insert into org_units (name, type, path) values ($1, $2, $3::ltree) returning id',
+    ['الإدارة العامة', 'إدارة عامة', unitLabel]
+  )
+  await query(
+    consumerEnv.TEST_DATABASE_URL,
+    'insert into org_units (parent_id, name, type, path) values ($1, $2, $3, $4::ltree)',
+    [freeRoot.id, 'فرع الشمال', 'branch office', `${unitLabel}.north`]
+  )
+  const freeTextUnits = (columns) =>
+    query(
+      consumerEnv.TEST_DATABASE_URL,
+      `select ${columns} from org_units where path <@ $1::ltree order by path`,
+      [unitLabel]
+    )
+  const unitsBefore = await freeTextUnits('id, parent_id, name, type, path::text as path')
+  assert.equal(unitsBefore.length, 2, 'The baseline must hold the free-text tree')
+  console.log('PASS baseline-free-text-unit-types')
+
   // Consumer data written on the baseline must survive the upgrade.
   const [{ count: usersBefore }] = await query(
     consumerEnv.TEST_DATABASE_URL,
@@ -307,6 +330,21 @@ try {
   assert.equal(usersAfter, usersBefore, 'The upgrade changed consumer users')
   assert.ok(activitiesAfter >= activitiesBefore, 'The upgrade lost consumer activity history')
   console.log('PASS consumer-data-preserved')
+  assert.deepEqual(
+    await freeTextUnits('id, parent_id, name, type, path::text as path'),
+    unitsBefore,
+    'The upgrade rewrote free-text unit types'
+  )
+  assert.ok(
+    (await columnsOf(consumerEnv.TEST_DATABASE_URL, 'org_units')).includes('code'),
+    'The upgrade must deliver org_units.code'
+  )
+  assert.deepEqual(
+    (await freeTextUnits('code')).map((row) => row.code),
+    [null, null],
+    'The upgrade gave existing units a code'
+  )
+  console.log('PASS free-text-unit-types-preserved')
   await ace('install-upgrade', ['adula:install'])
   const agents = await readFile(join(target, 'AGENTS.md'), 'utf8')
   assert.equal(agents.split('<!-- adula:start').length, 2, 'AGENTS.md needs one managed block')
@@ -339,6 +377,11 @@ try {
   const healthy = await ace('doctor-upgraded', ['adula:doctor'])
   assert.match(healthy, new RegExp(`AdulaJS ${released.replace(/\./g, '\\.')} is installed`))
   assert.doesNotMatch(healthy, /^FAIL/m, 'Doctor must pass after the upgrade completes')
+  assert.match(
+    healthy,
+    /^PASS org\.types: No module declares orgUnitTypes; unit types are free text\r?$/m,
+    'Doctor must pass org.types with its note on a free-text tree'
+  )
   assert.equal(await digest(buttonPath), customized.button, 'The customized component changed')
   assert.equal(await digest(overridePath), customized.page, 'The overridden page changed')
   assert.match(

@@ -110,6 +110,33 @@ test.group('Persons and sign-in activation', (group) => {
     assert.equal(again.body().error.code, 'E_SIGN_IN_ACTIVE')
   })
 
+  test('a person refused at sign-in signs in with the password set on accepting the invitation', async ({
+    client,
+    assert,
+  }) => {
+    // ADR 058 §4 and §6: refused before activation, accepted after it.
+    const email = address()
+    const id = await addPerson(client, { fullName: 'فني يُفعَّل دخوله', email })
+    const signIn = () =>
+      client.post('/login').withCsrfToken().redirects(0).form({ email, password })
+    const refused = await signIn()
+    refused.assertStatus(302)
+    refused.assertHeader('location', '/login')
+    assert.lengthOf(await knex()('user_sessions').where('user_id', id), 0)
+
+    await limiter.clear(['memory'])
+    const accepted = await accept(client, await activation(client, id))
+    accepted.assertStatus(200)
+    const ok = await signIn()
+    ok.assertStatus(302)
+    ok.assertHeader('location', '/')
+    assert.lengthOf(await knex()('user_sessions').where('user_id', id).whereNull('revoked_at'), 1)
+    assert.lengthOf(
+      await knex()('activities').where({ resource: 'users', record_id: id, action: 'login' }),
+      1
+    )
+  })
+
   test('acceptance is refused once the person was disabled, activated or their e-mail taken', async ({
     client,
     assert,
