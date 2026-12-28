@@ -36,7 +36,7 @@ const leave = defineResource({
   scoped: true,
   fields: {
     reason: { type: 'string', sortable: true, label: { ar: 'السبب', en: 'Reason' } },
-    kind: { type: 'string', label: { ar: 'النوع', en: 'Kind' } },
+    kind: { type: 'lookup', group: 'staff_leave_kind', label: { ar: 'النوع', en: 'Kind' } },
     employee: {
       type: 'belongsTo',
       resource: 'staff_members',
@@ -78,6 +78,10 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
     await seedActor({ id: 2 }, { fullName: 'مدير أ' })
     await seedActor({ id: 3 }, { email: 'b@example.test', fullName: 'مدير ب' })
     for (const resource of registry.all()) await createResourceTable(db, resource)
+    await db('lookups').insert([
+      { group: 'staff_leave_kind', key: 'annual', label_ar: 'سنوية', label_en: 'Annual' },
+      { group: 'staff_leave_kind', key: 'secret', label_ar: 'سرية', label_en: 'Secret' },
+    ])
     const base = { created_by: 1, updated_by: 1 }
     for (const [key, unit, manager] of [
       ['sara', 2, 2],
@@ -172,6 +176,13 @@ test.group('Related records in the record dialog (ADR 060)', (group) => {
       canCreate: true,
     })
     assert.deepEqual(section.label, { ar: 'الإجازات', en: 'Leaves' })
+    // Lookup values show by label in the section, as in the list (#286).
+    assert.deepEqual(section.lookups, {
+      kind: [
+        { value: 'annual', label: 'سنوية' },
+        { value: 'secret', label: 'سرية' },
+      ],
+    })
     // Newest first, ten rows: unit B and the deleted leave never appear.
     const full = await service.list('staff_leaves', reader, {
       related: { field: 'employee', id: ids.sara },

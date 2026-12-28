@@ -820,6 +820,8 @@ async function relatedOf(
         rows: page.data,
         permissions: page.permissions,
         related: page.related,
+        // Lookup values show by their labels, as in the dependent's own list.
+        lookups: await lookups(ctx, dependent.name, actor),
         hasMore: page.meta.nextCursor !== null,
         canCreate:
           dependent.actions.includes('create') &&

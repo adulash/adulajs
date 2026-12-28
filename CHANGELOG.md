@@ -6,7 +6,13 @@
   `pnpm test:integrated --browser` now reads the application's tabs as tabs
   (`صفحات التطبيق: الموظفين`, role `tab`), not links. The person profile «الموظفون» was
   always a tab of «الموظفين»; the check looked for links, and only the breadcrumb's current
-  page («التشغيل», role `link`) matched one. No framework change.
+  page («التشغيل», role `link`) matched one.
+
+* A record dialog's related sections (ADR 060) show lookup values by their labels, as the
+  list does, instead of their stored keys (#286): «سنوية», not `annual`. Each
+  `RelatedSection` now carries `lookups`, the options of the dependent resource's lookup
+  fields, and the registry's `resource-show` passes them to `ResourceValue`. Projects take
+  the display change with `adula:ui`.
 
 * A scoped record can take its organization unit from the narrowest of several optional
   parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a

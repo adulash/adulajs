@@ -505,7 +505,12 @@ function RelatedRecords({
                 {keys.map((key, index) => {
                   const column = columns.find((entry) => entry.key === key)
                   const value = column ? (
-                    <ResourceValue field={column} row={row} related={section.related} />
+                    <ResourceValue
+                      field={column}
+                      row={row}
+                      related={section.related}
+                      lookups={section.lookups}
+                    />
                   ) : (
                     plain(row, key)
                   )
