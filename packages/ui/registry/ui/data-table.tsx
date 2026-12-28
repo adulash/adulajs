@@ -37,6 +37,7 @@ import {
   Loader2,
   Bookmark,
   BookmarkPlus,
+  ChevronsUpDown,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -56,6 +57,18 @@ import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '~/components/ui/command'
+import { Dialog, DialogClose } from '~/components/ui/dialog'
+import { LongDialogContent } from '~/components/ui/long-dialog'
+import { Label } from '~/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1192,34 +1205,10 @@ function SavedViewsBar({
 }) {
   const { t } = useListText()
   const [naming, setNaming] = useState(false)
-  const [name, setName] = useState('')
-  const [shared, setShared] = useState(false)
+  // A new key on every opening, so the dialog starts from an empty draft.
+  const [opening, setOpening] = useState(0)
   const [busy, setBusy] = useState(false)
   const base = `/resources/${resource.name}/views`
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setBusy(true)
-    onFailure('')
-    try {
-      await axios.post(
-        base,
-        { name, query: current(), shared },
-        { headers: { Accept: 'application/json' }, withXSRFToken: true }
-      )
-      setNaming(false)
-      setName('')
-      setShared(false)
-      onChanged()
-    } catch (error) {
-      onFailure(
-        axios.isAxiosError(error) && error.response?.data?.error?.message
-          ? String(error.response.data.error.message)
-          : t('تعذر حفظ العرض.')
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
   const remove = async (view: SavedView) => {
     setBusy(true)
     onFailure('')
@@ -1273,38 +1262,348 @@ function SavedViewsBar({
           )}
         </span>
       ))}
-      {naming ? (
-        <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-          <Input
-            aria-label={t('اسم العرض')}
-            value={name}
-            autoFocus
-            maxLength={60}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t('اسم العرض')}
-            className="h-8 w-44 text-xs"
-          />
-          <label className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Checkbox checked={shared} onCheckedChange={(value) => setShared(value === true)} />
-            {t('مشترك')}
-          </label>
-          <Button type="submit" size="sm" disabled={busy || !name.trim()}>
-            {t('حفظ')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setNaming(false)}
-          >
-            {t('إلغاء')}
-          </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setOpening((count) => count + 1)
+          setNaming(true)
+        }}
+      >
+        <BookmarkPlus size={14} />
+        {t('حفظ العرض الحالي')}
+      </Button>
+      <SaveViewDialog
+        key={opening}
+        open={naming}
+        onOpenChange={setNaming}
+        base={base}
+        canShare={resource.canShareViews === true}
+        views={views}
+        current={current}
+        onSaved={() => {
+          setNaming(false)
+          onChanged()
+        }}
+      />
+    </div>
+  )
+}
+
+type AudienceOption = { id: number; label: string }
+type AudienceOptions = { roles: AudienceOption[]; units: AudienceOption[] }
+
+/**
+ * «حفظ العرض الحالي» (#147, ADR 065): the view's name and, for an actor who holds `share`
+ * on the resource (`canShareViews`), «مشترك» with the roles and units it reaches. The options
+ * load from GET …/views/audience the first time the view is marked shared.
+ *
+ * Saving under the name of one of the author's own views replaces it. Typing that name loads
+ * the view's sharing and audience into the dialog, and the audience is sent only when the
+ * author changed the pickers or the view becomes shared: left out, the server keeps the stored
+ * audience, so re-saving a view never opens it to every reader by accident.
+ */
+function SaveViewDialog({
+  open,
+  onOpenChange,
+  base,
+  canShare,
+  views,
+  current,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  base: string
+  canShare: boolean
+  views: SavedView[]
+  current: () => SavedViewQuery
+  onSaved: () => void
+}) {
+  const { t } = useListText()
+  const [name, setName] = useState('')
+  const [shared, setShared] = useState(false)
+  const [roles, setRoles] = useState<number[]>([])
+  const [units, setUnits] = useState<number[]>([])
+  // The author's own view the typed name replaces, and whether the pickers were changed since.
+  const [replaced, setReplaced] = useState<SavedView | null>(null)
+  const [audienceChanged, setAudienceChanged] = useState(false)
+  const rename = (next: string) => {
+    setName(next)
+    const match = views.find((view) => view.own && view.name === next.trim()) ?? null
+    if (match?.id === replaced?.id) return
+    setReplaced(match)
+    setAudienceChanged(false)
+    if (!match && !replaced) return
+    setShared(canShare && (match?.shared ?? false))
+    setRoles(match?.audience?.roles ?? [])
+    setUnits(match?.audience?.units ?? [])
+  }
+  const changeRoles = (next: number[]) => {
+    setRoles(next)
+    setAudienceChanged(true)
+  }
+  const changeUnits = (next: number[]) => {
+    setUnits(next)
+    setAudienceChanged(true)
+  }
+  const [options, setOptions] = useState<AudienceOptions | null>(null)
+  const [optionsFailure, setOptionsFailure] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const requested = useRef(false)
+  useEffect(() => {
+    if (!shared || requested.current) return
+    requested.current = true
+    axios
+      .get<{ data: { roles: { id: number; name: string }[]; units: { id: number; path: string }[] } }>(
+        `${base}/audience`,
+        { headers: { Accept: 'application/json' } }
+      )
+      .then((response) =>
+        setOptions({
+          roles: response.data.data.roles.map((role) => ({ id: role.id, label: role.name })),
+          units: response.data.data.units.map((unit) => ({ id: unit.id, label: unit.path })),
+        })
+      )
+      .catch(() => setOptionsFailure(t('تعذر تحميل الأدوار والوحدات.')))
+  }, [shared, base, t])
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const audience =
+        roles.length || units.length
+          ? { roles: roles.length ? roles : null, units: units.length ? units : null }
+          : null
+      // Left out, the server keeps a shared view's stored audience (ADR 065 §7).
+      const sendAudience = shared && (audienceChanged || !replaced?.shared)
+      await axios.post(
+        base,
+        { name, query: current(), shared, ...(sendAudience ? { audience } : {}) },
+        { headers: { Accept: 'application/json' }, withXSRFToken: true }
+      )
+      onSaved()
+    } catch (caught) {
+      setError(
+        axios.isAxiosError(caught) && caught.response?.data?.error?.message
+          ? String(caught.response.data.error.message)
+          : t('تعذر حفظ العرض.')
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog mode="edit" open={open} onOpenChange={onOpenChange} value={{ name, shared, roles, units }}>
+      <LongDialogContent
+        width="lg"
+        title={t('حفظ العرض الحالي')}
+        description={t('يحفظ البحث والتصفية والترتيب الحالي باسم تعود إليه من العروض المحفوظة.')}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                {t('إلغاء')}
+              </Button>
+            </DialogClose>
+            <Button type="submit" form="saved-view-form" disabled={busy || !name.trim()}>
+              {busy && <Loader2 className="animate-spin" aria-hidden />}
+              {t('حفظ العرض')}
+            </Button>
+          </>
+        }
+      >
+        <form id="saved-view-form" className="space-y-5" onSubmit={save}>
+          <div className="space-y-2">
+            <Label htmlFor="saved-view-name">{t('اسم العرض')}</Label>
+            <Input
+              id="saved-view-name"
+              value={name}
+              autoFocus
+              required
+              maxLength={60}
+              onChange={(event) => rename(event.target.value)}
+            />
+          </div>
+          {canShare && (
+            <div className="space-y-4 rounded-lg border p-4">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="saved-view-shared"
+                  checked={shared}
+                  onCheckedChange={(value) => setShared(value === true)}
+                  className="mt-0.5"
+                />
+                <div className="grid gap-1">
+                  <Label htmlFor="saved-view-shared">{t('مشترك')}</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {t('يظهر العرض لزملائك في قائمة العروض المحفوظة.')}
+                  </p>
+                </div>
+              </div>
+              {shared && (
+                <div className="grid gap-4">
+                  {optionsFailure ? (
+                    <p role="alert" className="text-xs text-destructive">
+                      {optionsFailure}
+                    </p>
+                  ) : (
+                    <>
+                      <AudiencePicker
+                        id="saved-view-roles"
+                        label={t('الأدوار')}
+                        placeholder={t('اختر الأدوار')}
+                        search={t('ابحث في الأدوار')}
+                        options={options?.roles ?? null}
+                        values={roles}
+                        onChange={changeRoles}
+                      />
+                      <AudiencePicker
+                        id="saved-view-units"
+                        label={t('الوحدات')}
+                        placeholder={t('اختر الوحدات')}
+                        search={t('ابحث في الوحدات')}
+                        options={options?.units ?? null}
+                        values={units}
+                        onChange={changeUnits}
+                      />
+                    </>
+                  )}
+                  {roles.length === 0 && units.length === 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                      {t(
+                        'إذا تركت القائمتين فارغتين، فسيظهر العرض لكل من يملك صلاحية الاطلاع على هذه السجلات.'
+                      )}
+                    </p>
+                  ) : roles.length > 0 && units.length > 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                      {t(
+                        'يظهر العرض لمن يحمل أحد الأدوار المختارة ويعمل في إحدى الوحدات المختارة.'
+                      )}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {error}
+            </p>
+          )}
         </form>
-      ) : (
-        <Button variant="outline" size="sm" onClick={() => setNaming(true)}>
-          <BookmarkPlus size={14} />
-          {t('حفظ العرض الحالي')}
-        </Button>
+      </LongDialogContent>
+    </Dialog>
+  )
+}
+
+/** A searchable multi-select of audience roles or units; chosen entries show as removable badges. */
+function AudiencePicker({
+  id,
+  label,
+  placeholder,
+  search,
+  options,
+  values,
+  onChange,
+}: {
+  id: string
+  label: string
+  placeholder: string
+  search: string
+  /** Null while the options load. */
+  options: AudienceOption[] | null
+  values: number[]
+  onChange: (values: number[]) => void
+}) {
+  const { t } = useListText()
+  const [open, setOpen] = useState(false)
+  const labelOf = new Map((options ?? []).map((option) => [option.id, option.label]))
+  const toggle = (value: number) =>
+    onChange(
+      values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value]
+    )
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            aria-label={label}
+            disabled={options === null}
+            className="w-full justify-between font-normal"
+          >
+            <span className={values.length ? '' : 'text-muted-foreground'}>
+              {options === null
+                ? t('جارٍ تحميل الخيارات…')
+                : values.length
+                  ? t('المختار: {count}', { count: values.length })
+                  : placeholder}
+            </span>
+            <ChevronsUpDown className="opacity-50" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+          <Command>
+            <CommandInput placeholder={search} aria-label={search} />
+            <CommandList className="max-h-56">
+              <CommandEmpty>{t('لا توجد خيارات مطابقة')}</CommandEmpty>
+              <CommandGroup>
+                {(options ?? []).map((option) => {
+                  const on = values.includes(option.id)
+                  return (
+                    <CommandItem
+                      key={option.id}
+                      value={`${option.label} ${option.id}`}
+                      aria-checked={on}
+                      onSelect={() => toggle(option.id)}
+                    >
+                      <Checkbox
+                        checked={on}
+                        tabIndex={-1}
+                        aria-hidden
+                        className="pointer-events-none"
+                      />
+                      <bdi dir="auto" className="truncate">
+                        {option.label}
+                      </bdi>
+                    </CommandItem>
+                  )
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {values.map((value) => {
+            const text = labelOf.get(value) ?? `#${value}`
+            return (
+              <Badge key={value} variant="secondary" className="gap-1 pe-1 font-normal">
+                <bdi dir="auto">{text}</bdi>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="rounded-full"
+                  aria-label={t('إزالة {name}', { name: text })}
+                  onClick={() => toggle(value)}
+                >
+                  <X aria-hidden />
+                </Button>
+              </Badge>
+            )
+          })}
+        </div>
       )}
     </div>
   )

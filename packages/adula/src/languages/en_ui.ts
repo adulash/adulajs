@@ -223,6 +223,23 @@ export const englishInterfaceMessages: Partial<
   'ui.views.name': 'View name',
   'ui.common.save': 'Save',
   'ui.views.saveCurrent': 'Save current view',
+  'ui.views.saveDescription':
+    'Saves the current search, filters and sort under a name you can return to from saved views.',
+  'ui.views.save': 'Save view',
+  'ui.views.sharedHint': 'Colleagues see the view in their saved views.',
+  'ui.views.roles': 'Roles',
+  'ui.views.chooseRoles': 'Choose roles',
+  'ui.views.searchRoles': 'Search roles',
+  'ui.views.units': 'Units',
+  'ui.views.chooseUnits': 'Choose units',
+  'ui.views.searchUnits': 'Search units',
+  'ui.views.audienceBoth':
+    'The view appears to people who hold one of the chosen roles and work in one of the chosen units.',
+  'ui.views.audienceEveryone':
+    'If both lists are left empty, the view appears to everyone who can read these records.',
+  'ui.views.audienceFailed': 'Could not load the roles and units.',
+  'ui.views.optionsLoading': 'Loading options…',
+  'ui.views.chosenCount': 'Chosen: {count}',
   'ui.table.all': 'All',
   'ui.table.filterField': 'Filter {field}',
   'ui.table.pressEnter': 'Press Enter to apply',
