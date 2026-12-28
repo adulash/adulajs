@@ -82,3 +82,10 @@ Publishing one took the right to update the resource's records (`canShare` in
 * Roles created after the upgrade no longer share through `update` alone; an administrator
   grants `share` in the role matrix.
 * The HTTP routes and the list interface take the audience in later changes of #147.
+
+## Implementation note (HTTP audience options)
+
+`GET /resources/:resource/views/audience` labels each unit with its ancestors, as the
+`orgUnit` picker does (ADR 057 §4): every unit carries `path`, the names from the root down
+to the unit joined by « / », so two units with the same name in different branches can be
+told apart. The picker's `ancestors` leaves the unit itself out; `path` includes it.

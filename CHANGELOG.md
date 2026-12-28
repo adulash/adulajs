@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+* A scoped record can take its organization unit from the narrowest of several optional
+  parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
+  create without `orgUnitId` in the site's unit, else the area's, else the single root unit
+  (`422 E_SCOPE_ROOT` with several roots). The form shows no unit picker, and
+  `ResourceService.rehome` on a site or an area moves only the records that parent decides.
+  Existing `scope: { from }` declarations behave as before.
+
+* The reference application's supplier visits fixture consumes optional scope parents
+  (#132): a visit created without `orgUnitId` lands in its supplier's unit, else its supply
+  category's, else the single root, its form has no unit picker, and a listener on each
+  parent's `updated` event rehomes the visits when a supplier or category moves unit.
+  Functional and browser acceptance tests cover each case over HTTP and in the form.
+
+* A shared saved view can name an audience of roles and units (#147, ADR 065): it then
+  reaches only its author and readers who hold one of the roles and belong to one of the
+  units or a unit below them. `SavedViews.audienceOptions` offers the roles and units within
+  the author's organization scope, and `save` refuses others with 422 `E_VIEW_AUDIENCE`.
+  Publishing a view now takes a `share` action of its own, which the role matrix offers on
+  resources with saved views; `describe()` returns `canShareViews`. Migration
+  `1770000000062_saved_view_audiences` adds the audience columns and mirrors each `update`
+  allow and denial as a `share` rule, so nobody gains or loses the right on upgrade. A
+  deleted role or unit narrows an audience and never widens it.
+
 * «حفظ العرض الحالي» in the list opens a Dialog (#147, ADR 065) with the view's name and,
   only when `describe()` returns `canShareViews`, «مشترك» with searchable role and unit
   pickers loaded from `GET /resources/:resource/views/audience`. Leaving both empty shares
@@ -26,33 +49,12 @@
   with the child, the parent field, the parent resource and their Arabic labels. The doctor,
   the installer and the roles screen now share one check, and the doctor's output is
   unchanged.
-* A shared saved view can name an audience of roles and units (#147, ADR 065): it then
-  reaches only its author and readers who hold one of the roles and belong to one of the
-  units or a unit below them. `SavedViews.audienceOptions` offers the roles and units within
-  the author's organization scope, and `save` refuses others with 422 `E_VIEW_AUDIENCE`.
-  Publishing a view now takes a `share` action of its own, which the role matrix offers on
-  resources with saved views; `describe()` returns `canShareViews`. Migration
-  `1770000000062_saved_view_audiences` adds the audience columns and mirrors each `update`
-  allow and denial as a `share` rule, so nobody gains or loses the right on upgrade. A deleted role or
-  unit narrows an audience and never widens it.
-
-* The reference application's supplier visits fixture consumes optional scope parents
-  (#132): a visit created without `orgUnitId` lands in its supplier's unit, else its supply
-  category's, else the single root, its form has no unit picker, and a listener on each
-  parent's `updated` event rehomes the visits when a supplier or category moves unit.
-  Functional and browser acceptance tests cover each case over HTTP and in the form.
 
 * The users screen («الأشخاص») warns when single sign-on can create accounts while a person
   without an e-mail exists (#218, ADR 058 §6): signup is open, at least one provider is
   configured and not switched off, and such a person is stored. That person's first sign-in
   through the provider would create a second user; the warning says to store their e-mail,
   then invite them. The page receives the condition as the `ssoPersonWarning` prop.
-* A scoped record can take its organization unit from the narrowest of several optional
-  parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
-  create without `orgUnitId` in the site's unit, else the area's, else the single root unit
-  (`422 E_SCOPE_ROOT` with several roots). The form shows no unit picker, and
-  `ResourceService.rehome` on a site or an area moves only the records that parent decides.
-  Existing `scope: { from }` declarations behave as before.
 
 * Tests and records for the shared organization structure and persons without sign-in
   (#218): a workflow step whose only role holder cannot sign in behaves as with no holder,
@@ -61,6 +63,13 @@
   the upgrade test keeps a free-text tree's types with no code and doctor `org.types`
   passing. ADR 057 and ADR 058 gain implementation notes on where the code differs from
   their text. No behaviour changes.
+
+* Documentation for the authorization work (#132, #147, #149, #218): inherited units from
+  optional parents, `E_SCOPE_ROOT` and rehome listeners in `docs/resources.md` and its
+  Arabic version, shared view audiences and the `share` action in `docs/business-features.md`,
+  and the users-screen SSO warning in `docs/authentication.md` and its Arabic version.
+  ADR 065 notes how the audience options label units, and GAPS.md drops the #147 entry.
+
 * The main resource list no longer shows the browser's native horizontal scrollbar when its
   columns do not fit (#177): `data-table` now scrolls sideways inside `Table`'s Scroll Area,
   with the theme's thin bar and the actions column still pinned with its shadow; while the
@@ -187,6 +196,7 @@
   match either spelling. Migration `1770000000060_tag_keys` adds `tags.key` and merges
   existing tags that differ only by harakat, tatweel, letter case or alef form into the
   oldest one, keeping every record they were on; run `node ace migration:run` (#121).
+
 * «مهامي» has a «أسندتها» tab (`/my-tasks?tab=by_me`) listing the manual tasks the user
   assigned to others, open and closed, with the assignee, the status, the closing date and
   the closing note; open ones can be cancelled there (#129). `Assignments.mine()` takes
@@ -195,12 +205,14 @@
   counts stay the user's own open items, so the page subtitle on that tab describes the list
   instead of reading «لا مهام مفتوحة» above open tasks. Systems created earlier copy
   `app/controllers/assignments_controller.ts` and `inertia/pages/work/my_tasks.tsx`.
+
 * «رجوع» pressed while a record's late deferred answer was still loading its page component
   no longer returns to the record just left (#280). `inertia/components/superseded_visits.ts`
   adds `dropSupersededPages(resolve)`: a page whose component finished loading after a
   history move ends as a cancelled visit, so the restored page and the history stay.
   Systems created earlier run `node ace adula:ui add shell` and wrap `resolve`
   in `inertia/app.tsx`: `resolve: dropSupersededPages((name) => …)`.
+
 * The list under a record dialog no longer renders again when the dialog opens, switches
   between the details and the form, saves or closes (#104). `DataTable` reads the page once
   and passes a memoised body its list address (the dialog's `overlay.list` while one is
@@ -208,6 +220,7 @@
   actions no longer read the page. Changing the search, a filter or the sort still renders
   the rows. `ResourceActions` takes an optional `t`. Systems created earlier copy
   `inertia/components/ui/data-table.tsx` and `inertia/components/ui/resource-actions.tsx`.
+
 * A record dialog, and the record page, renders complete on its first frame and no longer
   grows and jumps after it appears (#103). The record's view (`/resources/:name/:id/view` and
   the show page's `view` prop) now carries `collaboration`, `assignments` and `workflows`,

@@ -167,11 +167,51 @@ same resource operations with the token owner's current permissions.
 
 Generic index pages filter each filterable field by its type: «أيٌّ من» (several values)
 for lookups, texts and relations, «من / إلى» for numbers, amounts and dates, and
-«فارغ / غير فارغ» for every field. Saved views keep these filters. Sharing a view with
-every reader of the resource requires `update` on it; a colleague's shared view is listed
-only while its author may still share it and only when it queries fields the reader may
-query. The URL form is
+«فارغ / غير فارغ» for every field. Saved views keep these filters. The URL form is
 `filters[status][in]=open,closed`, `filters[total][gte]=1000`, `filters[notes][empty]=true`.
+
+### Shared saved views and their audience
+
+«حفظ العرض الحالي» opens a Dialog with the view's name, «مشترك» for users who may share,
+and pickers for the roles and units the view is meant for (ADR 065).
+
+* **Who may share.** Publishing a view takes the `share` action, «مشاركة العروض» in the
+  roles matrix, offered on every resource with the `savedViews` feature and on «كل
+  الكيانات». `manage` includes it. A `share` rule written in the matrix, by `setRule` or in module
+  `defaultRoles` takes no field list (422 `E_RULE_FIELDS`) and no conditions
+  (422 `E_RULE_CONDITIONS`); only the rules the upgrade mirrors may keep conditions. `describe()`
+  returns `canShareViews`, so the list offers «مشترك» only to users who hold it. Saving
+  `shared: true` without it is 403 `E_FORBIDDEN`.
+* **Audience.** A shared view may name roles, units or both. A reader other than the author
+  sees it when they hold one of the roles (deployment-wide or at a unit) AND are a member of
+  one of the units or of a unit below it: AND across the two lists, OR within each list. A
+  view with no audience reaches every reader, as before. A deleted role or unit narrows an
+  audience and never widens it. The author always sees the view with its audience; a
+  colleague never receives the audience.
+* **Still limited.** A colleague's shared view is listed only while its author holds
+  `share` on the resource, and only when it queries fields the reader may query.
+* **Options.** The units offered are the author's units and those below them; the roles are
+  those held deployment-wide or at a unit within the author's scope. Other ids, a malformed
+  list or more than 50 ids per list are 422 `E_VIEW_AUDIENCE`.
+
+Routes in a new system:
+
+| Route | Meaning |
+|---|---|
+| `POST /resources/:resource/views` | Saves a view. `audience: { roles?, units? }` is optional: left out, a shared view keeps its stored audience; `null` (or empty lists) clears it. |
+| `GET /resources/:resource/views/audience` | `{ data: { roles: [{ id, name }], units: [{ id, name, path }] } }`, where `path` is the unit names from the root joined by « / ». 403 without `share`. |
+
+**Upgrade.** Migration `1770000000062_saved_view_audiences` adds the audience columns and
+mirrors each `update` rule as a `share` rule with the same role, subject, inverted flag and
+stored conditions, so who may share, and who sees existing shared views, is unchanged. It
+skips the subjects that are not resources (`core.users`, `core.ai` and `core.org_units`),
+denials with a field list (they never matched a check without a field) and a `share` rule
+that already exists; a copied allow keeps no field list. `manage` rules already cover
+`share` and are not copied. An administrator can remove the mirrored conditional rules in
+the role matrix but cannot add new ones. Roles
+created after the upgrade share only once an administrator grants `share`. Systems created
+earlier copy `app/controllers/saved_views_controller.ts`, `app/validators/saved_view.ts` and
+the audience route in `start/routes.ts` from a new system.
 
 «تصدير النتائج» offers «ملف Excel (xlsx)» or «ملف CSV» of every record matching the
 current search and filters, not just the loaded rows, with the columns the user may read.

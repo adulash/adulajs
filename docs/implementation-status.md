@@ -39,7 +39,12 @@ All three share one version and are published together from a `v<version>` tag
 * Authorization: CASL rules with SQL/in-memory parity, organizational scope as a separate
   AND condition, field-level redaction and writable whitelists, `$actor.id` conditions,
   conditions across one belongsTo level (ADR 059, EXISTS in SQL, `loadRelated` in CASL),
-  inherited scope (`scope: { from }`), `systemSave()` for module code.
+  inherited scope from the narrowest of several optional parents with a root fallback
+  (`scope: { from, or?, fallback: 'root' }`, `rehome` per parent, ADR 029), `systemSave()`
+  for module code. The roles screen, `adula:doctor` and `adula:install` share one check for
+  roles that may write a scope-inheriting child without `view` on a parent (#149).
+* Saved views (ADR 065): a shared view may name an audience of roles and units, publishing
+  takes the `share` action («مشاركة العروض»), and `describe()` returns `canShareViews`.
 * `ResourceService`: list (equality, `in`, range and empty filters, full-text search, tags, sort, deleted records), show, save,
   delete, restore, CSV export of the filtered set, `aggregate()` (group, count, sum), titles, editor options, inline child rows,
   related records of other resources in the record dialog (`related`, ADR 060), related

@@ -161,6 +161,86 @@ Its column is an indexed integer foreign key to `org_units` with `ON DELETE REST
   `E_ORG_HAS_REFERENCES`, naming the resource), and is not retyped to a type the field refuses.
 * `types` keys must be declared unit types, checked at boot.
 
+### Inherited unit (`scope`)
+
+A scoped record may take its organization unit from a parent instead of the form
+(ADR 029). `scope: { from }` copies the unit of a required belongsTo parent. With `or` and
+`fallback`, the unit comes from the narrowest of several optional parents (#132):
+
+```ts
+export default defineResource({
+  name: 'supplier_visits',
+  scoped: true,
+  scope: { from: 'supplierId', or: ['categoryId'], fallback: 'root' },
+  fields: {
+    supplierId: { type: 'belongsTo', resource: 'suppliers', label: { ar: 'المورد' } },
+    categoryId: { type: 'belongsTo', resource: 'supply_categories', label: { ar: 'فئة التوريد' } },
+    purpose: { type: 'string', required: true, label: { ar: 'الغرض من الزيارة' } },
+  },
+  // ...
+})
+```
+
+* The first non-empty parent, `from` then `or` in declared order, decides the unit before
+  any authorization: here the supplier's unit, else the category's.
+* With no parent, `fallback: 'root'` places the record in the single root unit. Without a
+  fallback, or when the root lies outside the writer's scope, the write is a 422 on `from`.
+* The writer must be able to view the deciding parent; a missing or hidden one is a 422 on
+  that field. An update that keeps the same deciding parent keeps the stored unit (#130), and
+  a parent that newly decides, such as the category once the supplier is cleared, is checked.
+  `beforeSave` may change a parent, and the unit follows it.
+* The client never sends `orgUnitId` (422 `E_FIELD_NOT_WRITABLE`). `editor()` returns
+  `scopeFrom` and no `orgUnits`, so the form shows no «الوحدة التنظيمية» picker.
+* With `or` or `fallback`, `from` may be an optional belongsTo; without them it stays
+  required, and existing `scope: { from }` declarations behave as before.
+* Boot refuses an `or` field that is not a belongsTo, one that repeats `from` or another
+  entry, an empty `or`, a parent resource that is not scoped, a `fallback` other than
+  `'root'`, and `or` or `fallback` on an `orgUnitProfile`.
+
+`422 E_SCOPE_ROOT` answers a record that falls back to the root when the structure has no
+single root, with one of two messages:
+
+| Structure | Message |
+|---|---|
+| Several root units | «يوجد أكثر من وحدة جذر في الهيكل التنظيمي، لذلك يحتاج السجل إلى سجل أب يحدد وحدته» |
+| No root unit | «لا توجد وحدة جذر في الهيكل التنظيمي، لذلك يحتاج السجل إلى سجل أب يحدد وحدته» |
+
+When a parent moves to another unit, its children do not move by themselves. A listener on
+each parent's `updated` event calls `ResourceService.rehome('<parent resource>', id)`, which
+moves only the records that parent decides: for an `or` parent, those whose earlier parents
+are empty. It is idempotent and skips role rules. `rehome` answers 404 for a deleted parent,
+so the listener checks the parent first; otherwise a late or replayed event would retry
+forever:
+
+```ts
+const follow = (resource: 'suppliers' | 'supply_categories'): Listener => ({
+  name: `suppliers.rehome_${resource}_children`,
+  event: `suppliers.${resource}.updated`,
+  async handle(event, trx) {
+    const id = Number(event.payload.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return
+    // A deleted parent has nothing left to move.
+    if (!(await trx(resource).where('id', id).whereNull('deleted_at').first('id'))) return
+    const actorId = Number(event.payload.actorId)
+    await adula().resources.rehome(resource, id, {
+      actorId: Number.isSafeInteger(actorId) && actorId > 0 ? actorId : null,
+      trx,
+      reason: 'suppliers.parent_moved',
+    })
+  },
+})
+```
+
+A role that may create or update such a child needs `view` on every listed parent. The
+`adula:doctor` check `roles.scope_parents` warns for each parent a writing role cannot view,
+and the roles screen uses the same check (#149): `GET /admin/roles/:id` returns `warnings`,
+the role page shows «صلاحيات الدور غير مكتملة» with one line per child and parent, for
+example «يستطيع الدور إنشاء «تقييمات الموردين» أو تعديلها، لكن ليس له «عرض» على «الموردون».».
+The warning goes away once the parent is granted. Saving or removing a rule keeps the plain
+message («تم حفظ القاعدة»): the warning shows only in the role page's alert, and JSON rule
+writes return `warnings` beside `data`. Deny rules never count as a grant, and conditions are not
+inspected.
+
 ### belongsTo choices
 
 `choices: { where }` limits which viewable targets a `belongsTo` field may newly link, for
@@ -280,7 +360,7 @@ them is not. Links kept unchanged are not re-checked. A `belongsTo` value (and t
 `scope: { from }`) is checked the same way, only when it is new or changed: a missing,
 deleted or unviewable record is 422 naming the field, so a record whose parent was deleted
 or moved out of the writer's scope still saves its other fields. A user write of a scoped
-resource without `orgUnitId` is 422 «الوحدة التنظيمية مطلوبة», and a new unit that does not
+resource without `scope` and without `orgUnitId` is 422 «الوحدة التنظيمية مطلوبة», and a new unit that does not
 exist or lies outside the writer's scope is 422 naming `orgUnitId`. These are validation
 errors (`E_VALIDATION_ERROR`, `errors: [{ field, message, rule }]` for JSON clients) like
 any other field error. Amend-by-copy links the same records, on the document and
@@ -366,7 +446,7 @@ records, ability)` first; an unloaded or stale link makes the check throw rather
 |---|---|
 | `name` | Table name: lower-case letters, digits and `_`. |
 | `label`, `recordLabel`, `createLabel` | List heading (plural), record noun («إضافة مورد»), full create-button text. |
-| `scoped` | Required. `true` adds `org_unit_id` and organizational scope. `scope: { from }` copies the unit from a required belongsTo parent. |
+| `scoped` | Required. `true` adds `org_unit_id` and organizational scope. `scope: { from, or?, fallback? }` takes the unit from a parent; see [Inherited unit](#inherited-unit-scope). |
 | `fields`, `list`, `form`, `show`, `serialize`, `hidden`, `title` | Field definitions and the keys each surface uses. `title` names the record in relations, pickers, tasks and approvals. |
 | `defaultSort` | The list's order when the user has chosen none, for example `{ field: 'code', direction: 'asc' }` (`id` or a sortable field; ascending unless given; ties by id in the same direction). Without it, lists, exports and the API list show the newest first: `created_at` descending, then `id` descending. A sort the user picks always wins. |
 | `unique` | Composite unique combinations, for example `[['orgUnitId', 'code']]`: a partial unique index over live rows (not cancelled documents on a submittable resource) per combination that treats NULLs as equal (`NULLS NOT DISTINCT`: two rows with the same code and both empty in another member conflict). Adding a combination with `adula:resource:migration` fails while live rows already repeat it, null members included: correct those rows first. Each needs two or more distinct stored fields; `orgUnitId` is allowed on a scoped resource (a code unique per unit). |

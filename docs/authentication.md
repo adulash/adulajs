@@ -95,6 +95,13 @@ list and on the person's page shows their state: «الدخول مفعّل», «
   (`422 E_SELF_SIGN_IN`) and, inside the administration guard, the last administrator
   (`409 E_LAST_ADMIN`).
 
+The users screen warns «يوجد أشخاص ليس لهم بريد إلكتروني» when single sign-on could create a
+second user for such a person (ADR 058 §6, #218). It shows when all three hold: signup is
+open (`SIGNUP_ENABLED`), at least one SSO provider is configured and not switched off, and at
+least one person has no e-mail. That person's first sign-in through the provider would create
+a new account, so the warning says to store their e-mail and then invite them. The
+controller passes the condition as the `ssoPersonWarning` prop.
+
 Systems created earlier copy `app/controllers/admin/users_controller.ts`,
 `app/controllers/user_invitations_controller.ts`, the two routes beside
 `users/:id/enable` and `POST users` in `start/routes.ts`,
