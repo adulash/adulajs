@@ -6,7 +6,10 @@
   `pnpm test:integrated --browser` now reads the application's tabs as tabs
   (`صفحات التطبيق: الموظفين`, role `tab`), not links. The person profile «الموظفون» was
   always a tab of «الموظفين»; the check looked for links, and only the breadcrumb's current
-  page («التشغيل», role `link`) matched one.
+  page («التشغيل», role `link`) matched one. The facility manager's leaves list is read by
+  the employee record's title, its employee number, as `titleFields` derives it. The
+  functional acceptance spec now proves the manager's «التشغيل» payload, and a failed
+  browser step leaves each page's screenshot and markup, which CI keeps with the logs.
 
 * A record dialog's related sections (ADR 060) show lookup values by their labels, as the
   list does, instead of their stored keys (#286): «سنوية», not `annual`. Each

@@ -114,6 +114,9 @@ const server = spawn(process.execPath, ['--import=@poppinss/ts-exec', 'bin/serve
   windowsHide: true,
 })
 let browser
+// Every signed-in page, so a failure leaves its address, screenshot and markup in .work
+// (CI keeps .work/integrated-* when the step fails).
+const pages = []
 try {
   let ready = false
   for (let i = 0; i < 60 && !ready; i++) {
@@ -128,6 +131,7 @@ try {
   const signIn = async (email, secret) => {
     const context = await browser.newContext({ locale: 'ar' })
     const page = await context.newPage()
+    pages.push(page)
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(`${appEnv.APP_URL}/login`)
@@ -184,8 +188,11 @@ try {
   await manager.page.getByText('أحمد الخبر').first().waitFor()
   assert.equal(await manager.page.getByText('سعيد الدمام').count(), 0)
   await manager.page.goto(`${appEnv.APP_URL}/resources/leaves`)
-  await manager.page.getByText('أحمد الخبر').first().waitFor()
-  assert.equal(await manager.page.getByText('سعيد الدمام').count(), 0)
+  // The leaves list names each employee by the employee record's title, its first text list
+  // field `employeeNo` (record_title.ts titleFields; a `user` field is never a title), not
+  // by the person's name: E1-DEMO is أحمد, E2-DEMO is سعيد (database/seeders, tag DEMO).
+  await manager.page.getByText('E1-DEMO', { exact: true }).first().waitFor()
+  assert.equal(await manager.page.getByText('E2-DEMO', { exact: true }).count(), 0)
   await manager.page.screenshot({ path: join(work, 'integrated-manager-leaves.png'), fullPage: true })
   assert.deepEqual(manager.errors, [])
 
@@ -193,6 +200,18 @@ try {
   const ahmad = await signIn(scenario.emails.ahmad, 'integrated-demo-password-1')
   assert.match(new URL(ahmad.page.url()).pathname, /^\/login/)
   console.log('PASS browser: sidebar, operations, employee dialog, features, manager, no sign-in')
+} catch (error) {
+  for (const [index, page] of pages.entries()) {
+    console.error(`Browser page ${index}: ${page.url()}`)
+    await page
+      .screenshot({ path: join(work, `integrated-failure-${index}.png`), fullPage: true })
+      .catch(() => {})
+    await page
+      .content()
+      .then((html) => writeFile(join(work, `integrated-failure-${index}.html`), html))
+      .catch(() => {})
+  }
+  throw error
 } finally {
   await browser?.close()
   server.kill()
