@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Fixed: the repository script `node scripts/ui-registry.mjs register` no longer exists
+  (#163). Its hard-coded component table was older than `packages/ui/registry.json` and
+  replaced whole items, dropping declared dependencies and files such as `resource-value`'s
+  `field_values.ts`. `registry.json` is edited directly; only `shell` still rewrites its
+  one item. The `@adula/ui` README says so, and a registry test asserts the command is
+  refused without touching `registry.json`.
+
 * A scoped record can take its organization unit from the narrowest of several optional
   parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
   create without `orgUnitId` in the site's unit, else the area's, else the single root unit

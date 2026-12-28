@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -182,6 +183,24 @@ test('the shell item lists exactly the allow-list, as verbatim files with their 
   // No other item reaches beyond inertia/components/ui.
   for (const item of registry.items.filter((entry) => entry.name !== SHELL_ITEM))
     for (const file of item.files) assert.equal(file.target, undefined, `${item.name}: ${file.path}`)
+})
+
+// #163: register rewrote whole items from an outdated table and dropped their declared
+// dependencies and files. registry.json is now edited directly, so the command is gone.
+test('no maintenance command rewrites the hand-edited items of registry.json (#163)', async () => {
+  const registryUrl = new URL('../registry.json', import.meta.url)
+  const before = await readFile(registryUrl, 'utf8')
+  const script = fileURLToPath(new URL('../../../scripts/ui-registry.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [script, 'register'], { encoding: 'utf8' })
+  assert.notEqual(result.status, 0, 'register is no longer a command')
+  // The thrown message, not the source line Node prints above it.
+  const usage = result.stderr.match(/Error: Usage: node scripts\/ui-registry\.mjs <([^>]+)>/)
+  assert.ok(usage, result.stderr)
+  assert.deepEqual(usage[1].split('|'), ['sync', 'prepare', 'shell', 'build', 'reference'])
+  assert.equal(await readFile(registryUrl, 'utf8'), before)
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8')
+  assert.doesNotMatch(readme, /ui-registry\.mjs register/)
+  assert.match(readme, /`registry\.json` is edited directly/)
 })
 
 test('the build refuses a registry file outside the allowed targets', () => {
