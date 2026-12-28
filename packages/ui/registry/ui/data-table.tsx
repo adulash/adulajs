@@ -1279,6 +1279,7 @@ function SavedViewsBar({
         onOpenChange={setNaming}
         base={base}
         canShare={resource.canShareViews === true}
+        views={views}
         current={current}
         onSaved={() => {
           setNaming(false)
@@ -1296,12 +1297,18 @@ type AudienceOptions = { roles: AudienceOption[]; units: AudienceOption[] }
  * «حفظ العرض الحالي» (#147, ADR 065): the view's name and, for an actor who holds `share`
  * on the resource (`canShareViews`), «مشترك» with the roles and units it reaches. The options
  * load from GET …/views/audience the first time the view is marked shared.
+ *
+ * Saving under the name of one of the author's own views replaces it. Typing that name loads
+ * the view's sharing and audience into the dialog, and the audience is sent only when the
+ * author changed the pickers or the view becomes shared: left out, the server keeps the stored
+ * audience, so re-saving a view never opens it to every reader by accident.
  */
 function SaveViewDialog({
   open,
   onOpenChange,
   base,
   canShare,
+  views,
   current,
   onSaved,
 }: {
@@ -1309,6 +1316,7 @@ function SaveViewDialog({
   onOpenChange: (open: boolean) => void
   base: string
   canShare: boolean
+  views: SavedView[]
   current: () => SavedViewQuery
   onSaved: () => void
 }) {
@@ -1317,6 +1325,28 @@ function SaveViewDialog({
   const [shared, setShared] = useState(false)
   const [roles, setRoles] = useState<number[]>([])
   const [units, setUnits] = useState<number[]>([])
+  // The author's own view the typed name replaces, and whether the pickers were changed since.
+  const [replaced, setReplaced] = useState<SavedView | null>(null)
+  const [audienceChanged, setAudienceChanged] = useState(false)
+  const rename = (next: string) => {
+    setName(next)
+    const match = views.find((view) => view.own && view.name === next.trim()) ?? null
+    if (match?.id === replaced?.id) return
+    setReplaced(match)
+    setAudienceChanged(false)
+    if (!match && !replaced) return
+    setShared(canShare && (match?.shared ?? false))
+    setRoles(match?.audience?.roles ?? [])
+    setUnits(match?.audience?.units ?? [])
+  }
+  const changeRoles = (next: number[]) => {
+    setRoles(next)
+    setAudienceChanged(true)
+  }
+  const changeUnits = (next: number[]) => {
+    setUnits(next)
+    setAudienceChanged(true)
+  }
   const [options, setOptions] = useState<AudienceOptions | null>(null)
   const [optionsFailure, setOptionsFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1347,9 +1377,11 @@ function SaveViewDialog({
         roles.length || units.length
           ? { roles: roles.length ? roles : null, units: units.length ? units : null }
           : null
+      // Left out, the server keeps a shared view's stored audience (ADR 065 §7).
+      const sendAudience = shared && (audienceChanged || !replaced?.shared)
       await axios.post(
         base,
-        { name, query: current(), shared, ...(shared ? { audience } : {}) },
+        { name, query: current(), shared, ...(sendAudience ? { audience } : {}) },
         { headers: { Accept: 'application/json' }, withXSRFToken: true }
       )
       onSaved()
@@ -1392,7 +1424,7 @@ function SaveViewDialog({
               autoFocus
               required
               maxLength={60}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => rename(event.target.value)}
             />
           </div>
           {canShare && (
@@ -1426,7 +1458,7 @@ function SaveViewDialog({
                         search={t('ابحث في الأدوار')}
                         options={options?.roles ?? null}
                         values={roles}
-                        onChange={setRoles}
+                        onChange={changeRoles}
                       />
                       <AudiencePicker
                         id="saved-view-units"
@@ -1435,17 +1467,23 @@ function SaveViewDialog({
                         search={t('ابحث في الوحدات')}
                         options={options?.units ?? null}
                         values={units}
-                        onChange={setUnits}
+                        onChange={changeUnits}
                       />
                     </>
                   )}
-                  <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                    {roles.length && units.length
-                      ? t('يظهر العرض لمن يحمل أحد الأدوار المختارة ويعمل في إحدى الوحدات المختارة.')
-                      : t(
-                          'إذا تركت القائمتين فارغتين، فسيظهر العرض لكل من يملك صلاحية الاطلاع على هذه السجلات.'
-                        )}
-                  </p>
+                  {roles.length === 0 && units.length === 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                      {t(
+                        'إذا تركت القائمتين فارغتين، فسيظهر العرض لكل من يملك صلاحية الاطلاع على هذه السجلات.'
+                      )}
+                    </p>
+                  ) : roles.length > 0 && units.length > 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                      {t(
+                        'يظهر العرض لمن يحمل أحد الأدوار المختارة ويعمل في إحدى الوحدات المختارة.'
+                      )}
+                    </p>
+                  ) : null}
                 </div>
               )}
             </div>
@@ -1550,7 +1588,7 @@ function AudiencePicker({
           {values.map((value) => {
             const text = labelOf.get(value) ?? `#${value}`
             return (
-              <Badge key={value} variant="secondary" className="gap-1 pe-1">
+              <Badge key={value} variant="secondary" className="gap-1 pe-1 font-normal">
                 <bdi dir="auto">{text}</bdi>
                 <Button
                   type="button"

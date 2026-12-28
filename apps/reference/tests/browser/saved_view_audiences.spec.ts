@@ -145,4 +145,44 @@ test.group('Saved view audiences in the list', (group) => {
     await outside.getByText('لا عروض بعد', { exact: true }).waitFor()
     assert.equal(await outside.getByRole('button', { name: /عرض الدور/ }).count(), 0)
   })
+
+  test('re-saving a shared view under its name keeps its audience', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const [view] = await knex()('saved_views')
+      .insert({
+        user_id: sharer.user.id,
+        resource: 'ui_samples',
+        name: 'عرض محفوظ للدور',
+        query: JSON.stringify({}),
+        shared: true,
+        audience_roles: [chosen.roleId],
+      })
+      .returning('id')
+    await browserContext.loginAs(sharer.user)
+    const page = await visit(list)
+    const dialog = await openDialog(page)
+    // Typing the name of an own view loads its sharing and audience into the dialog.
+    await dialog.getByLabel('اسم العرض', { exact: true }).fill('عرض محفوظ للدور')
+    assert.isTrue(await dialog.getByRole('checkbox', { name: 'مشترك', exact: true }).isChecked())
+    await dialog.getByText(chosenRole, { exact: true }).waitFor()
+    await page.assertVisible(dialog.getByText('المختار: 1', { exact: true }))
+    // One list filled: the note about empty lists no longer applies.
+    assert.equal(await dialog.getByText(/إذا تركت القائمتين فارغتين/).count(), 0)
+    await dialog.getByRole('button', { name: 'حفظ العرض', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+
+    const stored = await knex()('saved_views').where('id', view.id).first()
+    assert.isTrue(stored.shared)
+    assert.deepEqual(stored.audience_roles.map(Number), [chosen.roleId])
+    assert.isNull(stored.audience_units)
+
+    await browserContext.clearCookies()
+    await browserContext.loginAs(other.user)
+    const outside = await visit(list)
+    await outside.getByText('لا عروض بعد', { exact: true }).waitFor()
+    assert.equal(await outside.getByRole('button', { name: /عرض محفوظ للدور/ }).count(), 0)
+  })
 })
