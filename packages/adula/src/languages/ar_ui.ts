@@ -218,6 +218,23 @@ export const arabicInterfaceMessages = {
   'ui.views.name': 'اسم العرض',
   'ui.common.save': 'حفظ',
   'ui.views.saveCurrent': 'حفظ العرض الحالي',
+  'ui.views.saveDescription':
+    'يحفظ البحث والتصفية والترتيب الحالي باسم تعود إليه من العروض المحفوظة.',
+  'ui.views.save': 'حفظ العرض',
+  'ui.views.sharedHint': 'يظهر العرض لزملائك في قائمة العروض المحفوظة.',
+  'ui.views.roles': 'الأدوار',
+  'ui.views.chooseRoles': 'اختر الأدوار',
+  'ui.views.searchRoles': 'ابحث في الأدوار',
+  'ui.views.units': 'الوحدات',
+  'ui.views.chooseUnits': 'اختر الوحدات',
+  'ui.views.searchUnits': 'ابحث في الوحدات',
+  'ui.views.audienceBoth':
+    'يظهر العرض لمن يحمل أحد الأدوار المختارة ويعمل في إحدى الوحدات المختارة.',
+  'ui.views.audienceEveryone':
+    'إذا تركت القائمتين فارغتين، فسيظهر العرض لكل من يملك صلاحية الاطلاع على هذه السجلات.',
+  'ui.views.audienceFailed': 'تعذر تحميل الأدوار والوحدات.',
+  'ui.views.optionsLoading': 'جارٍ تحميل الخيارات…',
+  'ui.views.chosenCount': 'المختار: {count}',
   'ui.table.all': 'الكل',
   'ui.table.filterField': 'تصفية {field}',
   'ui.table.pressEnter': 'اضغط Enter للتطبيق',

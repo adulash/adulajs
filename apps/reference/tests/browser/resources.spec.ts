@@ -549,9 +549,12 @@ test.group('Generic resource browser acceptance', (group) => {
     await page.waitForURL(/filters%5Bquantity%5D%5Bgte%5D=2/)
     await page.assertElementsCount('tbody tr[aria-rowindex]', 2)
     const viewName = `نطاق الكمية ${stamp}`
+    // «حفظ العرض الحالي» opens a Dialog (#147); saving closes it and lists the view.
     await page.getByRole('button', { name: 'حفظ العرض الحالي', exact: true }).click()
-    await page.getByLabel('اسم العرض', { exact: true }).fill(viewName)
-    await page.getByRole('button', { name: 'حفظ', exact: true }).click()
+    const saveDialog = page.getByRole('dialog', { name: 'حفظ العرض الحالي' })
+    await saveDialog.getByLabel('اسم العرض', { exact: true }).fill(viewName)
+    await saveDialog.getByRole('button', { name: 'حفظ العرض', exact: true }).click()
+    await saveDialog.waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: viewName, exact: true }).waitFor()
     await page.getByRole('button', { name: 'مسح التصفية' }).click()
     await page.waitForURL((url) => !url.search.includes('filters'))
