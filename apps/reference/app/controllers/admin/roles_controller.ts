@@ -1,9 +1,36 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import { RolesAdmin } from 'adula'
+import { RolesAdmin, type RoleDetail } from 'adula'
 import { adula } from '#services/adula'
 import { actorId, knex, mutate, positiveId, wantsJson } from './support.js'
 
 const service = () => new RolesAdmin(knex(), adula().registry)
+
+/**
+ * Saves or removes a rule. The JSON answer re-reads the role and carries its warnings (#149);
+ * the page shows them in its own warning alert after the redirect.
+ */
+async function withScopeWarnings(
+  ctx: HttpContext,
+  success: string,
+  run: (id: number) => Promise<unknown>
+) {
+  let warnings: RoleDetail['warnings'] = []
+  const response = await mutate(
+    ctx,
+    async () => {
+      const id = positiveId(ctx.params.id)
+      const data = await run(id)
+      if (wantsJson(ctx)) {
+        const role = await service().get(id)
+        warnings = role.warnings
+      }
+      return data
+    },
+    success
+  )
+  if (wantsJson(ctx)) return { ...(response as { data: unknown }), warnings }
+  return response
+}
 
 export default class RolesController {
   async index(ctx: HttpContext) {
@@ -57,24 +84,18 @@ export default class RolesController {
   }
 
   async setRule(ctx: HttpContext) {
-    return mutate(
-      ctx,
-      () =>
-        service().setRule(
-          actorId(ctx),
-          positiveId(ctx.params.id),
-          ctx.request.only(['subject', 'action', 'inverted', 'conditions', 'fields'])
-        ),
-      'تم حفظ القاعدة'
+    return withScopeWarnings(ctx, 'تم حفظ القاعدة', (id) =>
+      service().setRule(
+        actorId(ctx),
+        id,
+        ctx.request.only(['subject', 'action', 'inverted', 'conditions', 'fields'])
+      )
     )
   }
 
   async removeRule(ctx: HttpContext) {
-    return mutate(
-      ctx,
-      () =>
-        service().removeRule(actorId(ctx), positiveId(ctx.params.id), positiveId(ctx.params.rule)),
-      'تم حذف القاعدة'
+    return withScopeWarnings(ctx, 'تم حذف القاعدة', (id) =>
+      service().removeRule(actorId(ctx), id, positiveId(ctx.params.rule))
     )
   }
 }

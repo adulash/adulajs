@@ -385,6 +385,64 @@ test.group('Core administration screens', (group) => {
     assert.exists(list.body().props.roles.find((role: { id: number }) => role.id === viewerRoleId))
   })
 
+  test('the role JSON and each rule write return the scope-parent warnings (#149)', async ({
+    client,
+    assert,
+  }) => {
+    const [role] = await knex()('roles')
+      .insert({ name: `scope-warnings-${unique}` })
+      .returning('id')
+    const id = Number(role.id)
+    const gap = {
+      resource: 'supplier_evaluations',
+      resourceLabel: 'تقييمات الموردين',
+      field: 'supplierId',
+      parent: 'suppliers',
+      parentLabel: 'الموردون',
+    }
+    try {
+      const set = await asJson(client.put(`/admin/roles/${id}/rules`).loginAs(admin)).json({
+        subject: 'supplier_evaluations',
+        action: 'update',
+      })
+      set.assertStatus(200)
+      assert.equal(set.body().data.subject, 'supplier_evaluations')
+      assert.deepEqual(set.body().warnings, [gap])
+      const shown = await asJson(client.get(`/admin/roles/${id}`).loginAs(admin))
+      shown.assertStatus(200)
+      assert.deepEqual(shown.body().data.warnings, [gap])
+      const page = await asPage(client.get(`/admin/roles/${id}`).loginAs(admin))
+      assert.deepEqual(page.body().props.role.warnings, [gap])
+
+      const view = await asJson(client.put(`/admin/roles/${id}/rules`).loginAs(admin)).json({
+        subject: 'suppliers',
+        action: 'view',
+      })
+      assert.deepEqual(view.body().warnings, [])
+      const removed = await asJson(
+        client.delete(`/admin/roles/${id}/rules/${view.body().data.id}`).loginAs(admin)
+      )
+      removed.assertStatus(200)
+      assert.deepEqual(removed.body().warnings, [gap])
+
+      const html = await client
+        .put(`/admin/roles/${id}/rules`)
+        .loginAs(admin)
+        .withCsrfToken()
+        .header('Accept', 'text/html')
+        .header('Referer', `/admin/roles/${id}`)
+        .withInertia()
+        .redirects(0)
+        .json({ subject: 'supplier_evaluations', action: 'create' })
+      assert.oneOf(html.status(), [302, 303])
+      // The page alert carries the warning; the save message stays a plain success.
+      html.assertFlashMessage('success', 'تم حفظ القاعدة')
+    } finally {
+      await knex()('role_rules').where('role_id', id).delete()
+      await knex()('roles').where('id', id).delete()
+    }
+  })
+
   test('a role key is set at creation or once later, and survives renaming', async ({
     client,
     assert,
