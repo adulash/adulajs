@@ -14,6 +14,11 @@
   fields, and the registry's `resource-show` passes them to `ResourceValue`. Projects take
   the display change with `adula:ui`.
 
+* The dependency audit no longer ignores GHSA-vfj7-8cjw-p6xm (braces, #80) or
+  GHSA-fc5q-39xc-vjpf (picomatch, #170): GitHub withdrew both advisories (2026-10-23 and
+  2026-11-18), so `pnpm audit --prod --audit-level high` passes with no exception in
+  `pnpm-workspace.yaml`, and any new high advisory on those packages fails CI again.
+
 * A scoped record can take its organization unit from the narrowest of several optional
   parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
   create without `orgUnitId` in the site's unit, else the area's, else the single root unit
