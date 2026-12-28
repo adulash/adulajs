@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+* The integrated acceptance scenario's browser step runs in CI again (#286):
+  `pnpm test:integrated --browser` now reads the application's tabs as tabs
+  (`صفحات التطبيق: الموظفين`, role `tab`), not links. The person profile «الموظفون» was
+  always a tab of «الموظفين»; the check looked for links, and only the breadcrumb's current
+  page («التشغيل», role `link`) matched one. The facility manager's leaves list is read by
+  the employee record's title, its employee number, as `titleFields` derives it. The
+  scenario's «التشغيل» page no longer sorts or filters its lists by field, which ADR 032
+  refuses to an actor with conditional rules such as the facility manager (403); it orders
+  and narrows the rows itself. The functional acceptance spec proves the manager's
+  «التشغيل» payload, and a failed browser step leaves each page's screenshot and markup,
+  which CI keeps with the logs.
+
+* A record dialog's related sections (ADR 060) show lookup values by their labels, as the
+  list does, instead of their stored keys (#286): «سنوية», not `annual`. Each
+  `RelatedSection` now carries `lookups`, the options of the dependent resource's lookup
+  fields, and the registry's `resource-show` passes them to `ResourceValue`. Projects take
+  the display change with `adula:ui`.
+
 * Fixed: the repository script `node scripts/ui-registry.mjs register` no longer exists
   (#163). Its hard-coded component table was older than `packages/ui/registry.json` and
   replaced whole items, dropping declared dependencies and files such as `resource-value`'s

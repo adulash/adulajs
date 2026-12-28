@@ -97,8 +97,7 @@ await runPnpm('acceptance-spec', [
 ])
 
 // 5. The browser: the scenario on the application database, as the live demo shows it.
-// Opt-in until the person-profile tab check is fixed (#286):
-// `pnpm test:integrated --browser`. Every criterion above is already proven by the spec.
+// CI runs `pnpm test:integrated --browser`; without the flag the run stops here.
 if (!process.argv.includes('--browser')) {
   console.log('SKIP browser (run with --browser)')
   process.exit(0)
@@ -115,6 +114,9 @@ const server = spawn(process.execPath, ['--import=@poppinss/ts-exec', 'bin/serve
   windowsHide: true,
 })
 let browser
+// Every signed-in page, so a failure leaves its address, screenshot and markup in .work
+// (CI keeps .work/integrated-* when the step fails).
+const pages = []
 try {
   let ready = false
   for (let i = 0; i < 60 && !ready; i++) {
@@ -129,6 +131,7 @@ try {
   const signIn = async (email, secret) => {
     const context = await browser.newContext({ locale: 'ar' })
     const page = await context.newPage()
+    pages.push(page)
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(`${appEnv.APP_URL}/login`)
@@ -144,9 +147,23 @@ try {
   await owner.page.waitForURL(`${appEnv.APP_URL}/`)
   await owner.page.goto(`${appEnv.APP_URL}/employees/operations`)
   await owner.page.getByRole('heading', { name: 'التشغيل', exact: true }).waitFor()
-  for (const tab of ['التشغيل', 'الموظفون', 'الإجازات'])
-    await owner.page.getByRole('link', { name: tab, exact: true }).first().waitFor()
-  assert.equal(await owner.page.getByRole('link', { name: 'الموظفين', exact: true }).count() >= 1, true)
+  // The application's tabs are Radix tab triggers (role tab, as apps/reference
+  // tests/browser/applications.spec.ts reads them), not links (#286). The person profile
+  // «الموظفون» is a tab like any listed resource: read.ts `applications` filters nothing by
+  // `personProfile`, and ADR 058 §7 adds no navigation rule for profiles.
+  const tabs = owner.page.getByRole('tablist', { name: 'صفحات التطبيق: الموظفين' })
+  await tabs.getByRole('tab', { name: 'التشغيل', exact: true }).waitFor()
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), [
+    'التشغيل',
+    'الموظفون',
+    'الإجازات',
+  ])
+  assert.equal(
+    await tabs.getByRole('tab', { name: 'التشغيل', exact: true }).getAttribute('aria-selected'),
+    'true'
+  )
+  // The sidebar shows the application once, by its title «الموظفين».
+  assert.equal(await owner.page.locator('a[data-module="employees"]').count() >= 1, true)
   // «التشغيل» shows the leave without any stored copy: «في إجازة» on أحمد's row.
   const ahmadRow = owner.page.getByRole('row').filter({ hasText: 'أحمد الخبر' }).first()
   await ahmadRow.getByText('في إجازة حتى').waitFor()
@@ -171,8 +188,11 @@ try {
   await manager.page.getByText('أحمد الخبر').first().waitFor()
   assert.equal(await manager.page.getByText('سعيد الدمام').count(), 0)
   await manager.page.goto(`${appEnv.APP_URL}/resources/leaves`)
-  await manager.page.getByText('أحمد الخبر').first().waitFor()
-  assert.equal(await manager.page.getByText('سعيد الدمام').count(), 0)
+  // The leaves list names each employee by the employee record's title, its first text list
+  // field `employeeNo` (record_title.ts titleFields; a `user` field is never a title), not
+  // by the person's name: E1-DEMO is أحمد, E2-DEMO is سعيد (database/seeders, tag DEMO).
+  await manager.page.getByText('E1-DEMO', { exact: true }).first().waitFor()
+  assert.equal(await manager.page.getByText('E2-DEMO', { exact: true }).count(), 0)
   await manager.page.screenshot({ path: join(work, 'integrated-manager-leaves.png'), fullPage: true })
   assert.deepEqual(manager.errors, [])
 
@@ -180,6 +200,18 @@ try {
   const ahmad = await signIn(scenario.emails.ahmad, 'integrated-demo-password-1')
   assert.match(new URL(ahmad.page.url()).pathname, /^\/login/)
   console.log('PASS browser: sidebar, operations, employee dialog, features, manager, no sign-in')
+} catch (error) {
+  for (const [index, page] of pages.entries()) {
+    console.error(`Browser page ${index}: ${page.url()}`)
+    await page
+      .screenshot({ path: join(work, `integrated-failure-${index}.png`), fullPage: true })
+      .catch(() => {})
+    await page
+      .content()
+      .then((html) => writeFile(join(work, `integrated-failure-${index}.html`), html))
+      .catch(() => {})
+  }
+  throw error
 } finally {
   await browser?.close()
   server.kill()

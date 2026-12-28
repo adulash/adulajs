@@ -120,6 +120,40 @@ test.group('Phase 6 acceptance: employees, operations, leaves', (group) => {
     )
   })
 
+  test('the facility manager sees the facility employees in «التشغيل», by name', async ({
+    assert,
+    client,
+  }) => {
+    // The browser half reads «أحمد الخبر» on this page; this proves what the server sends.
+    const page = await adula().resources.list('employees', actors.khobar)
+    assert.deepEqual(
+      page.data.map((row) => Number(row.id)),
+      [scenario.employees.ahmad]
+    )
+    assert.equal(page.data[0].person, scenario.users.ahmad)
+    assert.deepEqual(
+      (page.related.person ?? []).map((row) => row.fullName),
+      ['أحمد الخبر']
+    )
+    const manager = await User.findOrFail(scenario.users.khobarManager)
+    const response = await client
+      .get('/employees/operations')
+      .loginAs(manager)
+      .header('Accept', 'text/html')
+      .withInertia()
+    response.assertStatus(200)
+    const props = response.body().props
+    assert.deepEqual(
+      props.employees.data.map((row: { id: number }) => Number(row.id)),
+      [scenario.employees.ahmad]
+    )
+    assert.deepEqual(
+      props.employees.related.person.map((row: { fullName: string }) => row.fullName),
+      ['أحمد الخبر']
+    )
+    assert.property(props.onLeave, String(scenario.employees.ahmad))
+  })
+
   test('the leaves show in the employee dialog as related records', async ({ assert }) => {
     const { resources } = adula()
     const own = await resources.list('leaves', actors.khobar, {

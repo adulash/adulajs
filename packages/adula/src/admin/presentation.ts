@@ -42,6 +42,8 @@ export type RelatedSection = {
   permissions: Record<string, RecordPermissions>
   /** Display rows of the users and records the rows reference, like list(). */
   related: Record<string, SerializedRecord[]>
+  /** Options of the dependent's lookup fields, like lookups(), so values show by label. */
+  lookups: Record<string, { value: string; label: string }[]>
   /** More rows than the section shows. */
   hasMore: boolean
   /** The actor may create a dependent record with the link preset (`?defaults[field]=id`). */

@@ -168,9 +168,17 @@ jobs:
         run: pnpm --filter create-adulajs pack --pack-destination "$GITHUB_WORKSPACE/.work"
       - if: matrix.suite == 'packages'
         run: pnpm test:create --reuse-packages
-      # Phase 6 acceptance (integrated applications) on the system test:create just created.
+      # Phase 6 acceptance (integrated applications) on the system test:create just created,
+      # including its browser checks (#286).
       - if: matrix.suite == 'packages'
-        run: pnpm test:integrated
+        run: pnpm test:integrated --browser
+      - name: Retain the integrated scenario's logs and screenshots
+        if: failure() && matrix.suite == 'packages'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: integrated-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .work/integrated-*
+          if-no-files-found: ignore
       - if: matrix.suite == 'packages'
         run: pnpm test:create --docker --reuse-packages
       - if: matrix.suite == 'packages'

@@ -1818,7 +1818,7 @@
     },
     "RelatedSection": {
       "kind": "TypeAliasDeclaration",
-      "type": "{ key: string; resource: string; field: string; label: Label; rows: SerializedRecord[]; permissions: Record<string, Partial<Record<Action | \"restore\", boolean>>>; related: Record<string, SerializedRecord[]>; hasMore: boolean; canCreate: boolean; }"
+      "type": "{ key: string; resource: string; field: string; label: Label; rows: SerializedRecord[]; permissions: Record<string, Partial<Record<Action | \"restore\", boolean>>>; related: Record<string, SerializedRecord[]>; lookups: Record<string, { value: string; label: string; }[]>; hasMore: boolean; canCreate: boolean; }"
     },
     "releaseAttachment": {
       "kind": "FunctionDeclaration",
