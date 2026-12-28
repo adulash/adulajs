@@ -154,7 +154,12 @@ const follow = (resource: 'suppliers' | 'supply_categories'): Listener => ({
     if (!Number.isSafeInteger(id) || id <= 0) return
     // A deleted parent has nothing left to move.
     if (!(await trx(resource).where('id', id).whereNull('deleted_at').first('id'))) return
-    await adula().resources.rehome(resource, id, { trx, reason: 'suppliers.parent_moved' })
+    const actorId = Number(event.payload.actorId)
+    await adula().resources.rehome(resource, id, {
+      actorId: Number.isSafeInteger(actorId) && actorId > 0 ? actorId : null,
+      trx,
+      reason: 'suppliers.parent_moved',
+    })
   },
 })
 ```
@@ -163,7 +168,8 @@ const follow = (resource: 'suppliers' | 'supply_categories'): Listener => ({
 
 - يعيد `GET /admin/roles/:id` قائمة `warnings`.
 - تعرض صفحة الدور تنبيه «صلاحيات الدور غير مكتملة» بسطر لكل سجل فرعي وأبيه، مثل: «يستطيع الدور إنشاء «تقييمات الموردين» أو تعديلها، لكن ليس له «عرض» على «الموردون».».
-- تحمل رسالة حفظ القاعدة أو حذفها التحذير نفسه، ويختفي التحذير بعد منح صلاحية العرض على الأب.
+- يختفي التحذير بعد منح صلاحية العرض على الأب.
+- تبقى رسالة حفظ القاعدة أو حذفها كما هي («تم حفظ القاعدة»)، ويظهر التحذير في تنبيه صفحة الدور وحده. أما طلبات JSON لكتابة القواعد فتعيد `warnings` بجانب `data`.
 - لا يعدّ الفحص قواعد المنع منحًا للصلاحية، ولا ينظر في الشروط.
 
 ### خيارات حقول `belongsTo`

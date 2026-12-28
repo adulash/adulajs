@@ -177,7 +177,9 @@ and pickers for the roles and units the view is meant for (ADR 065).
 
 * **Who may share.** Publishing a view takes the `share` action, «مشاركة العروض» in the
   roles matrix, offered on every resource with the `savedViews` feature and on «كل
-  الكيانات». `manage` includes it; it takes no field list and no conditions. `describe()`
+  الكيانات». `manage` includes it. A `share` rule written in the matrix, by `setRule` or in module
+  `defaultRoles` takes no field list (422 `E_RULE_FIELDS`) and no conditions
+  (422 `E_RULE_CONDITIONS`); only the rules the upgrade mirrors may keep conditions. `describe()`
   returns `canShareViews`, so the list offers «مشترك» only to users who hold it. Saving
   `shared: true` without it is 403 `E_FORBIDDEN`.
 * **Audience.** A shared view may name roles, units or both. A reader other than the author
@@ -200,8 +202,13 @@ Routes in a new system:
 | `GET /resources/:resource/views/audience` | `{ data: { roles: [{ id, name }], units: [{ id, name, path }] } }`, where `path` is the unit names from the root joined by « / ». 403 without `share`. |
 
 **Upgrade.** Migration `1770000000062_saved_view_audiences` adds the audience columns and
-mirrors every `update` rule as a `share` rule with the same role, subject, inverted flag and
-conditions, so who may share, and who sees existing shared views, is unchanged. Roles
+mirrors each `update` rule as a `share` rule with the same role, subject, inverted flag and
+stored conditions, so who may share, and who sees existing shared views, is unchanged. It
+skips the subjects that are not resources (`core.users`, `core.ai` and `core.org_units`),
+denials with a field list (they never matched a check without a field) and a `share` rule
+that already exists; a copied allow keeps no field list. `manage` rules already cover
+`share` and are not copied. An administrator can remove the mirrored conditional rules in
+the role matrix but cannot add new ones. Roles
 created after the upgrade share only once an administrator grants `share`. Systems created
 earlier copy `app/controllers/saved_views_controller.ts`, `app/validators/saved_view.ts` and
 the audience route in `start/routes.ts` from a new system.

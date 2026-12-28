@@ -221,7 +221,12 @@ const follow = (resource: 'suppliers' | 'supply_categories'): Listener => ({
     if (!Number.isSafeInteger(id) || id <= 0) return
     // A deleted parent has nothing left to move.
     if (!(await trx(resource).where('id', id).whereNull('deleted_at').first('id'))) return
-    await adula().resources.rehome(resource, id, { trx, reason: 'suppliers.parent_moved' })
+    const actorId = Number(event.payload.actorId)
+    await adula().resources.rehome(resource, id, {
+      actorId: Number.isSafeInteger(actorId) && actorId > 0 ? actorId : null,
+      trx,
+      reason: 'suppliers.parent_moved',
+    })
   },
 })
 ```
@@ -230,9 +235,10 @@ A role that may create or update such a child needs `view` on every listed paren
 `adula:doctor` check `roles.scope_parents` warns for each parent a writing role cannot view,
 and the roles screen uses the same check (#149): `GET /admin/roles/:id` returns `warnings`,
 the role page shows «صلاحيات الدور غير مكتملة» with one line per child and parent, for
-example «يستطيع الدور إنشاء «تقييمات الموردين» أو تعديلها، لكن ليس له «عرض» على «الموردون».»,
-and saving or removing a rule carries the warning in its message. The warning goes away
-once the parent is granted. Deny rules never count as a grant, and conditions are not
+example «يستطيع الدور إنشاء «تقييمات الموردين» أو تعديلها، لكن ليس له «عرض» على «الموردون».».
+The warning goes away once the parent is granted. Saving or removing a rule keeps the plain
+message («تم حفظ القاعدة»): the warning shows only in the role page's alert, and JSON rule
+writes return `warnings` beside `data`. Deny rules never count as a grant, and conditions are not
 inspected.
 
 ### belongsTo choices
