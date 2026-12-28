@@ -168,9 +168,10 @@ jobs:
         run: pnpm --filter create-adulajs pack --pack-destination "$GITHUB_WORKSPACE/.work"
       - if: matrix.suite == 'packages'
         run: pnpm test:create --reuse-packages
-      # Phase 6 acceptance (integrated applications) on the system test:create just created.
+      # Phase 6 acceptance (integrated applications) on the system test:create just created,
+      # including its browser checks (#286).
       - if: matrix.suite == 'packages'
-        run: pnpm test:integrated
+        run: pnpm test:integrated --browser
       - if: matrix.suite == 'packages'
         run: pnpm test:create --docker --reuse-packages
       - if: matrix.suite == 'packages'

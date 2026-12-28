@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The integrated acceptance scenario's browser step runs in CI again (#286):
+  `pnpm test:integrated --browser` now reads the application's tabs as tabs
+  (`صفحات التطبيق: الموظفين`, role `tab`), not links. The person profile «الموظفون» was
+  always a tab of «الموظفين»; the check looked for links, and only the breadcrumb's current
+  page («التشغيل», role `link`) matched one. No framework change.
+
 * A scoped record can take its organization unit from the narrowest of several optional
   parents (#132): `scope: { from: 'siteId', or: ['areaId'], fallback: 'root' }` places a
   create without `orgUnitId` in the site's unit, else the area's, else the single root unit

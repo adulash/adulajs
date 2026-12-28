@@ -97,8 +97,7 @@ await runPnpm('acceptance-spec', [
 ])
 
 // 5. The browser: the scenario on the application database, as the live demo shows it.
-// Opt-in until the person-profile tab check is fixed (#286):
-// `pnpm test:integrated --browser`. Every criterion above is already proven by the spec.
+// CI runs `pnpm test:integrated --browser`; without the flag the run stops here.
 if (!process.argv.includes('--browser')) {
   console.log('SKIP browser (run with --browser)')
   process.exit(0)
@@ -144,9 +143,23 @@ try {
   await owner.page.waitForURL(`${appEnv.APP_URL}/`)
   await owner.page.goto(`${appEnv.APP_URL}/employees/operations`)
   await owner.page.getByRole('heading', { name: 'التشغيل', exact: true }).waitFor()
-  for (const tab of ['التشغيل', 'الموظفون', 'الإجازات'])
-    await owner.page.getByRole('link', { name: tab, exact: true }).first().waitFor()
-  assert.equal(await owner.page.getByRole('link', { name: 'الموظفين', exact: true }).count() >= 1, true)
+  // The application's tabs are Radix tab triggers (role tab, as apps/reference
+  // tests/browser/applications.spec.ts reads them), not links (#286). The person profile
+  // «الموظفون» is a tab like any listed resource: read.ts `applications` filters nothing by
+  // `personProfile`, and ADR 058 §7 adds no navigation rule for profiles.
+  const tabs = owner.page.getByRole('tablist', { name: 'صفحات التطبيق: الموظفين' })
+  await tabs.getByRole('tab', { name: 'التشغيل', exact: true }).waitFor()
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), [
+    'التشغيل',
+    'الموظفون',
+    'الإجازات',
+  ])
+  assert.equal(
+    await tabs.getByRole('tab', { name: 'التشغيل', exact: true }).getAttribute('aria-selected'),
+    'true'
+  )
+  // The sidebar shows the application once, by its title «الموظفين».
+  assert.equal(await owner.page.locator('a[data-module="employees"]').count() >= 1, true)
   // «التشغيل» shows the leave without any stored copy: «في إجازة» on أحمد's row.
   const ahmadRow = owner.page.getByRole('row').filter({ hasText: 'أحمد الخبر' }).first()
   await ahmadRow.getByText('في إجازة حتى').waitFor()
