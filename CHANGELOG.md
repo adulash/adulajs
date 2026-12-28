@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Fixed: the repository script `node scripts/ui-registry.mjs register` no longer exists
+  (#163). Its hard-coded component table was older than `packages/ui/registry.json` and
+  replaced whole items, dropping declared dependencies and files such as `resource-value`'s
+  `field_values.ts`. `registry.json` is edited directly; only `shell` still rewrites its
+  one item. The `@adula/ui` README says so, and a registry test asserts the command is
+  refused without touching `registry.json`.
+
 * The dependency audit no longer ignores GHSA-vfj7-8cjw-p6xm (braces, #80) or
   GHSA-fc5q-39xc-vjpf (picomatch, #170): GitHub withdrew both advisories (2026-10-23 and
   2026-11-18), so `pnpm audit --prod --audit-level high` passes with no exception in
