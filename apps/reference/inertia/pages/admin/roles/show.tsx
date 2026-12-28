@@ -1,7 +1,17 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
-import { ArrowRight, Building2, Check, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  Pencil,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  UserRound,
+  X,
+} from 'lucide-react'
 import type { MatrixField, MatrixSubject, RoleDetail, RoleMatrix, RoleRule } from 'adula'
 import Workspace from '~/layouts/workspace'
 import { AdminHeader } from '~/components/admin-nav'
@@ -389,6 +399,31 @@ export default function RoleShow({ role, matrix }: Props) {
         العودة إلى الأدوار
       </Link>
       <AdminHeader title={role.name} description={`${role.users} مستخدم يحمل هذا الدور`} />
+      {role.warnings.length > 0 && (
+        // A child that takes its unit from a parent is refused on save without «عرض» on that
+        // parent (#149, ADR 029): one entry per gap, gone once the parent is granted.
+        <Alert
+          className="mb-6 border-warning/30 bg-warning/10 [&>svg]:text-warning"
+          data-role-scope-warnings
+        >
+          <TriangleAlert />
+          <AlertTitle>صلاحيات الدور غير مكتملة</AlertTitle>
+          <AlertDescription>
+            <p>
+              يأخذ كل سجل من الكيانات التالية وحدته من السجل الأصل، ويرفض النظام حفظه إذا لم يكن
+              للدور صلاحية «عرض» على الكيان الأصل.
+            </p>
+            <ul className="mt-1 list-disc space-y-1 ps-5">
+              {role.warnings.map((warning) => (
+                <li key={`${warning.resource}.${warning.field}`} data-role-scope-warning>
+                  يستطيع الدور إنشاء «{warning.resourceLabel}» أو تعديلها، لكن ليس له «عرض» على «
+                  {warning.parentLabel}».
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
       <Alert className="mb-6">
         <AlertTitle>حماية الوصول الإداري مفعّلة</AlertTitle>
         <AlertDescription>
