@@ -18,6 +18,14 @@
   `{{count}}`. Additive migration `1770000000063_notification_digests` adds
   `notifications.digest_key`, `digest_count` and `digest_at` with a partial unique index, and
   the table `notification_digest_comments`; existing notifications are not grouped.
+* Fixed: Back pressed right after a visit could bring the page back at the top instead of
+  where it was left (#312). Inertia saves scroll positions 100 ms after a scroll, into the
+  history entry that is current when the save runs, so the visited page's reset to the top
+  could be written over the entry Back restores. The shell's `workspace.tsx` now keeps the
+  positions the entry held when Back arrived and applies them again after Inertia's
+  restore. A browser test presses Back as soon as the address changes, with the CPU
+  throttled 4×, six times in each theme; the #177 test no longer waits for the save before
+  Back. Projects take the change with `adula:ui`.
 
 * The integrated acceptance scenario's browser step runs in CI again (#286):
   `pnpm test:integrated --browser` now reads the application's tabs as tabs
