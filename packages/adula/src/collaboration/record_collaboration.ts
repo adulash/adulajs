@@ -522,14 +522,77 @@ export class RecordCollaboration {
     assertFeature(offering, 'comments')
     const commentId = this.commentId(comment)
     await this.db.transaction(async (trx) => {
-      const notifications = await this.ownComment(trx, name, id, commentId, actor)
+      const quoting = await this.ownComment(trx, name, id, commentId, actor)
       await trx('comments').where('id', commentId).update({ deleted_at: trx.fn.now() })
+      // A grouped notification (#298) that still stands for a live comment quotes that one
+      // and keeps its deliveries; only the others lose the text and their deliveries.
+      const kept = await this.requoteDigests(trx, name, id, quoting)
+      const notifications = quoting.filter((row) => !kept.has(row.id))
       await this.rewriteNotifications(trx, name, id, actor, notifications, DELETED_EXCERPT)
       await withdrawNotificationDelivery(
         trx,
         notifications.map((row) => row.id)
       )
     })
+  }
+
+  /**
+   * Points each unread grouped notification of `notifications` at the latest live comment of
+   * its group: comments on the record since the group began, by others than the recipient,
+   * that do not mention the recipient (those reach them as mentions). Returns the ids it
+   * re-pointed; a group with no live comment left is not among them.
+   */
+  private async requoteDigests(
+    trx: Knex.Transaction,
+    name: string,
+    id: number,
+    notifications: { id: number; key: string; userId: number }[]
+  ) {
+    const kept = new Set<number>()
+    const ids = notifications.filter((row) => row.key === 'comment.created').map((row) => row.id)
+    if (!ids.length) return kept
+    const digests = await trx('notifications')
+      .whereIn('id', ids)
+      .whereNotNull('digest_key')
+      .whereNull('read_at')
+      .select('id', 'user_id', 'created_at', 'digest_count')
+    const templates = new MessageTemplates(trx)
+    for (const digest of digests) {
+      const userId = Number(digest.user_id)
+      const latest = await trx('comments as c')
+        .leftJoin('users as u', 'u.id', 'c.author_id')
+        .where({ 'c.resource': name, 'c.record_id': id })
+        .whereNull('c.deleted_at')
+        .whereNot('c.author_id', userId)
+        .where('c.created_at', '>=', digest.created_at)
+        .whereNotExists((mentions) =>
+          mentions
+            .from('comment_mentions as m')
+            .whereRaw('m.comment_id = c.id')
+            .where('m.user_id', userId)
+        )
+        .orderBy('c.id', 'desc')
+        .first('c.id', 'c.body', 'c.edited_at', 'c.author_id', 'u.full_name')
+      if (!latest) continue
+      const message = await templates.render(
+        'comment.created',
+        {
+          author: latest.full_name ? String(latest.full_name) : `مستخدم #${latest.author_id}`,
+          resource: this.label(name),
+          id,
+          // An edited comment is quoted by the neutral note, as editComment() leaves it.
+          excerpt: latest.edited_at ? EDITED_EXCERPT : String(latest.body).slice(0, 200),
+          record: await this.recordName(name, id, userId, trx),
+          count: Number(digest.digest_count),
+        },
+        trx
+      )
+      await trx('notifications')
+        .where('id', digest.id)
+        .update({ title: message.subject, body: message.body, comment_id: latest.id })
+      kept.add(Number(digest.id))
+    }
+    return kept
   }
 
   /** Locks the actor's own live comment and returns the notifications quoting it. */

@@ -101,7 +101,8 @@ export class NotificationsAdmin {
       title: row.title,
       body: row.body,
       readAt: row.read_at ? new Date(row.read_at).toISOString() : null,
-      createdAt: new Date(row.created_at).toISOString(),
+      // A grouped notification (#298) shows when its latest comment arrived.
+      createdAt: new Date(row.digest_at ?? row.created_at).toISOString(),
       target,
       link,
       href: link?.href ?? target?.href ?? null,

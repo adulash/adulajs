@@ -393,15 +393,17 @@ async function insertDigest(
     digest_key: options.digest,
   }
   const names = Object.keys(columns)
-  // An unread group the user has not opened yet keeps its e-mail state: pending stays one
-  // message, sent is not sent again; a group that had no e-mail takes the template's.
+  // An unread group keeps one e-mail: one already sent (or failed for good) is not sent again.
+  // Otherwise the group takes the e-mail state of this comment, so a pending e-mail stays one
+  // message and one withdrawn when its last comment was deleted is pending again.
   const result = await trx.raw(
     `INSERT INTO notifications AS n (${names.map(() => '??').join(', ')})
      VALUES (${names.map(() => '?').join(', ')})
      ON CONFLICT (user_id, digest_key) WHERE digest_key IS NOT NULL AND read_at IS NULL
      DO UPDATE SET digest_count = n.digest_count + 1, body = EXCLUDED.body,
-       comment_id = EXCLUDED.comment_id,
-       mail_state = COALESCE(n.mail_state, EXCLUDED.mail_state)
+       comment_id = EXCLUDED.comment_id, digest_at = now(),
+       mail_state = CASE WHEN n.mail_state IN ('sent', 'failed') THEN n.mail_state
+                         ELSE EXCLUDED.mail_state END
      RETURNING id, digest_count`,
     [...names, ...Object.values(columns)]
   )
@@ -427,7 +429,18 @@ async function insertDigest(
         }))
       )
       .onConflict(['notification_id', 'channel'])
-      .ignore()
+      // A delivery withdrawn (its comment was deleted) or expired before it was sent is
+      // pending again with the latest text; one pending, sent or failed stays as it is.
+      .merge({
+        state: 'pending',
+        attempts: 0,
+        error_category: null,
+        lease_id: null,
+        next_attempt_at: trx.fn.now(),
+        created_at: trx.fn.now(),
+      })
+      .where('notification_deliveries.state', 'skipped')
+      .whereIn('notification_deliveries.error_category', ['withdrawn', 'expired'])
   return id
 }
 

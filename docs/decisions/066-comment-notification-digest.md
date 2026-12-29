@@ -14,10 +14,10 @@ nothing between every comment and none.
 ## Decision
 
 1. **One unread notification per follower and record.** `comment.created` carries a group key
-   (`notifications.digest_key = 'comment.created:<resource>:<id>'`) and a count
-   (`digest_count`, 1 by default). While the follower's notification of that group is unread, a
-   new comment updates it: the count grows, the body quotes the latest comment and
-   `comment_id` names it. Once it is read, the next comment inserts a new notification.
+   (`notifications.digest_key = 'comment.created:<resource>:<id>'`), a count (`digest_count`,
+   1 by default) and the time of the latest comment (`digest_at`). While the follower's
+   notification of that group is unread, a new comment updates it: the count grows, the body
+   quotes the latest comment and `comment_id` names it. Once it is read, the next comment inserts a new notification.
 2. **Concurrency.** A partial unique index `(user_id, digest_key) WHERE digest_key IS NOT NULL
    AND read_at IS NULL` allows one unread notification per group. The comment's transaction
    writes it with `INSERT ... ON CONFLICT ... DO UPDATE`, so two concurrent comments update one
@@ -30,12 +30,23 @@ nothing between every comment and none.
    unread. A pending e-mail or channel delivery stays one and sends the latest text, since both
    read the notification when they send. A delivery already sent is not repeated, and a pending
    channel delivery is not duplicated (`notification_deliveries` is unique per notification and
-   channel). E-mail of comment notifications stays off by default, as before.
-5. **Edits and deletions.** Editing or deleting the quoted (latest) comment rewrites the grouped
-   notification with the neutral note and keeps its count; deleting it withdraws the pending
-   deliveries, as for any comment notification. An earlier comment of the group is no longer
-   quoted, so its deletion changes nothing.
-6. **Migration.** `1770000000063_notification_digests` is additive. Notifications written
+   channel). A delivery withdrawn by a deletion (or expired) before it was sent is pending again
+   when a new comment joins the group, so the follower still receives the group once. E-mail of
+   comment notifications stays off by default, as before.
+5. **Edits and deletions.** The group's comments are those on the record since the group began
+   (`created_at`), by others than the recipient, and that do not mention the recipient (those
+   reach them as mentions). Deleting the quoted (latest) comment points the notification at the
+   latest live comment of its group, quotes it and keeps the pending deliveries and the count.
+   Only when no live comment is left does the notification take the neutral note and lose its
+   pending deliveries, as for any comment notification. Editing the quoted comment rewrites it
+   with the neutral note and keeps the deliveries. An earlier comment of the group is no longer
+   quoted, so its deletion changes nothing. The count is the number of comments that joined the
+   group; a deletion does not lower it.
+6. **Time.** `digest_at` records when the latest comment joined; the notifications page shows
+   it as the notification's time. The order stays by id, so the group keeps the position of its
+   first unread comment: the page cursor (`u:<id>` / `r:<id>`) is defined over id order, and
+   ordering by a changing time would need a new cursor format and an index over it.
+7. **Migration.** `1770000000063_notification_digests` is additive. Notifications written
    before it have no group key and are not grouped; the index ignores them, so existing unread
    duplicates do not block it.
 
@@ -43,6 +54,6 @@ nothing between every comment and none.
 
 - The bell's signal fires on insert only (ADR 034), so a comment that updates an unread
   notification shows no new toast; the unread count is unchanged.
-- The notification keeps its position and time of the first unread comment; the list orders by
-  id.
+- The notification shows the time of its latest comment but keeps the position of its first
+  unread comment, since the list orders by id.
 - Other templates may group later by passing a group key; only `comment.created` does now.

@@ -164,16 +164,90 @@ test.group('Comment notification digest (#298)', (group) => {
     assert.equal(read.digest_count, 2)
   })
 
-  test('deleting the latest comment keeps the count and withdraws the quoted text', async ({
+  test('deleting the latest comment quotes the live one before it and keeps the deliveries', async ({
     assert,
   }) => {
-    await comment('أول')
+    const first = await comment('الأول باقٍ')
     const last = await comment('سري 9182')
     await collaboration().deleteComment('orders', orderId, last.id, reader)
     const [row] = await unread()
     assert.equal(row.title, `تعليقان جديدان على الطلبات ${record}`)
-    assert.notInclude(row.body, '9182')
+    assert.equal(row.body, 'سارة القارئة: الأول باقٍ')
+    assert.equal(Number(row.comment_id), first.id)
+    // A live comment remains in the group, so its e-mail and SMS still go out, without 9182.
+    assert.equal(row.mail_state, 'pending')
+    await channels().deliver()
+    assert.deepEqual(mails, [`viewer@example.test|${row.title}|${row.body}`])
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+  })
+
+  test('deleting the only comment of a group withdraws its text and deliveries', async ({
+    assert,
+  }) => {
+    const only = await comment('سري 9182')
+    await collaboration().deleteComment('orders', orderId, only.id, reader)
+    const [row] = await unread()
+    assert.notInclude(`${row.title} ${row.body}`, '9182')
     assert.equal(row.mail_state, 'skipped')
+    const deliveries = await db('notification_deliveries').select('state', 'error_category')
+    assert.deepEqual(deliveries, [{ state: 'skipped', error_category: 'withdrawn' }])
+    await channels().deliver()
+    assert.deepEqual([mails, texts], [[], []])
+  })
+
+  test('a comment after a withdrawn group delivers it again, once per channel', async ({
+    assert,
+  }) => {
+    await comment('الأول باقٍ')
+    const second = await comment('الثاني سيُحذف')
+    // Deleting one of two keeps the group; deleting the survivor too withdraws it.
+    await collaboration().deleteComment('orders', orderId, second.id, reader)
+    const [{ comment_id: survivor }] = await unread()
+    await collaboration().deleteComment('orders', orderId, Number(survivor), reader)
+    const [withdrawn] = await unread()
+    assert.equal(withdrawn.mail_state, 'skipped')
+    await comment('الثالث جديد بعد الحذف')
+    const [row] = await unread()
+    assert.equal(row.digest_count, 3)
+    assert.equal(row.body, 'سارة القارئة: الثالث جديد بعد الحذف')
+    assert.equal(row.mail_state, 'pending')
+    const deliveries = await db('notification_deliveries').select('channel', 'state')
+    assert.deepEqual(deliveries, [{ channel: 'sms', state: 'pending' }])
+    await channels().deliver()
+    assert.deepEqual(mails, [`viewer@example.test|${row.title}|${row.body}`])
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+    // Another comment does not send them a second time while the notification is unread.
+    await comment('الرابع')
+    await channels().deliver()
+    assert.lengthOf(mails, 1)
+    assert.lengthOf(texts, 1)
+  })
+
+  test('the reviewer’s scenario: delete the second of three, then the worker runs', async ({
+    assert,
+  }) => {
+    await comment('الأول باقٍ')
+    const second = await comment('الثاني سيُحذف')
+    await collaboration().deleteComment('orders', orderId, second.id, reader)
+    await comment('الثالث جديد بعد الحذف')
+    await channels().deliver()
+    const [row] = await unread()
+    assert.equal(row.digest_count, 3)
+    assert.equal(row.mail_state, 'sent')
+    assert.deepEqual(mails, [`viewer@example.test|${row.title}|${row.body}`])
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+  })
+
+  test('the notification shows the time of its latest comment', async ({ assert }) => {
+    await comment('أول')
+    await db('notifications').update({ created_at: db.raw("now() - interval '1 hour'") })
+    await comment('ثانٍ')
+    const [row] = await unread()
+    const page = await new NotificationsAdmin(db, registry).list(viewer.id)
+    const [item] = page.data
+    assert.isNotNull(row.digest_at)
+    assert.equal(item.createdAt, new Date(row.digest_at).toISOString())
+    assert.isAbove(Date.parse(item.createdAt), Date.parse(new Date(row.created_at).toISOString()))
   })
 
   test('the count reads as an employee writes it', ({ assert }) => {

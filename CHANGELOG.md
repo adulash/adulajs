@@ -7,11 +7,14 @@
   inserting another: «3 تعليقات جديدة على …» with the latest comment as its body. After it is
   read, the next comment starts a new one. The grouped notification has one delivery per
   channel (e-mail, SMS/WhatsApp) while unread; a pending delivery sends the latest text and one
-  already sent is not repeated. Two concurrent comments update one notification. The default
-  template's subject now uses `{{comments}}`; edited templates keep their wording and may add
-  `{{comments}}` or `{{count}}`. Additive migration `1770000000063_notification_digests` adds
-  `notifications.digest_key` and `digest_count` with a partial unique index; existing
-  notifications are not grouped.
+  already sent is not repeated. Deleting the quoted comment quotes the latest live comment of
+  the group and keeps its deliveries; a delivery withdrawn because no comment was left is sent
+  again when a new comment joins. The notification shows the time of its latest comment. Two
+  concurrent comments update one notification. The default template's subject now uses
+  `{{comments}}`; edited templates keep their wording and may add `{{comments}}` or
+  `{{count}}`. Additive migration `1770000000063_notification_digests` adds
+  `notifications.digest_key`, `digest_count` and `digest_at` with a partial unique index;
+  existing notifications are not grouped.
 
 * The integrated acceptance scenario's browser step runs in CI again (#286):
   `pnpm test:integrated --browser` now reads the application's tabs as tabs
