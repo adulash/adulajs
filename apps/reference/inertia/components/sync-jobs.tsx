@@ -176,62 +176,60 @@ export function SyncJobsSection({ jobs }: { jobs: SyncJobSummary[] }) {
           }
         >
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>الحالة</TableHead>
-                  <TableHead>المصدر</TableHead>
-                  <TableHead>البدء</TableHead>
-                  <TableHead>المدة</TableHead>
-                  <TableHead>النتيجة</TableHead>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>الحالة</TableHead>
+                <TableHead>المصدر</TableHead>
+                <TableHead>البدء</TableHead>
+                <TableHead>المدة</TableHead>
+                <TableHead>النتيجة</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {history?.runs.map((run) => (
+                <TableRow key={run.id}>
+                  <TableCell>
+                    <StatusBadge status={run.status} />
+                  </TableCell>
+                  <TableCell className="text-xs">{runTrigger[run.trigger]}</TableCell>
+                  <TableCell className="text-xs">
+                    {formatDateTime(run.startedAt ?? run.queuedAt)}
+                  </TableCell>
+                  <TableCell className="text-xs tabular-nums">
+                    {duration(run.durationMs)}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {run.status === 'failed' ? (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium">{categoryLabel(run.errorCategory)}</span>
+                        {run.errorMessage && (
+                          <code className="line-clamp-2 max-w-md text-muted-foreground">
+                            {run.errorMessage}
+                          </code>
+                        )}
+                      </div>
+                    ) : Object.keys(run.stats).length ? (
+                      <span className="tabular-nums" dir="ltr">
+                        {Object.entries(run.stats)
+                          .map(([key, value]) => `${key}: ${value}`)
+                          .join(' · ')}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {history?.runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <TableCell>
-                      <StatusBadge status={run.status} />
-                    </TableCell>
-                    <TableCell className="text-xs">{runTrigger[run.trigger]}</TableCell>
-                    <TableCell className="text-xs">
-                      {formatDateTime(run.startedAt ?? run.queuedAt)}
-                    </TableCell>
-                    <TableCell className="text-xs tabular-nums">
-                      {duration(run.durationMs)}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {run.status === 'failed' ? (
-                        <div className="flex flex-col gap-1">
-                          <span className="font-medium">{categoryLabel(run.errorCategory)}</span>
-                          {run.errorMessage && (
-                            <code className="line-clamp-2 max-w-md text-muted-foreground">
-                              {run.errorMessage}
-                            </code>
-                          )}
-                        </div>
-                      ) : Object.keys(run.stats).length ? (
-                        <span className="tabular-nums" dir="ltr">
-                          {Object.entries(run.stats)
-                            .map(([key, value]) => `${key}: ${value}`)
-                            .join(' · ')}
-                        </span>
-                      ) : (
-                        '—'
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {history?.runs.length === 0 && !error && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="py-6 text-center text-muted-foreground">
-                      لم تعمل هذه المهمة بعد.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+              {history?.runs.length === 0 && !error && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-6 text-center text-muted-foreground">
+                    لم تعمل هذه المهمة بعد.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
         </LongDialogContent>
       </Dialog>
     </section>

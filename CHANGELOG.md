@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* The role permissions matrix, the delegations table and the sync run history no longer wrap
+  their shadcn `Table` in a plain `overflow-x-auto` element (#313). Since #177 the Table
+  scrolls sideways inside its own Scroll Area (ADR 055), so the wrappers were leftover native
+  scrollers that new systems copied. The delegations table keeps its rounded card frame, now
+  clipping with `overflow-hidden`. The ADR 055 source check refuses a Table wrapped in
+  `overflow-x-auto` again, and a browser spec proves the three wide tables still scroll with
+  the themed bar in the light and dark themes.
+
 * The integrated acceptance scenario's browser step runs in CI again (#286):
   `pnpm test:integrated --browser` now reads the application's tabs as tabs
   (`صفحات التطبيق: الموظفين`, role `tab`), not links. The person profile «الموظفون» was

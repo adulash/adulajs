@@ -397,7 +397,7 @@ export function DelegationTable({
           {error}
         </p>
       )}
-      <div className="overflow-x-auto rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-xl border bg-card">
         <Table aria-label={caption} className="min-w-[680px]">
           <TableHeader>
             <TableRow>
