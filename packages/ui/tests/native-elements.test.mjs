@@ -49,7 +49,21 @@ export function scrollbarStyling(code) {
   )
 }
 
-/** The violations in one file: native elements beyond its exceptions, and scrollbar styling. */
+/**
+ * A plain `overflow-x-auto` element whose first child is a shadcn `Table`, by line. The Table
+ * scrolls sideways inside its own Scroll Area (#177), so the wrapper is a leftover native
+ * scroller that would draw the browser's bar if its content ever outgrew it (#313).
+ */
+export function tableScrollers(code) {
+  return [
+    ...code.matchAll(/className="[^"]*\boverflow-x-auto\b[^"]*"[^>]*>\s*<Table(?=[\s>/])/g),
+  ].map((match) => code.slice(0, match.index).split('\n').length)
+}
+
+/**
+ * The violations in one file: native elements beyond its exceptions, scrollbar styling, and a
+ * Table wrapped in a native scroller.
+ */
 export function violations(path, code, upstream = new Set()) {
   if (upstream.has(path)) return []
   const allowed = { ...(EXCEPTIONS[path] ?? {}) }
@@ -60,6 +74,8 @@ export function violations(path, code, upstream = new Set()) {
   }
   for (const line of scrollbarStyling(code))
     problems.push(`${path}:${line} styles a native scrollbar; use the shadcn Scroll Area`)
+  for (const line of tableScrollers(code))
+    problems.push(`${path}:${line} wraps a Table in overflow-x-auto; the Table scrolls itself`)
   return problems
 }
 
@@ -114,6 +130,17 @@ test('the check refuses a native control or a styled scrollbar added to the shel
   assert.equal(violations(shell, '<aside id="workspace-sidebar">').length, 1)
   assert.equal(violations(shell, '<table\n  className="w-full">').length, 1)
   assert.equal(violations(shell, 'className="overflow-y-auto [scrollbar-width:thin]"').length, 1)
+  // A Table scrolls inside its own Scroll Area; a native scroller around it is refused (#313).
+  assert.deepEqual(violations(shell, '<div className="overflow-x-auto">\n  <Table>'), [
+    `${shell}:1 wraps a Table in overflow-x-auto; the Table scrolls itself`,
+  ])
+  assert.equal(
+    violations(shell, '<div className="overflow-x-auto rounded-xl border bg-card">\n<Table aria-label="x">')
+      .length,
+    1
+  )
+  assert.deepEqual(violations(shell, '<div className="overflow-hidden rounded-xl border">\n<Table>'), [])
+  assert.deepEqual(violations(shell, '<div className="overflow-x-auto">\n<TableHeader>'), [])
   assert.deepEqual(violations(shell, '<input type="hidden" name="_csrf" value={token} />'), [])
   assert.equal(violations(shell, '<input type="text" />').length, 1)
   // The exceptions are per file and per count.

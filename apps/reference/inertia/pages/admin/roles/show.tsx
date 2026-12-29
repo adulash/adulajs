@@ -525,67 +525,65 @@ export default function RoleShow({ role, matrix }: Props) {
             </span>
           </span>
         </div>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>الكيان</TableHead>
-                {matrix.actions.map((action) => (
-                  <TableHead key={action} className="text-center">
-                    {ACTION_LABELS[action] ?? action}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {matrix.subjects.map((subject) => (
-                <TableRow key={subject.name}>
-                  <TableCell className="font-medium">{subject.label.ar}</TableCell>
-                  {matrix.actions.map((action) => {
-                    if (!subject.actions.includes(action))
-                      return (
-                        <TableCell key={action} className="text-center text-muted-foreground">
-                          —
-                        </TableCell>
-                      )
-                    const allow = ruleFor(subject.name, action, false)
-                    const deny = ruleFor(subject.name, action, true)
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>الكيان</TableHead>
+              {matrix.actions.map((action) => (
+                <TableHead key={action} className="text-center">
+                  {ACTION_LABELS[action] ?? action}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {matrix.subjects.map((subject) => (
+              <TableRow key={subject.name}>
+                <TableCell className="font-medium">{subject.label.ar}</TableCell>
+                {matrix.actions.map((action) => {
+                  if (!subject.actions.includes(action))
                     return (
-                      <TableCell key={action} className="text-center">
-                        <span className="inline-flex gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            disabled={busy}
-                            aria-pressed={Boolean(allow)}
-                            aria-label={`سماح: ${subject.label.ar} / ${ACTION_LABELS[action]}`}
-                            className={cell(Boolean(allow), 'allow')}
-                            onClick={() => toggle(subject.name, action, false)}
-                          >
-                            <Check size={14} />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            disabled={busy}
-                            aria-pressed={Boolean(deny)}
-                            aria-label={`منع: ${subject.label.ar} / ${ACTION_LABELS[action]}`}
-                            className={cell(Boolean(deny), 'deny')}
-                            onClick={() => toggle(subject.name, action, true)}
-                          >
-                            <X size={14} />
-                          </Button>
-                        </span>
+                      <TableCell key={action} className="text-center text-muted-foreground">
+                        —
                       </TableCell>
                     )
-                  })}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                  const allow = ruleFor(subject.name, action, false)
+                  const deny = ruleFor(subject.name, action, true)
+                  return (
+                    <TableCell key={action} className="text-center">
+                      <span className="inline-flex gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={busy}
+                          aria-pressed={Boolean(allow)}
+                          aria-label={`سماح: ${subject.label.ar} / ${ACTION_LABELS[action]}`}
+                          className={cell(Boolean(allow), 'allow')}
+                          onClick={() => toggle(subject.name, action, false)}
+                        >
+                          <Check size={14} />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={busy}
+                          aria-pressed={Boolean(deny)}
+                          aria-label={`منع: ${subject.label.ar} / ${ACTION_LABELS[action]}`}
+                          className={cell(Boolean(deny), 'deny')}
+                          onClick={() => toggle(subject.name, action, true)}
+                        >
+                          <X size={14} />
+                        </Button>
+                      </span>
+                    </TableCell>
+                  )
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </section>
       <section className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="border-b border-border px-5 py-4">

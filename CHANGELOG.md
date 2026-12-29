@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* The role permissions matrix, the delegations table and the sync run history no longer wrap
+  their shadcn `Table` in a plain `overflow-x-auto` element (#313). Since #177 the Table
+  scrolls sideways inside its own Scroll Area (ADR 055), so the wrappers were leftover native
+  scrollers that new systems copied. The delegations table keeps its rounded card frame, now
+  clipping with `overflow-hidden`. The ADR 055 source check refuses a Table wrapped in
+  `overflow-x-auto` again, and a browser spec proves the three wide tables still scroll with
+  the themed bar in the light and dark themes.
 * Fixed: a record page opened by its own address no longer shrinks when its deferred
   sections (line items, related records, activity) replace their placeholders (#307). The
   registry's `resource-show` placeholder had a fixed height of three or four rows, taller
