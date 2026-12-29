@@ -1041,6 +1041,26 @@ const stillnessProbe = `(() => {
   requestAnimationFrame(frame)
 })()`
 
+/**
+ * Samples, every animation frame from the page's first script on, the open record's content
+ * height and how many deferred-section placeholders it shows, to check that the content never
+ * shrinks when the placeholders are replaced (#307).
+ */
+const shrinkProbe = `(() => {
+  const samples = (window.__shrink = [])
+  const frame = () => {
+    const dialog = document.querySelector('[role=dialog][data-state=open]')
+    const content = dialog?.querySelector('[data-long-dialog-body] [data-slot=scroll-area-viewport] > div')
+    if (content)
+      samples.push({
+        content: content.offsetHeight,
+        placeholders: dialog.querySelectorAll('section[role=status][aria-label^="جارٍ تحميل"]').length,
+      })
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+})()`
+
 type Stillness = { height: number; top: number; content: number | null; ready: boolean }[]
 
 /** The frames from the first one with the loaded body on, after `ms` more milliseconds. */
@@ -1222,6 +1242,62 @@ test.group('A record dialog renders complete and stays still (#103)', (group) =>
     })
     return Number(saved.id)
   }
+
+  test('a record with two line items visited directly never shrinks while its deferred sections load (#307)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const actor = await adula().actors.load(admin.user.id)
+    const saved = await adula().resources.save('ui_samples', actor, {
+      orgUnitId: admin.orgUnitId,
+      title: 'عينة الأقسام المؤجلة',
+      lines: [
+        { item: 'صنف أول', count: 1 },
+        { item: 'صنف ثانٍ', count: 2 },
+      ],
+    })
+    const id = Number(saved.id)
+    await browserContext.loginAs(admin.user)
+    await browserContext.addInitScript(shrinkProbe)
+    const page = await visit('/')
+    await page.setViewportSize({ width: 1440, height: 1400 })
+    const cdp = await browserContext.newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 3 })
+    // The deferred sections' response waits a little, so the placeholders are surely painted
+    // before it arrives, whatever the machine's speed.
+    await page.route(
+      (url) => url.pathname === `/resources/ui_samples/${id}`,
+      async (route) => {
+        if (route.request().headers()['x-inertia-partial-data'])
+          await new Promise((resolve) => setTimeout(resolve, 400))
+        await route.continue()
+      }
+    )
+    await page.goto(`/resources/ui_samples/${id}`)
+    const dialog = page.locator('[role=dialog][data-state=open]').first()
+    await dialog.getByRole('region', { name: 'البنود' }).getByText('صنف ثانٍ').waitFor()
+    await dialog.getByRole('region', { name: 'سجل النشاط' }).locator('ol > li').first().waitFor()
+    await page.waitForTimeout(500)
+    const samples =
+      await page.evaluate<{ content: number; placeholders: number }[]>('window.__shrink')
+    const start = samples.findIndex((sample) => sample.placeholders > 0)
+    assert.isAbove(start, -1, `a placeholder frame was measured ${JSON.stringify(samples)}`)
+    const frames = samples.slice(start)
+    assert.equal(
+      frames.at(-1)?.placeholders,
+      0,
+      'the deferred sections replaced their placeholders'
+    )
+    console.log(
+      `[shrink] ${JSON.stringify({ all: samples.length, first: frames[0], last: frames.at(-1) })}`
+    )
+    let tallest = frames[0].content
+    for (const frame of frames) {
+      assert.isAtLeast(frame.content, tallest, `content shrank ${JSON.stringify(frames)}`)
+      tallest = frame.content
+    }
+  }).timeout(60_000)
 
   /** Adds a comment and assigns a task in the open record, through its own sections. */
   async function commentAndAssign(page: Page, scope: ReturnType<Page['locator']>) {

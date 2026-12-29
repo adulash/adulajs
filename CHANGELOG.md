@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* Fixed: a record page opened by its own address no longer shrinks when its deferred
+  sections (line items, related records, activity) replace their placeholders (#307). The
+  registry's `resource-show` placeholder had a fixed height of three or four rows, taller
+  than a short loaded section (163px against 119px for line items). It now has the loaded
+  heading's height and one row no taller than the section's shortest loaded state: its
+  empty message, or one activity entry. The page may grow when a long section arrives, but
+  never shrinks under the reader. A browser test opens a record with two line items, with
+  the CPU slowed three times, and checks that the content never shrinks from the first
+  placeholder frame on, in both themes. The sections still load deferred (#31). Projects
+  take the change with `adula:ui`.
 * Fixed: Back pressed right after a visit could bring the page back at the top instead of
   where it was left (#312). Inertia saves scroll positions 100 ms after a scroll, into the
   history entry that is current when the save runs, so the visited page's reset to the top
