@@ -30,27 +30,39 @@ nothing between every comment and none.
    unread. A pending e-mail or channel delivery stays one and sends the latest text, since both
    read the notification when they send. A delivery already sent is not repeated, and a pending
    channel delivery is not duplicated (`notification_deliveries` is unique per notification and
-   channel). A delivery withdrawn by a deletion (or expired) before it was sent is pending again
-   when a new comment joins the group, so the follower still receives the group once. A channel
-   delivery that a worker still leases (`lease_id` set and `next_attempt_at` in the future) is
-   not made pending again, since the worker may be sending it and a free row would let a second
-   worker send it too; a later comment after the lease ends does. When a deletion withdraws a
-   delivery while the worker's call is in flight, the worker records it as sent, because it
-   reached the recipient, so no later comment sends it again. E-mail of comment notifications
-   stays off by default, as before.
+   channel). A new comment never makes a delivery pending again: one sent, failed, skipped
+   (the channel was off) or expired stays as it is (`ON CONFLICT DO NOTHING`). A deletion does
+   not withdraw a grouped notification's deliveries (§5), so none needs reviving. The e-mail
+   worker reads the text under the notification's lock while it sends; the channel worker
+   reads it again after renewing its lease, right before the call, so a comment deleted after
+   the batch was claimed is not sent. A delivery that fails keeps its lease until its retry and
+   sends the text current at that retry. E-mail of comment notifications stays off by default,
+   as before.
+
+   Withdrawing grouped deliveries and making them pending again on a later comment was tried
+   first and rejected in review: a later comment did not revive a delivery whose worker lease
+   was still set after a failed send, and a deletion that read the group without a lock could
+   overwrite a concurrent comment. Keeping the deliveries and rewriting the text removes both.
 5. **Edits and deletions.** The group's members are recorded as they join, in
    `notification_digest_comments` (notification, comment). A comment that did not reach the
    recipient is never a member: one written after they lost access to the record, while they
    followed at `mentions`, after they unfollowed, by themselves, or one that mentions them
    (that reaches them as a mention). Deleting the quoted (latest) comment points the
-   notification at the latest live member of its group, quotes it and keeps the pending
-   deliveries and the count, provided the recipient can still read the record (checked on the
-   deletion's transaction). When no live member is left, or the recipient lost access, the
-   notification takes the neutral note and loses its pending deliveries, as for any comment
-   notification. Editing the quoted comment rewrites it with the neutral note and keeps the
-   deliveries; an edited member quoted after a deletion is quoted by that note too. An earlier
-   member is no longer quoted, so its deletion changes nothing. The count is the number of
-   comments that joined the group; a deletion does not lower it.
+   notification at the latest live member of its group and quotes it, provided the recipient
+   can still read the record (checked on the deletion's transaction). When no live member is
+   left, or the recipient lost access, the notification takes the neutral note: deleting the
+   only comment before it was sent sends «حُذف هذا التعليق.» once per channel. Either way a
+   grouped notification keeps its deliveries and its count; only other comment notifications
+   (a mention) lose their pending deliveries. Editing the quoted comment rewrites it with the
+   neutral note and keeps the deliveries; an edited member quoted after a deletion is quoted by
+   that note too. An earlier member is no longer quoted, so its deletion changes nothing. The
+   count is the number of comments that joined the group; a deletion does not lower it.
+
+   A deletion or an edit locks the grouped notifications quoting the comment, ordered by user
+   and id as `comment()` updates them, before it reads the group's members. A concurrent
+   comment waits for it and then quotes itself; a notification that a comment committed first
+   has pointed at its own comment no longer quotes the deleted one and is left as it is. The
+   one order keeps the two from deadlocking.
 6. **Time.** `digest_at` records when the latest comment joined; the notifications page shows
    it as the notification's time. The order stays by id, so the group keeps the position of its
    first unread comment: the page cursor (`u:<id>` / `r:<id>`) is defined over id order, and

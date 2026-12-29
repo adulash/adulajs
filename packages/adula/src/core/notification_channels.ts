@@ -586,12 +586,18 @@ export class NotificationChannels {
         continue
       }
       const attempts = Number(row.attempts) + 1
+      // The text is read again after the renewal: a comment deleted or edited since the batch
+      // was claimed has rewritten it (#298), and the claimed copy may quote that comment.
+      const current = await this.db('notifications')
+        .where('id', row.notification_id)
+        .first('title', 'body')
+      const text = current ?? row
       try {
         await channel.deliver(
           {
             id: Number(row.notification_id),
-            subject: String(row.title),
-            text: String(row.body),
+            subject: String(text.title),
+            text: String(text.body),
             target:
               row.resource && row.record_id !== null
                 ? { resource: String(row.resource), recordId: Number(row.record_id) }
@@ -609,23 +615,12 @@ export class NotificationChannels {
             signal: AbortSignal.timeout(CALL_TIMEOUT_SECONDS * 1000),
           }
         )
-        // A delivery withdrawn while this call ran (its comment was deleted) reached the
-        // recipient anyway: it is recorded as sent, so a later comment does not send it again.
-        const written = await this.db('notification_deliveries')
-          .where({ id: row.id, lease_id: lease })
-          .where((state) =>
-            state
-              .where('state', 'pending')
-              .orWhere((withdrawn) =>
-                withdrawn.where({ state: 'skipped', error_category: 'withdrawn' })
-              )
-          )
-          .update({
-            state: 'sent',
-            attempts,
-            error_category: null,
-            sent_at: this.db.fn.now(),
-          })
+        const written = await held().where('id', row.id).update({
+          state: 'sent',
+          attempts,
+          error_category: null,
+          sent_at: this.db.fn.now(),
+        })
         if (written) result.sent++
       } catch (error) {
         // Store a category only; raw messages may echo provider hosts or bodies.

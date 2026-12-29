@@ -7,11 +7,13 @@
   inserting another: «3 تعليقات جديدة على …» with the latest comment as its body. After it is
   read, the next comment starts a new one. The grouped notification has one delivery per
   channel (e-mail, SMS/WhatsApp) while unread; a pending delivery sends the latest text and one
-  already sent is not repeated. Deleting the quoted comment quotes the latest live comment that
-  reached the follower, while they can still read the record, and keeps the deliveries; a
-  comment written after they lost access or stopped following is never quoted. A delivery
-  withdrawn because no such comment was left is sent again when a new comment joins, unless a
-  worker still holds it; one withdrawn while the worker sent it counts as sent. The
+  already sent is not repeated. Deleting a comment rewrites the grouped notification's text and
+  never withdraws its deliveries: it quotes the latest live comment that reached the follower,
+  while they can still read the record, or else the neutral note, so deleting the only comment
+  before it was sent sends «حُذف هذا التعليق.» once per channel. A comment written after they
+  lost access or stopped following is never quoted. The channel worker reads the text again
+  right before it sends. A deletion or an edit locks the grouped notifications in the order a
+  comment does, so a concurrent comment is quoted and neither deadlocks. The
   notification shows the time of its latest comment. Two concurrent comments update one
   notification. The default template's subject now uses
   `{{comments}}`; edited templates keep their wording and may add `{{comments}}` or

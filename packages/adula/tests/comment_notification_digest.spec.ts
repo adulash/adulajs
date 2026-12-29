@@ -11,7 +11,6 @@ import {
   type NotificationChannel,
 } from '../index.js'
 import { newCommentsPhrase } from '../src/core/message_templates.js'
-import { withdrawNotificationDelivery } from '../src/database/schema.js'
 import { admin, db, reader, registry, setup } from './helpers.js'
 import { addUserProfileColumns, seedActor, viewer as aViewer } from './helpers/actors.js'
 
@@ -182,35 +181,34 @@ test.group('Comment notification digest (#298)', (group) => {
     assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
   })
 
-  test('deleting the only comment of a group withdraws its text and deliveries', async ({
+  test('deleting the only comment sends the neutral text once per channel', async ({ assert }) => {
+    const only = await comment('سري 9182')
+    await collaboration().deleteComment('orders', orderId, only.id, reader)
+    const [row] = await unread()
+    assert.equal(row.title, `تعليق جديد على الطلبات ${record}`)
+    assert.equal(row.body, 'سارة القارئة: حُذف هذا التعليق.')
+    // The deletion rewrites the text and keeps the deliveries, which send that text.
+    assert.equal(row.mail_state, 'pending')
+    const deliveries = await db('notification_deliveries').select('state', 'error_category')
+    assert.deepEqual(deliveries, [{ state: 'pending', error_category: null }])
+    await channels().deliver()
+    assert.deepEqual(mails, [`viewer@example.test|${row.title}|${row.body}`])
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+    assert.notInclude([...mails, ...texts].join(' '), '9182')
+    await channels().deliver()
+    assert.lengthOf(mails, 1)
+    assert.lengthOf(texts, 1)
+  })
+
+  test('a comment after the only one was deleted sends once, with the latest text', async ({
     assert,
   }) => {
     const only = await comment('سري 9182')
     await collaboration().deleteComment('orders', orderId, only.id, reader)
+    await comment('الجديد بعد الحذف')
     const [row] = await unread()
-    assert.notInclude(`${row.title} ${row.body}`, '9182')
-    assert.equal(row.mail_state, 'skipped')
-    const deliveries = await db('notification_deliveries').select('state', 'error_category')
-    assert.deepEqual(deliveries, [{ state: 'skipped', error_category: 'withdrawn' }])
-    await channels().deliver()
-    assert.deepEqual([mails, texts], [[], []])
-  })
-
-  test('a comment after a withdrawn group delivers it again, once per channel', async ({
-    assert,
-  }) => {
-    await comment('الأول باقٍ')
-    const second = await comment('الثاني سيُحذف')
-    // Deleting one of two keeps the group; deleting the survivor too withdraws it.
-    await collaboration().deleteComment('orders', orderId, second.id, reader)
-    const [{ comment_id: survivor }] = await unread()
-    await collaboration().deleteComment('orders', orderId, Number(survivor), reader)
-    const [withdrawn] = await unread()
-    assert.equal(withdrawn.mail_state, 'skipped')
-    await comment('الثالث جديد بعد الحذف')
-    const [row] = await unread()
-    assert.equal(row.digest_count, 3)
-    assert.equal(row.body, 'سارة القارئة: الثالث جديد بعد الحذف')
+    assert.equal(row.digest_count, 2)
+    assert.equal(row.body, 'سارة القارئة: الجديد بعد الحذف')
     assert.equal(row.mail_state, 'pending')
     const deliveries = await db('notification_deliveries').select('channel', 'state')
     assert.deepEqual(deliveries, [{ channel: 'sms', state: 'pending' }])
@@ -251,16 +249,21 @@ test.group('Comment notification digest (#298)', (group) => {
     assert.isAbove(Date.parse(item.createdAt), Date.parse(new Date(row.created_at).toISOString()))
   })
 
-  /** The follower's notification after B deleted X: neutral text, no Y, nothing to send. */
-  async function assertWithdrawn(assert: any, secret: string) {
+  /**
+   * The follower's notification after B deleted X: the neutral note, never Y, sent once per
+   * channel.
+   */
+  async function assertNeutral(assert: any, secret: string) {
     const [row] = await unread()
     assert.notInclude(`${row.title} ${row.body}`, secret)
     assert.include(row.body, 'حُذف هذا التعليق.')
-    assert.equal(row.mail_state, 'skipped')
+    assert.equal(row.mail_state, 'pending')
     const deliveries = await db('notification_deliveries').select('state', 'error_category')
-    assert.deepEqual(deliveries, [{ state: 'skipped', error_category: 'withdrawn' }])
+    assert.deepEqual(deliveries, [{ state: 'pending', error_category: null }])
     await channels().deliver()
-    assert.deepEqual([mails, texts], [[], []])
+    assert.deepEqual(mails, [`viewer@example.test|${row.title}|${row.body}`])
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+    assert.notInclude([...mails, ...texts].join(' '), secret)
   }
 
   test('a comment written after the follower lost access is never quoted', async ({ assert }) => {
@@ -273,7 +276,7 @@ test.group('Comment notification digest (#298)', (group) => {
     } finally {
       viewer.orgPaths = paths
     }
-    await assertWithdrawn(assert, 'Y سري')
+    await assertNeutral(assert, 'Y سري')
   })
 
   test('a follower who lost access is not re-quoted a comment they did receive', async ({
@@ -288,7 +291,7 @@ test.group('Comment notification digest (#298)', (group) => {
     } finally {
       viewer.orgPaths = paths
     }
-    await assertWithdrawn(assert, 'Z سري')
+    await assertNeutral(assert, 'Z سري')
   })
 
   test('a comment written while the follower heard only mentions is never quoted', async ({
@@ -298,7 +301,7 @@ test.group('Comment notification digest (#298)', (group) => {
     await collaboration().follow('orders', orderId, viewer, 'mentions')
     await comment('Y سري')
     await collaboration().deleteComment('orders', orderId, x.id, reader)
-    await assertWithdrawn(assert, 'Y سري')
+    await assertNeutral(assert, 'Y سري')
   })
 
   test('a comment written after the follower unfollowed is never quoted', async ({ assert }) => {
@@ -306,52 +309,173 @@ test.group('Comment notification digest (#298)', (group) => {
     await collaboration().follow('orders', orderId, viewer, false)
     await comment('Y سري')
     await collaboration().deleteComment('orders', orderId, x.id, reader)
-    await assertWithdrawn(assert, 'Y سري')
+    await assertNeutral(assert, 'Y سري')
   })
 
-  test('a withdrawn delivery a worker still leases is not pending again until the lease ends', async ({
+  test('a deletion committed after the worker claimed a delivery sends the new text', async ({
     assert,
   }) => {
-    const x = await comment('X')
-    // A worker claimed the SMS and holds it for another minute.
-    await db('notification_deliveries').update({
-      lease_id: '00000000-0000-4000-8000-000000000001',
-      next_attempt_at: db.raw("now() + interval '1 minute'"),
-    })
-    await collaboration().deleteComment('orders', orderId, x.id, reader)
-    await comment('Y بعد الحذف')
-    let [delivery] = await db('notification_deliveries').select('state', 'error_category')
-    assert.deepEqual(delivery, { state: 'skipped', error_category: 'withdrawn' })
-    // The lease has ended: the next comment makes it pending again.
-    await db('notification_deliveries').update({
-      next_attempt_at: db.raw("now() - interval '1 second'"),
-    })
-    await comment('Z بعد انتهاء القفل')
-    ;[delivery] = await db('notification_deliveries').select('state', 'error_category')
-    assert.deepEqual(delivery, { state: 'pending', error_category: null })
-  })
-
-  test('a delivery withdrawn while the channel sends it is recorded as sent', async ({
-    assert,
-  }) => {
+    const saved = await service().save('orders', admin, { notes: 'عقد ثانٍ', orgUnitId: 2 })
+    const other = Number(saved.id)
+    await collaboration().follow('orders', other, viewer, true)
+    await comment('الأول على العقد')
+    const secret = await collaboration().comment('orders', other, reader, { body: 'سري 9182' })
     const sent: string[] = []
     const racing: NotificationChannel = {
       ...sms,
       deliver: async (message) => {
-        // The comment is deleted while the provider call is in flight.
-        await withdrawNotificationDelivery(db, [message.id])
+        // Both deliveries are claimed in one batch; the second record's comment is deleted
+        // while the first is being sent, before the worker reaches the second.
+        if (!sent.length) await collaboration().deleteComment('orders', other, secret.id, reader)
         sent.push(message.text)
       },
     }
+    const worker = () => new NotificationChannels(db, [racing])
+    await worker().deliver()
+    assert.lengthOf(sent, 2)
+    assert.equal(sent[1], 'سارة القارئة: حُذف هذا التعليق.')
+    assert.notInclude(sent.join(' '), '9182')
+    // A later comment does not send the second record's notification again.
+    await collaboration().comment('orders', other, reader, { body: 'لاحق' })
+    await worker().deliver()
+    assert.lengthOf(sent, 2)
+  })
+
+  /** A trigger that holds a comment's deletion, after it has locked the notifications. */
+  async function holdDeletions() {
+    await db.raw(`CREATE OR REPLACE FUNCTION test_hold_deletion() RETURNS trigger AS $$
+      BEGIN PERFORM pg_advisory_xact_lock(298298); RETURN NEW; END $$ LANGUAGE plpgsql`)
+    await db.raw(`CREATE TRIGGER test_hold_deletion BEFORE UPDATE ON comments FOR EACH ROW
+      WHEN (NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL)
+      EXECUTE FUNCTION test_hold_deletion()`)
+  }
+  async function releaseDeletions() {
+    await db.raw('DROP TRIGGER IF EXISTS test_hold_deletion ON comments')
+    await db.raw('DROP FUNCTION IF EXISTS test_hold_deletion()')
+  }
+  /** Waits until a backend waits on a lock of the given kind. */
+  async function waitForWaiter(advisory: boolean) {
+    for (let tries = 0; tries < 200; tries++) {
+      const result = await db.raw(
+        `SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND (locktype = 'advisory') = ?`,
+        [advisory]
+      )
+      if (result.rows[0].n > 0) return
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    throw new Error('No backend waited on the lock')
+  }
+
+  test('a comment that waits on a deletion’s lock is quoted, with its delivery pending', async ({
+    assert,
+  }) => {
+    await comment('الأول باقٍ')
+    const x = await comment('سري 9182')
+    await holdDeletions()
+    const gate = await db.transaction()
+    try {
+      await gate.raw('SELECT pg_advisory_xact_lock(298298)')
+      // The deletion locks the notification, then waits on the gate before it commits.
+      const deleting = collaboration().deleteComment('orders', orderId, x.id, reader)
+      await waitForWaiter(true)
+      // The new comment waits on the deletion's lock on the notification.
+      const commenting = comment('الأحدث أثناء الحذف')
+      await waitForWaiter(false)
+      await gate.commit()
+      const [, latest] = await Promise.all([deleting, commenting])
+      const [row] = await unread()
+      assert.equal(Number(row.comment_id), latest.id)
+      assert.equal(row.digest_count, 3)
+      assert.equal(row.title, `3 تعليقات جديدة على الطلبات ${record}`)
+      assert.equal(row.body, 'سارة القارئة: الأحدث أثناء الحذف')
+      assert.equal(row.mail_state, 'pending')
+      const deliveries = await db('notification_deliveries').select('state')
+      assert.deepEqual(deliveries, [{ state: 'pending' }])
+    } finally {
+      if (!gate.isCompleted()) await gate.rollback()
+      await releaseDeletions()
+    }
+  })
+
+  test('deletions and comments for two followers run together without a deadlock', async ({
+    assert,
+  }) => {
+    await collaboration().follow('orders', orderId, admin, true)
+    for (let round = 0; round < 10; round++) {
+      const x = await comment(`سيُحذف ${round}`)
+      await Promise.all([
+        collaboration().deleteComment('orders', orderId, x.id, reader),
+        comment(`باقٍ ${round}`),
+      ])
+    }
+    const rows = await db('notifications')
+      .where('template_key', 'comment.created')
+      .whereNull('read_at')
+      .orderBy('user_id')
+      .select('user_id', 'digest_count', 'body')
+    assert.deepEqual(
+      rows.map((row) => [Number(row.user_id), row.digest_count, row.body]),
+      [
+        [admin.id, 20, 'سارة القارئة: باقٍ 9'],
+        [viewer.id, 20, 'سارة القارئة: باقٍ 9'],
+      ]
+    )
+  })
+
+  test('a failed send, then a deletion and a comment, delivers once with the latest text', async ({
+    assert,
+  }) => {
+    let failures = 1
+    const flaky: NotificationChannel = {
+      ...sms,
+      deliver: async (message, recipient, context) => {
+        if (failures-- > 0) throw new Error('provider down')
+        await sms.deliver(message, recipient, context)
+      },
+    }
+    const worker = () => new NotificationChannels(db, [mailChannel(send), flaky])
+    const x = await comment('سري 9182')
+    await worker().deliver()
+    const [failed] = await db('notification_deliveries').select('state', 'lease_id')
+    assert.equal(failed.state, 'pending')
+    assert.isNotNull(failed.lease_id)
+    // Within the retry delay: the deletion and the new comment leave the one delivery as is.
+    await collaboration().deleteComment('orders', orderId, x.id, reader)
+    await comment('الأحدث بعد الحذف')
+    await worker().deliver()
+    assert.lengthOf(texts, 0)
+    await db('notification_deliveries').update({
+      next_attempt_at: db.raw("now() - interval '1 second'"),
+    })
+    await worker().deliver()
+    const [row] = await unread()
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+    assert.equal(row.body, 'سارة القارئة: الأحدث بعد الحذف')
+    await comment('لاحق')
+    await worker().deliver()
+    assert.lengthOf(texts, 1)
+  })
+
+  test('a delivery that expired while it was being sent is not sent again', async ({ assert }) => {
+    const sent: string[] = []
+    const sweeping: NotificationChannel = {
+      ...sms,
+      deliver: async (message) => {
+        // The day-old sweep marks the row while the provider call is in flight.
+        await db('notification_deliveries')
+          .where('notification_id', message.id)
+          .update({ state: 'skipped', error_category: 'expired' })
+        sent.push(message.text)
+      },
+    }
+    const worker = () => new NotificationChannels(db, [sweeping])
     await comment('X')
-    await new NotificationChannels(db, [mailChannel(send), racing]).deliver()
-    const [delivery] = await db('notification_deliveries').select('state', 'error_category')
-    assert.deepEqual(delivery, { state: 'sent', error_category: null })
-    // It reached the recipient: a later comment does not send it again.
+    await worker().deliver()
     await comment('Y')
-    await new NotificationChannels(db, [mailChannel(send), racing]).deliver()
+    await worker().deliver()
     assert.lengthOf(sent, 1)
-    assert.lengthOf(await db('notification_deliveries').where('state', 'pending'), 0)
+    const deliveries = await db('notification_deliveries').select('state', 'error_category')
+    assert.deepEqual(deliveries, [{ state: 'skipped', error_category: 'expired' }])
   })
 
   test('the count reads as an employee writes it', ({ assert }) => {

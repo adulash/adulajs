@@ -395,7 +395,8 @@ async function insertDigest(
   const names = Object.keys(columns)
   // An unread group keeps one e-mail: one already sent (or failed for good) is not sent again.
   // Otherwise the group takes the e-mail state of this comment, so a pending e-mail stays one
-  // message and one withdrawn when its last comment was deleted is pending again.
+  // message and the recipient's current e-mail preference decides one not yet sent (a
+  // deletion no longer skips a grouped e-mail; it rewrites the text the e-mail sends).
   const result = await trx.raw(
     `INSERT INTO notifications AS n (${names.map(() => '??').join(', ')})
      VALUES (${names.map(() => '?').join(', ')})
@@ -434,27 +435,12 @@ async function insertDigest(
           channel: preference.channel,
         }))
       )
+      // One delivery per channel while unread: a pending one sends the latest text when the
+      // worker sends it, and one sent, failed or skipped is never made pending again. A
+      // deletion does not withdraw a grouped delivery (record_collaboration.ts), so none is
+      // revived, and a worker still sending or retrying a row is never raced by a second one.
       .onConflict(['notification_id', 'channel'])
-      // A delivery withdrawn (its comment was deleted) or expired before it was sent is
-      // pending again with the latest text; one pending, sent or failed stays as it is. One
-      // still leased by a channel worker stays withdrawn: the worker may be sending it now,
-      // and a free row would let a second worker send it again. The lease ends at
-      // `next_attempt_at`.
-      .merge({
-        state: 'pending',
-        attempts: 0,
-        error_category: null,
-        lease_id: null,
-        next_attempt_at: trx.fn.now(),
-        created_at: trx.fn.now(),
-      })
-      .where('notification_deliveries.state', 'skipped')
-      .whereIn('notification_deliveries.error_category', ['withdrawn', 'expired'])
-      .where((free) =>
-        free
-          .whereNull('notification_deliveries.lease_id')
-          .orWhere('notification_deliveries.next_attempt_at', '<=', trx.fn.now())
-      )
+      .ignore()
   return id
 }
 
