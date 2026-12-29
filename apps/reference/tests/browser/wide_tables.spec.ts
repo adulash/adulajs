@@ -125,7 +125,10 @@ test.group('Wide tables scroll inside their own Scroll Area (#313)', (group) => 
       },
       admin.user.id
     )
-    // A failed run writes a long error message into the history Dialog's table.
+    // A failed run writes a long error message into the history Dialog's table. An earlier
+    // spec may leave a queued run of this job (no worker runs in the test process), which
+    // the open-run unique index would refuse, so its runs start from none.
+    await knex()('sync_job_runs').where('job', 'sync:fixture-failing').del()
     const runs = adula().syncJobs
     const queued = await runs.queue('sync:fixture-failing', 'manual', admin.user.id)
     let run = await runs.runNext()
