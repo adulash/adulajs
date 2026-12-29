@@ -238,7 +238,7 @@ export function ResourceShow({
         )}
       </dl>
       {children.length > 0 && (
-        <Deferred data="childrenData" fallback={<SectionSkeleton title={t('البنود')} rows={3} />}>
+        <Deferred data="childrenData" fallback={<SectionSkeleton title={t('البنود')} row="empty" />}>
           <div className="space-y-5">
             {children.map((field) => {
               const group = childrenData?.[field.key]
@@ -316,7 +316,7 @@ export function ResourceShow({
       {Object.keys(relatedResources).length > 0 && (
         <Deferred
           data="relatedData"
-          fallback={<SectionSkeleton title={t('السجلات المرتبطة')} rows={3} />}
+          fallback={<SectionSkeleton title={t('السجلات المرتبطة')} heading="py-3" row="empty" />}
         >
           <div className="space-y-5">
             {(relatedData ?? []).map((section) => (
@@ -356,7 +356,7 @@ export function ResourceShow({
         />
       )}
       {offers('activity') && (
-        <Deferred data="activity" fallback={<SectionSkeleton title={t('سجل النشاط')} rows={4} />}>
+        <Deferred data="activity" fallback={<SectionSkeleton title={t('سجل النشاط')} row="entry" />}>
           <section aria-label={t('سجل النشاط')} className="rounded-xl border bg-card">
             <div className="flex items-center gap-2 border-b px-7 py-4">
               <History size={16} className="text-muted-foreground" />
@@ -547,7 +547,24 @@ function RelatedRecords({
   )
 }
 
-function SectionSkeleton({ title, rows }: { title: string; rows: number }) {
+/**
+ * A deferred section's placeholder (#307). The number of rows is unknown until the section
+ * loads, so the placeholder is never taller than the section's shortest loaded state: a heading
+ * of the loaded heading's height, then one row as tall as the section's empty message (line
+ * items, related records) or as one entry (activity). The page can grow when the section
+ * arrives, but never shrinks under the reader.
+ */
+function SectionSkeleton({
+  title,
+  heading = 'py-4',
+  row,
+}: {
+  title: string
+  /** The loaded heading's vertical padding around its 20px line. */
+  heading?: 'py-3' | 'py-4'
+  /** `empty`: as tall as «لا توجد ...» (64px); `entry`: as one activity entry (44px). */
+  row: 'empty' | 'entry'
+}) {
   const { t } = useMessages()
   return (
     <section
@@ -555,13 +572,11 @@ function SectionSkeleton({ title, rows }: { title: string; rows: number }) {
       aria-label={t('جارٍ تحميل {section}', { section: title })}
       className="rounded-xl border bg-card"
     >
-      <div className="border-b px-7 py-4">
-        <Skeleton className="h-4 w-32" />
+      <div className={`border-b px-7 ${heading}`}>
+        <Skeleton className="h-5 w-32" />
       </div>
-      <div className="space-y-3 px-7 py-5">
-        {Array.from({ length: rows }, (_, index) => (
-          <Skeleton key={index} className="h-4 w-full" />
-        ))}
+      <div className={row === 'empty' ? 'px-7 py-6' : 'px-7 py-3'}>
+        <Skeleton className={row === 'empty' ? 'h-4 w-full' : 'h-5 w-full'} />
       </div>
     </section>
   )
