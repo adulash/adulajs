@@ -118,7 +118,10 @@ test.group('Follow levels (#126)', (group) => {
       mentions: [viewer.id],
     })
     assert.deepEqual(await notices('comment.mentioned'), [viewer.id])
-    assert.deepEqual(await notices('comment.created'), [reader.id, reader.id])
+    // The second comment joins the reader's unread notification of the record (#298).
+    assert.deepEqual(await notices('comment.created'), [reader.id])
+    const grouped = await db('notifications').where('template_key', 'comment.created').first()
+    assert.equal(grouped.digest_count, 2)
 
     // Record changes reach followers of all activity only.
     const listener = collaboration().followerListener('orders', 'orders', 'updated')

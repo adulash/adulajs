@@ -1667,3 +1667,23 @@ export async function createFollowerLevelsSchema(db: Knex) {
     )
   })
 }
+
+/**
+ * Comment notifications are grouped per user and record while unread (#298). A grouped
+ * notification carries its group in `digest_key` and the number of events it stands for in
+ * `digest_count`. The partial unique index allows one unread notification per group, so two
+ * concurrent comments update one row instead of inserting two. Rows written before this
+ * migration have no key and stay as they are.
+ */
+export async function createNotificationDigestsSchema(db: Knex) {
+  await db.transaction(async (trx) => {
+    await trx.schema.alterTable('notifications', (t) => {
+      t.string('digest_key', 255).nullable()
+      t.integer('digest_count').notNullable().defaultTo(1)
+    })
+    await trx.raw(
+      `CREATE UNIQUE INDEX notifications_digest_unread ON notifications (user_id, digest_key)
+       WHERE digest_key IS NOT NULL AND read_at IS NULL`
+    )
+  })
+}

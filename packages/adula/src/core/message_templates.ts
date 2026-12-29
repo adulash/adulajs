@@ -41,11 +41,13 @@ export const DEFAULT_TEMPLATES: Record<string, TemplateDefinition> = {
     variables: ['author', 'resource', 'record', 'id', 'excerpt'],
     mail: true,
   },
+  // Unread comments on one record are grouped into one notification (#298): `{{comments}}`
+  // reads «تعليق جديد», «تعليقان جديدان», «3 تعليقات جديدة»; the body quotes the latest one.
   'comment.created': {
     label: 'تعليق على سجل تتابعه',
-    subject: 'تعليق جديد على {{resource}} {{record}}',
+    subject: '{{comments}} على {{resource}} {{record}}',
     body: '{{author}}: {{excerpt}}',
-    variables: ['author', 'resource', 'record', 'id', 'excerpt'],
+    variables: ['author', 'resource', 'record', 'id', 'excerpt', 'count', 'comments'],
     mail: false,
   },
   'record.changed': {
@@ -156,6 +158,11 @@ export function renderTemplate(text: string, variables: Record<string, unknown>)
  * text every record template showed before titles (#120).
  */
 function withRecordName(variables: Record<string, unknown>): Record<string, unknown> {
+  // A notification that stands for one comment reads «تعليق جديد» (#298).
+  if (variables.comments === undefined || variables.comments === null) {
+    const count = Number(variables.count ?? 1)
+    variables = { ...variables, count, comments: newCommentsPhrase(count) }
+  }
   const { record, id } = variables
   if ((record !== null && record !== undefined) || id === null || id === undefined || id === '')
     return variables
@@ -282,7 +289,7 @@ export async function insertTemplatedNotification(
   variables: Record<string, unknown>,
   templates = new MessageTemplates(db),
   target?: NotificationDestination | null,
-  link: { commentId?: number } = {}
+  link: { commentId?: number; digest?: string } = {}
 ): Promise<number> {
   const message = await templates.render(key, withRecordName(variables), db)
   const preferences: {
@@ -306,6 +313,13 @@ export async function insertTemplatedNotification(
       row.channel !== IN_APP_CHANNEL
   )
   const insert = async (trx: Knex) => {
+    if (link.digest)
+      return insertDigest(trx, userId, key, variables, templates, message, external, {
+        digest: link.digest,
+        commentId: link.commentId,
+        target,
+        mailOff,
+      })
     const [row] = await trx('notifications')
       .insert({
         user_id: userId,
@@ -328,8 +342,93 @@ export async function insertTemplatedNotification(
     return Number(row.id)
   }
   // The row and its deliveries commit together; a caller's transaction is used as-is.
-  if (!external.length || (db as Knex.Transaction).isTransaction) return insert(db)
+  if ((!external.length && !link.digest) || (db as Knex.Transaction).isTransaction)
+    return insert(db)
   return db.transaction(insert)
+}
+
+/**
+ * How a count of comments reads in Arabic: «تعليق جديد», «تعليقان جديدان», «3 تعليقات
+ * جديدة», «11 تعليقًا جديدًا», «100 تعليق جديد».
+ */
+export function newCommentsPhrase(count: number) {
+  if (count <= 1) return 'تعليق جديد'
+  if (count === 2) return 'تعليقان جديدان'
+  const rest = count % 100
+  if (rest >= 3 && rest <= 10) return `${count} تعليقات جديدة`
+  if (rest >= 11) return `${count} تعليقًا جديدًا`
+  return `${count} تعليق جديد`
+}
+
+/**
+ * Inserts the user's unread notification of a group (#298) or, while one is unread, updates
+ * it: the count grows, the text quotes the latest event and `comment_id` names the latest
+ * comment. The partial unique index on unread groups makes this one statement safe under
+ * concurrency. Deliveries stay one per channel while the notification is unread: a pending
+ * e-mail or channel delivery sends the latest text, and one already sent is not repeated.
+ */
+async function insertDigest(
+  trx: Knex,
+  userId: number,
+  key: string,
+  variables: Record<string, unknown>,
+  templates: MessageTemplates,
+  first: RenderedMessage,
+  external: { channel: string }[],
+  options: {
+    digest: string
+    commentId?: number
+    target?: NotificationDestination | null
+    mailOff: boolean
+  }
+): Promise<number> {
+  const columns = {
+    user_id: userId,
+    title: first.subject,
+    body: first.body,
+    template_key: key,
+    mail_state: first.mail ? (options.mailOff ? 'skipped' : 'pending') : null,
+    ...targetColumns(options.target),
+    comment_id: options.commentId ?? null,
+    digest_key: options.digest,
+  }
+  const names = Object.keys(columns)
+  // An unread group the user has not opened yet keeps its e-mail state: pending stays one
+  // message, sent is not sent again; a group that had no e-mail takes the template's.
+  const result = await trx.raw(
+    `INSERT INTO notifications AS n (${names.map(() => '??').join(', ')})
+     VALUES (${names.map(() => '?').join(', ')})
+     ON CONFLICT (user_id, digest_key) WHERE digest_key IS NOT NULL AND read_at IS NULL
+     DO UPDATE SET digest_count = n.digest_count + 1, body = EXCLUDED.body,
+       comment_id = EXCLUDED.comment_id,
+       mail_state = COALESCE(n.mail_state, EXCLUDED.mail_state)
+     RETURNING id, digest_count`,
+    [...names, ...Object.values(columns)]
+  )
+  const id = Number(result.rows[0].id)
+  const count = Number(result.rows[0].digest_count)
+  if (count > 1) {
+    const message = await templates.render(
+      key,
+      { ...withRecordName(variables), count, comments: newCommentsPhrase(count) },
+      trx
+    )
+    await trx('notifications')
+      .where('id', id)
+      .update({ title: message.subject, body: message.body })
+  }
+  if (external.length)
+    await trx('notification_deliveries')
+      .insert(
+        external.map((preference) => ({
+          id: randomUUID(),
+          notification_id: id,
+          channel: preference.channel,
+        }))
+      )
+      .onConflict(['notification_id', 'channel'])
+      .ignore()
+  return id
 }
 
 export type MailSender = (message: {

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* Comment notifications are grouped per record (#298, ADR 066). While a follower's
+  `comment.created` notification for a record is unread, a new comment updates it instead of
+  inserting another: «3 تعليقات جديدة على …» with the latest comment as its body. After it is
+  read, the next comment starts a new one. The grouped notification has one delivery per
+  channel (e-mail, SMS/WhatsApp) while unread; a pending delivery sends the latest text and one
+  already sent is not repeated. Two concurrent comments update one notification. The default
+  template's subject now uses `{{comments}}`; edited templates keep their wording and may add
+  `{{comments}}` or `{{count}}`. Additive migration `1770000000063_notification_digests` adds
+  `notifications.digest_key` and `digest_count` with a partial unique index; existing
+  notifications are not grouped.
+
 * The integrated acceptance scenario's browser step runs in CI again (#286):
   `pnpm test:integrated --browser` now reads the application's tabs as tabs
   (`صفحات التطبيق: الموظفين`, role `tab`), not links. The person profile «الموظفون» was

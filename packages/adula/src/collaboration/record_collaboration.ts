@@ -378,6 +378,7 @@ export class RecordCollaboration {
             .orderBy('user_id')
             .pluck('user_id')
         : []
+      // One unread notification per follower and record: a new comment updates it (#298).
       for (const userId of followers)
         await insertTemplatedNotification(
           trx,
@@ -386,7 +387,7 @@ export class RecordCollaboration {
           { ...variables, record: await this.recordName(name, id, Number(userId), trx) },
           undefined,
           { resource: name, recordId: id },
-          { commentId }
+          { commentId, digest: `comment.created:${name}:${id}` }
         )
       const names = mentioned.length
         ? await trx('users').whereIn('id', mentioned).select('id', 'full_name')
@@ -570,23 +571,33 @@ export class RecordCollaboration {
       excerpt,
     }
     const templates = new MessageTemplates(trx)
+    // A grouped notification (#298) keeps its count of new comments.
+    const stored = await trx('notifications')
+      .whereIn(
+        'id',
+        notifications.map((row) => row.id)
+      )
+      .select('id', 'digest_count')
+    const counts = new Map(stored.map((row) => [Number(row.id), Number(row.digest_count ?? 1)]))
     for (const userId of new Set(notifications.map((row) => row.userId))) {
       const own = notifications.filter((row) => row.userId === userId)
       const record = await this.recordName(name, id, userId, trx)
-      for (const key of new Set(own.map((row) => row.key))) {
+      const groups = new Map<string, { key: string; count: number; ids: number[] }>()
+      for (const row of own) {
+        const count = counts.get(row.id) ?? 1
+        const group = groups.get(`${row.key}:${count}`) ?? { key: row.key, count, ids: [] }
+        group.ids.push(row.id)
+        groups.set(`${row.key}:${count}`, group)
+      }
+      for (const { key, count, ids } of groups.values()) {
         let text = { title: DELETED_COMMENT_TITLE, body: excerpt }
         try {
-          const message = await templates.render(key, { ...variables, record }, trx)
+          const message = await templates.render(key, { ...variables, record, count }, trx)
           text = { title: message.subject, body: message.body }
         } catch {
           // An unknown key keeps the constant neutral text.
         }
-        await trx('notifications')
-          .whereIn(
-            'id',
-            own.filter((row) => row.key === key).map((row) => row.id)
-          )
-          .update(text)
+        await trx('notifications').whereIn('id', ids).update(text)
       }
     }
   }
