@@ -353,38 +353,107 @@ test.group('Workspace shell in the browser', (group) => {
         await page.evaluate<number | null>('window.history.state?.scrollRegions?.[0]?.top ?? null'),
         240
       )
-      await page.evaluate(
-        `(() => { window.__visitFinished = false; document.addEventListener('inertia:finish', () => { window.__visitFinished = true }, { once: true }) })()`
-      )
       await page
         .getByRole('tablist', { name: /صفحات القسم/ })
         .getByRole('tab', { name: 'سجل النشاط', exact: true })
         .click()
       await page.waitForURL((url) => url.pathname === '/admin/activity')
       await settle(0)
-      // Back only once the visit has finished and its own position is saved, as a person
-      // pressing Back does. Inertia saves scroll regions after a 100 ms debounce, into
-      // whichever history entry is current when the save runs: a Back pressed inside that
-      // window has the previous page's save (0) written over the restored entry, in Inertia
-      // itself, with or without a Scroll Area (#177 follow-up).
-      for (const started = Date.now(); Date.now() - started < 5_000;) {
-        const settled = await page.evaluate<boolean>(
-          `window.__visitFinished === true && new URL(window.history.state?.page?.url ?? '/', location.href).pathname === '/admin/activity' && window.history.state?.scrollRegions?.[0]?.top === 0`
-        )
-        if (settled) break
-        await page.waitForTimeout(50)
-      }
-      assert.isTrue(
-        await page.evaluate<boolean>('window.__visitFinished === true'),
-        'the visit to /admin/activity finished'
-      )
-      await page.waitForTimeout(150)
+      // Back as soon as the page is there: the shell keeps the restored entry's position even
+      // inside Inertia's 100 ms save window (#312, measured under throttling in its own test).
       await page.goBack()
       await page.waitForURL((url) => url.pathname === '/admin/settings')
       await page.getByRole('cell', { name: longKey, exact: true }).waitFor()
       await settle(240)
     } finally {
       await knex()('settings').where({ key: longKey }).delete()
+    }
+  })
+
+  test('Back pressed right after a visit restores the page position under a 4× slower CPU in both themes (#312)', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    await browserContext.loginAs(admin.user)
+    const page = await visit('/admin/settings')
+    await page.setViewportSize({ width: 1366, height: 768 })
+    const region = '[data-page-scroll]'
+    const scrollTop = () => page.evaluate<number>(`document.querySelector('${region}').scrollTop`)
+    // The page's CSP refuses waitForFunction's string evaluation, so waits poll page.evaluate.
+    const until = async (check: () => Promise<boolean>, message: string) => {
+      for (const started = Date.now(); Date.now() - started < 5_000;) {
+        if (await check()) return
+        await page.waitForTimeout(50)
+      }
+      assert.isTrue(await check(), message)
+    }
+    const cdp = await browserContext.newCDPSession(page)
+    try {
+      for (const theme of ['light', 'dark'] as const) {
+        await knex()('settings')
+          .where({ key: 'preference.shell.theme', scope: 'user', scope_id: String(admin.user.id) })
+          .delete()
+        await knex()('settings').insert({
+          key: 'preference.shell.theme',
+          scope: 'user',
+          scope_id: String(admin.user.id),
+          value: JSON.stringify(theme),
+        })
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+        await page.goto('/admin/settings')
+        await page.locator(theme === 'dark' ? 'html.dark' : 'html:not(.dark)').waitFor({
+          state: 'attached',
+        })
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+        for (let run = 1; run <= 6; run++) {
+          const label = `${theme}, run ${run}`
+          await page.locator(region).waitFor()
+          await until(
+            () =>
+              page.evaluate<boolean>(
+                `(() => { const element = document.querySelector('${region}'); return element.scrollHeight - element.clientHeight >= 240 })()`
+              ),
+            `${label}: the settings page scrolls at least 240 px`
+          )
+          await page.evaluate(`document.querySelector('${region}').scrollTop = 240`)
+          // The position is in the history entry before the visit, as after a person's scroll.
+          await until(
+            () => page.evaluate<boolean>('window.history.state?.scrollRegions?.[0]?.top === 240'),
+            `${label}: Inertia saved 240 in the settings entry`
+          )
+          await page
+            .getByRole('tablist', { name: /صفحات القسم/ })
+            .getByRole('tab', { name: 'سجل النشاط', exact: true })
+            .click()
+          await page.waitForURL((url) => url.pathname === '/admin/activity')
+          // Back at once, inside Inertia's 100 ms save window, with no wait for the visit.
+          await page.goBack()
+          await page.waitForURL((url) => url.pathname === '/admin/settings')
+          await until(async () => (await scrollTop()) === 240, `${label}: Back restored 240`)
+          // And it stays there once every pending save has run.
+          await page.waitForTimeout(500)
+          assert.equal(await scrollTop(), 240, `${label}: the position held`)
+          assert.equal(
+            await page.evaluate<number | null>(
+              'window.history.state?.scrollRegions?.[0]?.top ?? null'
+            ),
+            240,
+            `${label}: the entry keeps 240`
+          )
+          await page.evaluate(`document.querySelector('${region}').scrollTop = 0`)
+          await until(
+            () => page.evaluate<boolean>('window.history.state?.scrollRegions?.[0]?.top === 0'),
+            `${label}: the reset to 0 is saved`
+          )
+        }
+        await page.screenshot({
+          path: join(await screenshotDir(), `back-scroll-throttled-${theme}.png`),
+        })
+      }
+    } finally {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      await cdp.detach()
     }
   })
 
