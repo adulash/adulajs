@@ -210,7 +210,7 @@ test.group('Assistant panel in the browser (ADR 052)', (group) => {
     assert,
   }) => {
     const runtime = adula()
-    // Five proposals here and the turns before them stay under the per-minute limit.
+    // The three proposals here and the turns before them stay under the per-minute limit.
     await runtime.assistantSettings.save(await runtime.actors.load(admin.id), {
       requestsPerMinute: 60,
     })

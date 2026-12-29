@@ -59,7 +59,9 @@ export function ProposalDialog({
           </DialogDescription>
         </DialogHeader>
         {proposal && (
-          <div className="space-y-4 text-sm">
+          // min-w-0: the dialog is a grid, and a long word would otherwise widen its column
+          // instead of scrolling inside the Table's own area.
+          <div className="min-w-0 space-y-4 text-sm">
             <dl className="grid grid-cols-2 gap-3 rounded-lg border px-4 py-3">
               <div className="space-y-1">
                 <dt className="text-xs text-muted-foreground">{t('الإجراء')}</dt>
