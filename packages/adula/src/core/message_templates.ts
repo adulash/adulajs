@@ -409,6 +409,12 @@ async function insertDigest(
   )
   const id = Number(result.rows[0].id)
   const count = Number(result.rows[0].digest_count)
+  // The group's members: a deletion re-quotes only a comment that reached this recipient.
+  if (options.commentId)
+    await trx('notification_digest_comments')
+      .insert({ notification_id: id, comment_id: options.commentId })
+      .onConflict(['notification_id', 'comment_id'])
+      .ignore()
   if (count > 1) {
     const message = await templates.render(
       key,
@@ -430,7 +436,10 @@ async function insertDigest(
       )
       .onConflict(['notification_id', 'channel'])
       // A delivery withdrawn (its comment was deleted) or expired before it was sent is
-      // pending again with the latest text; one pending, sent or failed stays as it is.
+      // pending again with the latest text; one pending, sent or failed stays as it is. One
+      // still leased by a channel worker stays withdrawn: the worker may be sending it now,
+      // and a free row would let a second worker send it again. The lease ends at
+      // `next_attempt_at`.
       .merge({
         state: 'pending',
         attempts: 0,
@@ -441,6 +450,11 @@ async function insertDigest(
       })
       .where('notification_deliveries.state', 'skipped')
       .whereIn('notification_deliveries.error_category', ['withdrawn', 'expired'])
+      .where((free) =>
+        free
+          .whereNull('notification_deliveries.lease_id')
+          .orWhere('notification_deliveries.next_attempt_at', '<=', trx.fn.now())
+      )
   return id
 }
 

@@ -609,12 +609,23 @@ export class NotificationChannels {
             signal: AbortSignal.timeout(CALL_TIMEOUT_SECONDS * 1000),
           }
         )
-        const written = await held().where('id', row.id).update({
-          state: 'sent',
-          attempts,
-          error_category: null,
-          sent_at: this.db.fn.now(),
-        })
+        // A delivery withdrawn while this call ran (its comment was deleted) reached the
+        // recipient anyway: it is recorded as sent, so a later comment does not send it again.
+        const written = await this.db('notification_deliveries')
+          .where({ id: row.id, lease_id: lease })
+          .where((state) =>
+            state
+              .where('state', 'pending')
+              .orWhere((withdrawn) =>
+                withdrawn.where({ state: 'skipped', error_category: 'withdrawn' })
+              )
+          )
+          .update({
+            state: 'sent',
+            attempts,
+            error_category: null,
+            sent_at: this.db.fn.now(),
+          })
         if (written) result.sent++
       } catch (error) {
         // Store a category only; raw messages may echo provider hosts or bodies.

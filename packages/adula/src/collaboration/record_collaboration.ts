@@ -537,10 +537,12 @@ export class RecordCollaboration {
   }
 
   /**
-   * Points each unread grouped notification of `notifications` at the latest live comment of
-   * its group: comments on the record since the group began, by others than the recipient,
-   * that do not mention the recipient (those reach them as mentions). Returns the ids it
-   * re-pointed; a group with no live comment left is not among them.
+   * Points each unread grouped notification of `notifications` at the latest live comment that
+   * joined its group (notification_digest_comments), while the recipient can still read the
+   * record. A comment written after the recipient lost access or stopped following never
+   * joined, so it is never quoted. Returns the ids it re-pointed; a group with no live member
+   * left, or whose recipient can no longer read the record, is not among them and takes the
+   * neutral note.
    */
   private async requoteDigests(
     trx: Knex.Transaction,
@@ -555,25 +557,22 @@ export class RecordCollaboration {
       .whereIn('id', ids)
       .whereNotNull('digest_key')
       .whereNull('read_at')
-      .select('id', 'user_id', 'created_at', 'digest_count')
+      .select('id', 'user_id', 'digest_count')
     const templates = new MessageTemplates(trx)
     for (const digest of digests) {
       const userId = Number(digest.user_id)
       const latest = await trx('comments as c')
+        .join('notification_digest_comments as g', (join) =>
+          join.on('g.comment_id', 'c.id').andOnVal('g.notification_id', Number(digest.id))
+        )
         .leftJoin('users as u', 'u.id', 'c.author_id')
         .where({ 'c.resource': name, 'c.record_id': id })
         .whereNull('c.deleted_at')
-        .whereNot('c.author_id', userId)
-        .where('c.created_at', '>=', digest.created_at)
-        .whereNotExists((mentions) =>
-          mentions
-            .from('comment_mentions as m')
-            .whereRaw('m.comment_id = c.id')
-            .where('m.user_id', userId)
-        )
         .orderBy('c.id', 'desc')
         .first('c.id', 'c.body', 'c.edited_at', 'c.author_id', 'u.full_name')
       if (!latest) continue
+      // Checked on this transaction's own connection, as editComment() does.
+      if (!(await this.canView(name, id, userId, trx))) continue
       const message = await templates.render(
         'comment.created',
         {

@@ -1673,8 +1673,8 @@ export async function createFollowerLevelsSchema(db: Knex) {
  * notification carries its group in `digest_key`, the number of events it stands for in
  * `digest_count` and the time of the latest one in `digest_at` (null until a second). The
  * partial unique index allows one unread notification per group, so two concurrent comments
- * update one row instead of inserting two. Rows written before this migration have no key and
- * stay as they are.
+ * update one row instead of inserting two. `notification_digest_comments` records the comments
+ * that joined each group. Rows written before this migration have no key and stay as they are.
  */
 export async function createNotificationDigestsSchema(db: Knex) {
   await db.transaction(async (trx) => {
@@ -1687,5 +1687,21 @@ export async function createNotificationDigestsSchema(db: Knex) {
       `CREATE UNIQUE INDEX notifications_digest_unread ON notifications (user_id, digest_key)
        WHERE digest_key IS NOT NULL AND read_at IS NULL`
     )
+    // The comments that joined each group, so a deletion re-quotes only a comment that reached
+    // this recipient, never one written after they lost access or stopped following.
+    await trx.schema.createTable('notification_digest_comments', (t) => {
+      t.integer('notification_id')
+        .notNullable()
+        .references('id')
+        .inTable('notifications')
+        .onDelete('CASCADE')
+      t.bigInteger('comment_id')
+        .notNullable()
+        .references('id')
+        .inTable('comments')
+        .onDelete('CASCADE')
+        .index()
+      t.primary(['notification_id', 'comment_id'])
+    })
   })
 }
