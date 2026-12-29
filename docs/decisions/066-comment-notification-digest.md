@@ -62,7 +62,11 @@ nothing between every comment and none.
    and id as `comment()` updates them, before it reads the group's members. A concurrent
    comment waits for it and then quotes itself; a notification that a comment committed first
    has pointed at its own comment no longer quotes the deleted one and is left as it is. The
-   one order keeps the two from deadlocking.
+   one order keeps the two from deadlocking. The member a deletion re-quotes is read under
+   `FOR SHARE`: a concurrent deletion or edit of that member cannot find the notification yet
+   (it still names the comment being deleted), so it waits on the member's lock, then finds
+   the notification quoting it and rewrites it. A member deleted while the lock was awaited is
+   skipped for the one before it.
 6. **Time.** `digest_at` records when the latest comment joined; the notifications page shows
    it as the notification's time. The order stays by id, so the group keeps the position of its
    first unread comment: the page cursor (`u:<id>` / `r:<id>`) is defined over id order, and

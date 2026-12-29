@@ -341,29 +341,54 @@ test.group('Comment notification digest (#298)', (group) => {
     assert.lengthOf(sent, 2)
   })
 
-  /** A trigger that holds a comment's deletion, after it has locked the notifications. */
-  async function holdDeletions() {
-    await db.raw(`CREATE OR REPLACE FUNCTION test_hold_deletion() RETURNS trigger AS $$
+  /**
+   * A test-only trigger that holds an update of `table` matching `when` on an advisory lock
+   * (the gate), so a test can run a second transaction while the first holds its locks.
+   */
+  async function holdUpdates(table: string, when: string) {
+    await db.raw(`CREATE OR REPLACE FUNCTION test_hold() RETURNS trigger AS $$
       BEGIN PERFORM pg_advisory_xact_lock(298298); RETURN NEW; END $$ LANGUAGE plpgsql`)
-    await db.raw(`CREATE TRIGGER test_hold_deletion BEFORE UPDATE ON comments FOR EACH ROW
-      WHEN (NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL)
-      EXECUTE FUNCTION test_hold_deletion()`)
+    await db.raw(`CREATE TRIGGER test_hold BEFORE UPDATE ON ${table} FOR EACH ROW
+      WHEN (${when}) EXECUTE FUNCTION test_hold()`)
   }
-  async function releaseDeletions() {
-    await db.raw('DROP TRIGGER IF EXISTS test_hold_deletion ON comments')
-    await db.raw('DROP FUNCTION IF EXISTS test_hold_deletion()')
+  async function releaseUpdates(table: string) {
+    await db.raw(`DROP TRIGGER IF EXISTS test_hold ON ${table}`)
+    await db.raw('DROP FUNCTION IF EXISTS test_hold()')
   }
-  /** Waits until a backend waits on a lock of the given kind. */
-  async function waitForWaiter(advisory: boolean) {
-    for (let tries = 0; tries < 200; tries++) {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 25))
+  /** The backend of this database that waits on the gate. */
+  async function waitForGate(): Promise<number> {
+    for (let tries = 0; tries < 400; tries++) {
       const result = await db.raw(
-        `SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND (locktype = 'advisory') = ?`,
-        [advisory]
+        `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = 298298
+           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+      )
+      if (result.rows.length) return Number(result.rows[0].pid)
+      await pause()
+    }
+    throw new Error('No transaction reached the gate')
+  }
+  /**
+   * Waits until a backend waits for the transaction of `pid` to end, or until `done()` (the
+   * second transaction finished without waiting, as it would without the lock under test).
+   */
+  async function waitForBlockedOn(pid: number, done: () => boolean) {
+    const own = await db.raw(
+      `SELECT transactionid::text AS xid FROM pg_locks
+         WHERE pid = ? AND locktype = 'transactionid' AND granted`,
+      [pid]
+    )
+    const xid = String(own.rows[0].xid)
+    for (let tries = 0; tries < 400 && !done(); tries++) {
+      const result = await db.raw(
+        `SELECT count(*)::int AS n FROM pg_locks
+           WHERE locktype = 'transactionid' AND transactionid::text = ? AND NOT granted`,
+        [xid]
       )
       if (result.rows[0].n > 0) return
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      await pause()
     }
-    throw new Error('No backend waited on the lock')
+    if (!done()) throw new Error('No transaction waited on the held one')
   }
 
   test('a comment that waits on a deletion’s lock is quoted, with its delivery pending', async ({
@@ -371,16 +396,18 @@ test.group('Comment notification digest (#298)', (group) => {
   }) => {
     await comment('الأول باقٍ')
     const x = await comment('سري 9182')
-    await holdDeletions()
+    await holdUpdates('comments', 'NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL')
     const gate = await db.transaction()
     try {
       await gate.raw('SELECT pg_advisory_xact_lock(298298)')
       // The deletion locks the notification, then waits on the gate before it commits.
       const deleting = collaboration().deleteComment('orders', orderId, x.id, reader)
-      await waitForWaiter(true)
+      const pid = await waitForGate()
       // The new comment waits on the deletion's lock on the notification.
-      const commenting = comment('الأحدث أثناء الحذف')
-      await waitForWaiter(false)
+      let finished = false
+      const commenting = comment('الأحدث أثناء الحذف').finally(() => (finished = true))
+      await waitForBlockedOn(pid, () => finished)
+      assert.isFalse(finished)
       await gate.commit()
       const [, latest] = await Promise.all([deleting, commenting])
       const [row] = await unread()
@@ -393,8 +420,68 @@ test.group('Comment notification digest (#298)', (group) => {
       assert.deepEqual(deliveries, [{ state: 'pending' }])
     } finally {
       if (!gate.isCompleted()) await gate.rollback()
-      await releaseDeletions()
+      await releaseUpdates('comments')
     }
+  })
+
+  /**
+   * C1 «… 4242», then C2. Deleting C2 re-quotes C1; `change` deletes or edits C1 after the
+   * deletion read it and before it writes. Returns the follower's notification after both.
+   */
+  async function changeTheRequotedMember(change: (c1: number) => Promise<unknown>) {
+    const c1 = await comment('C1 سري 4242')
+    const c2 = await comment('C2')
+    // Holds the deletion of C2 as it points the notification at C1.
+    await holdUpdates(
+      'notifications',
+      `NEW.comment_id = ${Number(c1.id)} AND OLD.comment_id IS DISTINCT FROM NEW.comment_id`
+    )
+    const gate = await db.transaction()
+    try {
+      await gate.raw('SELECT pg_advisory_xact_lock(298298)')
+      const deleting = collaboration().deleteComment('orders', orderId, c2.id, reader)
+      const pid = await waitForGate()
+      let finished = false
+      const changing = change(c1.id).finally(() => (finished = true))
+      // C1 is share-locked by the deletion, so the change waits for it to commit.
+      await waitForBlockedOn(pid, () => finished)
+      const waited = !finished
+      await gate.commit()
+      await Promise.all([deleting, changing])
+      const [row] = await unread()
+      return { row, waited }
+    } finally {
+      if (!gate.isCompleted()) await gate.rollback()
+      await releaseUpdates('notifications')
+    }
+  }
+
+  test('deleting the comment a deletion re-quotes, meanwhile, leaves the neutral note', async ({
+    assert,
+  }) => {
+    const { row, waited } = await changeTheRequotedMember((c1) =>
+      collaboration().deleteComment('orders', orderId, c1, reader)
+    )
+    assert.isTrue(waited)
+    assert.equal(row.title, `تعليقان جديدان على الطلبات ${record}`)
+    assert.equal(row.body, 'سارة القارئة: حُذف هذا التعليق.')
+    await channels().deliver()
+    assert.deepEqual(mails, [`viewer@example.test|${row.title}|${row.body}`])
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+    assert.notInclude([...mails, ...texts].join(' '), '4242')
+  })
+
+  test('editing the comment a deletion re-quotes, meanwhile, leaves the edited note', async ({
+    assert,
+  }) => {
+    const { row, waited } = await changeTheRequotedMember((c1) =>
+      collaboration().editComment('orders', orderId, c1, reader, 'C1 بعد التعديل')
+    )
+    assert.isTrue(waited)
+    assert.equal(row.body, 'سارة القارئة: عُدّل هذا التعليق؛ افتح السجل لقراءته.')
+    await channels().deliver()
+    assert.deepEqual(texts, [`+966500000004|${row.title}|${row.body}`])
+    assert.notInclude([...mails, ...texts].join(' '), '4242')
   })
 
   test('deletions and comments for two followers run together without a deadlock', async ({

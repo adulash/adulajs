@@ -605,15 +605,7 @@ export class RecordCollaboration {
     const kept = new Set<number>()
     const templates = new MessageTemplates(trx)
     for (const [notificationId, { userId, count }] of grouped) {
-      const latest = await trx('comments as c')
-        .join('notification_digest_comments as g', (join) =>
-          join.on('g.comment_id', 'c.id').andOnVal('g.notification_id', notificationId)
-        )
-        .leftJoin('users as u', 'u.id', 'c.author_id')
-        .where({ 'c.resource': name, 'c.record_id': id })
-        .whereNull('c.deleted_at')
-        .orderBy('c.id', 'desc')
-        .first('c.id', 'c.body', 'c.edited_at', 'c.author_id', 'u.full_name')
+      const latest = await this.latestMember(trx, name, id, notificationId)
       if (!latest) continue
       // Checked on this transaction's own connection, as editComment() does.
       if (!(await this.canView(name, id, userId, trx))) continue
@@ -636,6 +628,42 @@ export class RecordCollaboration {
       kept.add(notificationId)
     }
     return kept
+  }
+
+  /**
+   * The latest live comment of a group (#298), share-locked so it stays as read until this
+   * transaction commits. Without the lock, a concurrent deletion or edit of that comment
+   * would not find this notification (it still quotes the comment being deleted) and the
+   * comment's text would be written after it was deleted or edited. The lock makes such a
+   * deletion or edit wait; it then finds the notification quoting its comment and rewrites
+   * it. A member deleted while this one waited for its lock is skipped for the one before it.
+   */
+  private async latestMember(
+    trx: Knex.Transaction,
+    name: string,
+    id: number,
+    notificationId: number
+  ) {
+    const skipped: number[] = []
+    for (;;) {
+      const query = trx('comments as c')
+        .join('notification_digest_comments as g', (join) =>
+          join.on('g.comment_id', 'c.id').andOnVal('g.notification_id', notificationId)
+        )
+        .where({ 'c.resource': name, 'c.record_id': id })
+        .whereNull('c.deleted_at')
+      if (skipped.length) query.whereNotIn('c.id', skipped)
+      const candidate = await query.orderBy('c.id', 'desc').first('c.id')
+      if (!candidate) return null
+      // Read again under the lock: a deletion or an edit committed while it waited shows here.
+      const locked = await trx('comments as c')
+        .leftJoin('users as u', 'u.id', 'c.author_id')
+        .where('c.id', candidate.id)
+        .forShare('c')
+        .first('c.id', 'c.body', 'c.edited_at', 'c.deleted_at', 'c.author_id', 'u.full_name')
+      if (locked && !locked.deleted_at) return locked
+      skipped.push(Number(candidate.id))
+    }
   }
 
   /** Locks the actor's own live comment and returns the notifications quoting it. */
