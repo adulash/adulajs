@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '~/components/ui/dialog'
+import { ScrollArea } from '~/components/ui/scroll-area'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { useMessages } from '~/components/ui/messages'
 
@@ -81,7 +82,15 @@ export function ProposalDialog({
               )}
             </dl>
             {fields.length > 0 && (
-              <div className="max-h-64 overflow-auto rounded-lg border">
+              // A long proposal scrolls down inside a shadcn Scroll Area with the theme's bar
+              // (ADR 055, #332); a wide value still scrolls sideways in the Table's own area.
+              // The viewport's content is a block, so the Table takes the dialog's width.
+              <ScrollArea
+                dir={dir}
+                type="auto"
+                data-slot="proposal-fields"
+                className="rounded-lg border [&>[data-slot=scroll-area-viewport]]:max-h-64 [&>[data-slot=scroll-area-viewport]>div]:block!"
+              >
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -106,7 +115,7 @@ export function ProposalDialog({
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </ScrollArea>
             )}
             {error && (
               <p role="alert" className="text-sm text-destructive">

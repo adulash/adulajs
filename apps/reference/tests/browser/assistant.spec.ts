@@ -202,6 +202,131 @@ test.group('Assistant panel in the browser (ADR 052)', (group) => {
     assert.equal(await notesOf(orderId), 'ملاحظة معتمدة')
   })
 
+  // A long proposal scrolls down inside a shadcn Scroll Area with the theme's bar, a wide value
+  // scrolls sideways in the Table's own area, and a short one shows no bar (ADR 055, #332).
+  test('the proposal dialog scrolls its fields in a Scroll Area in both themes', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const runtime = adula()
+    // Five proposals here and the turns before them stay under the per-minute limit.
+    await runtime.assistantSettings.save(await runtime.actors.load(admin.id), {
+      requestsPerMinute: 60,
+    })
+    const where = { key: 'preference.shell.theme', scope: 'user', scope_id: String(member.id) }
+    type Fields = {
+      height: number
+      overflowDown: number
+      overflowSideways: number
+      empty: number
+      bar: boolean
+      thumb: string | null
+      token: string
+      nativeScrollers: number
+    }
+    // Runs in the page through evaluate(); the server tsconfig has no DOM lib.
+    const measure = `(() => {
+      const area = document.querySelector('[role="dialog"] [data-slot="proposal-fields"]')
+      const viewport = area.querySelector(':scope > [data-slot="scroll-area-viewport"]')
+      const table = area.querySelector('table')
+      const sideways = table.closest('[data-slot="table-container"]')
+        .querySelector(':scope > [data-slot="scroll-area-viewport"]')
+      const thumb = area.querySelector(
+        ':scope > [data-slot="scroll-area-scrollbar"][data-orientation="vertical"] [data-slot="scroll-area-thumb"]'
+      )
+      const probe = document.createElement('span')
+      probe.style.backgroundColor = 'var(--border)'
+      document.body.append(probe)
+      const token = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      const native = (element) => {
+        const style = getComputedStyle(element)
+        return (
+          style.scrollbarWidth !== 'none' &&
+          ((['auto', 'scroll'].includes(style.overflowY) && element.scrollHeight > element.clientHeight) ||
+            (['auto', 'scroll'].includes(style.overflowX) && element.scrollWidth > element.clientWidth))
+        )
+      }
+      const ancestors = []
+      for (let element = table.parentElement; element; element = element.parentElement)
+        ancestors.push(element)
+      return {
+        height: viewport.clientHeight,
+        overflowDown: viewport.scrollHeight - viewport.clientHeight,
+        overflowSideways: sideways.scrollWidth - sideways.clientWidth,
+        empty: Math.abs(viewport.clientHeight - table.offsetHeight),
+        bar: thumb !== null,
+        thumb: thumb ? getComputedStyle(thumb).backgroundColor : null,
+        token,
+        nativeScrollers: ancestors.filter(native).length,
+      }
+    })()`
+
+    try {
+      for (const theme of ['light', 'dark'] as const) {
+        await knex()('settings').where(where).delete()
+        await knex()('settings').insert({ ...where, value: JSON.stringify(theme) })
+        await browserContext.loginAs(member)
+        const page = await visit('/account/profile')
+        await page
+          .locator(theme === 'dark' ? 'html.dark' : 'html:not(.dark)')
+          .waitFor({ state: 'attached' })
+        await page.getByRole('button', { name: 'المساعد الذكي', exact: true }).click()
+        const panel = page.getByRole('dialog', { name: 'المساعد الذكي' })
+        const question = panel.getByLabel('سؤالك')
+        const accept = panel.getByRole('button', { name: 'فهمت وأوافق', exact: true })
+        await Promise.race([question.waitFor(), accept.waitFor()])
+        if (await accept.isVisible()) await accept.click()
+        const review = page.getByRole('dialog', { name: 'مراجعة اقتراح المساعد' })
+
+        const open = async (notes: string) => {
+          const current = await knex()('orders').where('id', orderId).first()
+          replies.push(propose(notes, Number(current.version)), text('اقترحت التعديل.'))
+          await question.fill('عدّل الملاحظة')
+          await panel.getByRole('button', { name: 'إرسال', exact: true }).click()
+          await panel.getByRole('button', { name: 'مراجعة', exact: true }).last().click()
+          await review.waitFor()
+          let state = await page.evaluate<Fields>(measure)
+          // Radix shows a type="auto" bar once it has measured the overflow, a moment later.
+          for (let tries = 0; state.overflowDown > 0 && !state.bar && tries < 50; tries++) {
+            await page.waitForTimeout(100)
+            state = await page.evaluate<Fields>(measure)
+          }
+          return state
+        }
+        const reject = async () => {
+          await review.getByRole('button', { name: 'رفض الاقتراح', exact: true }).click()
+          await review.waitFor({ state: 'hidden' })
+        }
+
+        // Many lines and one long word: taller than 16rem and wider than the dialog.
+        const lines = Array.from({ length: 30 }, (_, index) => `سطر ${index + 1}`)
+        const tall = await open([...lines, 'x'.repeat(400)].join('\n'))
+        const label = `tall proposal, ${theme}`
+        assert.isAbove(tall.overflowDown, 0, `${label}: scrolls down`)
+        assert.isAtMost(tall.height, 256, `${label}: at most 16rem`)
+        assert.isTrue(tall.bar, `${label}: the Scroll Area's bar`)
+        assert.equal(tall.thumb, tall.token, `${label}: the theme's bar`)
+        assert.isAbove(tall.overflowSideways, 0, `${label}: a wide value scrolls sideways`)
+        assert.equal(tall.nativeScrollers, 0, `${label}: no native scroller`)
+        await reject()
+
+        if (theme === 'light') {
+          const short = await open('قصيرة')
+          assert.equal(short.overflowDown, 0, 'short proposal: no overflow')
+          assert.isFalse(short.bar, 'short proposal: no bar')
+          assert.isAtMost(short.empty, 1, 'short proposal: no empty space')
+          assert.equal(short.nativeScrollers, 0, 'short proposal: no native scroller')
+          await reject()
+        }
+      }
+    } finally {
+      await knex()('settings').where(where).delete()
+      await runtime.assistantSettings.save(await runtime.actors.load(admin.id), defaultLimits())
+    }
+  })
+
   test('the administration shows whether a key is set, never the key', async ({
     browserContext,
     visit,
