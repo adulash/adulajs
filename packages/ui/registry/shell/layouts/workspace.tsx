@@ -124,6 +124,57 @@ function markPageScroll(root: HTMLDivElement | null) {
   viewport?.setAttribute('data-page-scroll', '')
 }
 
+type SavedPosition = { top: number; left: number }
+
+/**
+ * Keeps Back's scroll position when Back is pressed right after a visit (#312). Inertia saves
+ * scroll positions 100 ms after a scroll, into whichever history entry is current when the
+ * save runs, and restores Back's position from the entry only after the page has rendered.
+ * The visited page's reset to the top schedules such a save; a Back inside that window has
+ * 0 written over the restored entry before Inertia reads it. The positions the entry held
+ * when Back arrived (the `popstate` state) are applied again right after Inertia's restore;
+ * the scroll that follows saves them back into the entry.
+ */
+function keepBackScrollPositions() {
+  const guard = window as Window & { __adulaBackScroll?: boolean }
+  if (guard.__adulaBackScroll) return
+  guard.__adulaBackScroll = true
+  let pending: {
+    url: string
+    regions?: SavedPosition[]
+    document?: SavedPosition
+  } | null = null
+  window.addEventListener('popstate', (event) => {
+    const state = event.state as {
+      scrollRegions?: SavedPosition[]
+      documentScrollPosition?: SavedPosition
+    } | null
+    pending =
+      state?.scrollRegions || state?.documentScrollPosition
+        ? {
+            url: location.href,
+            regions: state.scrollRegions,
+            document: state.documentScrollPosition,
+          }
+        : null
+  })
+  document.addEventListener('inertia:navigate', () => {
+    const saved = pending
+    pending = null
+    if (!saved || saved.url !== location.href) return
+    // Inertia restores in the next animation frame; this frame callback runs after its own.
+    requestAnimationFrame(() => {
+      if (saved.document) window.scrollTo(saved.document.left, saved.document.top)
+      document.querySelectorAll('[scroll-region]').forEach((region, index) => {
+        const position = saved.regions?.[index]
+        if (position) region.scrollTo(position.left, position.top)
+      })
+    })
+  })
+}
+
+if (typeof window !== 'undefined') keepBackScrollPositions()
+
 export default function Workspace({ children }: { children: ReactNode }) {
   const preferences = useUiPreferences()
   const { t, dir } = useMessages()
