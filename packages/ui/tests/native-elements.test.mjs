@@ -50,13 +50,14 @@ export function scrollbarStyling(code) {
 }
 
 /**
- * A plain `overflow-x-auto` element whose first child is a shadcn `Table`, by line. The Table
- * scrolls sideways inside its own Scroll Area (#177), so the wrapper is a leftover native
- * scroller that would draw the browser's bar if its content ever outgrew it (#313).
+ * A plain `overflow-auto`, `overflow-x-auto` or `overflow-y-auto` element whose first child is a
+ * shadcn `Table`, by line. The Table scrolls sideways inside its own Scroll Area (#177), and a
+ * table that must scroll down goes in a Scroll Area too, so the wrapper is a native scroller that
+ * draws the browser's bar once its content outgrows it (#313, #332).
  */
 export function tableScrollers(code) {
   return [
-    ...code.matchAll(/className="[^"]*\boverflow-x-auto\b[^"]*"[^>]*>\s*<Table(?=[\s>/])/g),
+    ...code.matchAll(/className="[^"]*\boverflow-(?:[xy]-)?auto\b[^"]*"[^>]*>\s*<Table(?=[\s>/])/g),
   ].map((match) => code.slice(0, match.index).split('\n').length)
 }
 
@@ -75,7 +76,7 @@ export function violations(path, code, upstream = new Set()) {
   for (const line of scrollbarStyling(code))
     problems.push(`${path}:${line} styles a native scrollbar; use the shadcn Scroll Area`)
   for (const line of tableScrollers(code))
-    problems.push(`${path}:${line} wraps a Table in overflow-x-auto; the Table scrolls itself`)
+    problems.push(`${path}:${line} wraps a Table in a native scroller; use the Scroll Area`)
   return problems
 }
 
@@ -132,8 +133,15 @@ test('the check refuses a native control or a styled scrollbar added to the shel
   assert.equal(violations(shell, 'className="overflow-y-auto [scrollbar-width:thin]"').length, 1)
   // A Table scrolls inside its own Scroll Area; a native scroller around it is refused (#313).
   assert.deepEqual(violations(shell, '<div className="overflow-x-auto">\n  <Table>'), [
-    `${shell}:1 wraps a Table in overflow-x-auto; the Table scrolls itself`,
+    `${shell}:1 wraps a Table in a native scroller; use the Scroll Area`,
   ])
+  // A vertical or two-way native scroller around a Table is refused as well (#332).
+  assert.equal(
+    violations(shell, '<div className="max-h-64 overflow-auto rounded-lg border">\n<Table>').length,
+    1
+  )
+  assert.equal(violations(shell, '<div className="max-h-64 overflow-y-auto">\n  <Table>').length, 1)
+  assert.deepEqual(violations(shell, '<div className="overflow-auto">\n<TableBody>'), [])
   assert.equal(
     violations(shell, '<div className="overflow-x-auto rounded-xl border bg-card">\n<Table aria-label="x">')
       .length,

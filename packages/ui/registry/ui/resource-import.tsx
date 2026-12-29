@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { FileInput } from "~/components/ui/file-input";
 import { Label } from "~/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
+import { ScrollArea } from "~/components/ui/scroll-area";
 import { Dialog, DialogClose, DialogValue } from "~/components/ui/dialog";
 import { LongDialogContent } from "~/components/ui/long-dialog";
 import {
@@ -50,7 +51,14 @@ export function ImportReport({ batch }: { batch: ImportBatch }) {
       </p>
     );
   return (
-    <div className="max-h-80 overflow-y-auto rounded-lg border">
+    // A long report scrolls down inside a shadcn Scroll Area with the theme's bar (ADR 055,
+    // #332); the viewport's content is a block, so the Table takes the dialog's width.
+    <ScrollArea
+      dir="rtl"
+      type="auto"
+      data-slot="import-report"
+      className="rounded-lg border [&>[data-slot=scroll-area-viewport]]:max-h-80 [&>[data-slot=scroll-area-viewport]>div]:block!"
+    >
       <Table aria-label="تقرير التحقق">
         <TableHeader>
           <TableRow>
@@ -83,7 +91,7 @@ export function ImportReport({ batch }: { batch: ImportBatch }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </ScrollArea>
   );
 }
 

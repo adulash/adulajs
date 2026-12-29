@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* The assistant's proposal dialog and the import dialog's row report no longer scroll their
+  shadcn `Table` in a native `overflow-auto` or `overflow-y-auto` element (#332). A long
+  proposal or report scrolls down inside a shadcn Scroll Area with the theme's bar (ADR 055); a
+  wide value still scrolls sideways in the Table's own area, and a short one shows no bar. The
+  ADR 055 source check now refuses a Table wrapped in `overflow-auto` or `overflow-y-auto` as
+  well as `overflow-x-auto`, and a browser spec proves the proposal dialog in the light and dark
+  themes.
 * Comment notifications are grouped per record (#298, ADR 066). While a follower's
   `comment.created` notification for a record is unread, a new comment updates it instead of
   inserting another: «3 تعليقات جديدة على …» with the latest comment as its body. After it is
