@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+* Comment notifications are grouped per record (#298, ADR 066). While a follower's
+  `comment.created` notification for a record is unread, a new comment updates it instead of
+  inserting another: «3 تعليقات جديدة على …» with the latest comment as its body. After it is
+  read, the next comment starts a new one. The grouped notification has one delivery per
+  channel (e-mail, SMS/WhatsApp) while unread; a pending delivery sends the latest text and one
+  already sent is not repeated. Deleting a comment rewrites the grouped notification's text and
+  never withdraws its deliveries: it quotes the latest live comment that reached the follower,
+  while they can still read the record, or else the neutral note, so deleting the only comment
+  before it was sent sends «حُذف هذا التعليق.» once per channel. A comment written after they
+  lost access or stopped following is never quoted. The channel worker reads the text again
+  right before it sends. A deletion or an edit locks the grouped notifications in the order a
+  comment does, so a concurrent comment is quoted and neither deadlocks. The
+  notification shows the time of its latest comment. Two concurrent comments update one
+  notification. The default template's subject now uses
+  `{{comments}}`; edited templates keep their wording and may add `{{comments}}` or
+  `{{count}}`. Additive migration `1770000000063_notification_digests` adds
+  `notifications.digest_key`, `digest_count` and `digest_at` with a partial unique index, and
+  the table `notification_digest_comments`; existing notifications are not grouped.
 * The role permissions matrix, the delegations table and the sync run history no longer wrap
   their shadcn `Table` in a plain `overflow-x-auto` element (#313). Since #177 the Table
   scrolls sideways inside its own Scroll Area (ADR 055), so the wrappers were leftover native

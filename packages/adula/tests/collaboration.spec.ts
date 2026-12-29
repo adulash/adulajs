@@ -311,13 +311,20 @@ test.group('Record collaboration', (group) => {
       const notified = await db('notifications')
         .groupBy('user_id', 'template_key')
         .orderBy('user_id')
-        .select('user_id', 'template_key', db.raw('count(*)::int as count'))
-      // The outsider (3) follows but cannot read the record; nobody else is left out.
+        .select(
+          'user_id',
+          'template_key',
+          db.raw('count(*)::int as count'),
+          db.raw('sum(digest_count)::int as comments')
+        )
+      // The outsider (3) follows but cannot read the record; nobody else is left out. Each
+      // mention is its own notification; the follower's six comments are one unread
+      // notification that counts them (#298).
       assert.deepEqual(
-        notified.map((row) => [row.user_id, row.template_key, row.count]),
+        notified.map((row) => [row.user_id, row.template_key, row.count, row.comments]),
         [
-          [2, 'comment.mentioned', 6],
-          [4, 'comment.created', 6],
+          [2, 'comment.mentioned', 6, 6],
+          [4, 'comment.created', 1, 6],
         ]
       )
       const [{ count: unlinked }] = await db('notifications')

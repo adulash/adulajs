@@ -378,6 +378,7 @@ export class RecordCollaboration {
             .orderBy('user_id')
             .pluck('user_id')
         : []
+      // One unread notification per follower and record: a new comment updates it (#298).
       for (const userId of followers)
         await insertTemplatedNotification(
           trx,
@@ -386,7 +387,7 @@ export class RecordCollaboration {
           { ...variables, record: await this.recordName(name, id, Number(userId), trx) },
           undefined,
           { resource: name, recordId: id },
-          { commentId }
+          { commentId, digest: `comment.created:${name}:${id}` }
         )
       const names = mentioned.length
         ? await trx('users').whereIn('id', mentioned).select('id', 'full_name')
@@ -452,7 +453,11 @@ export class RecordCollaboration {
     const wanted = requested.filter((userId) => userId !== actor.id)
     await this.db.transaction(async (trx) => {
       // Read before the body changes: notifications written before 2.3.0 match by text.
-      const notifications = await this.ownComment(trx, name, id, commentId, actor)
+      const { notifications } = await this.lockQuoting(
+        trx,
+        await this.ownComment(trx, name, id, commentId, actor),
+        commentId
+      )
       await trx('comments').where('id', commentId).update({ body: text, edited_at: trx.fn.now() })
       // The earlier excerpt is replaced by a neutral note rather than the new text, which
       // would reach recipients who may since have lost access to the record.
@@ -514,21 +519,151 @@ export class RecordCollaboration {
   /**
    * Deleting a comment also withdraws its text from the notifications that quoted it and
    * stops their pending e-mail and channel deliveries. Messages already delivered by e-mail
-   * or another channel cannot be recalled.
+   * or another channel cannot be recalled. A grouped notification (#298) keeps its deliveries
+   * instead: it quotes the latest live comment of its group that the recipient may still
+   * read, or the neutral note, and its e-mail and channel deliveries send that text.
    */
   async deleteComment(name: string, id: number, comment: unknown, actor: Actor) {
     const { resource: offering } = await this.resources.access(name, id, actor)
     assertFeature(offering, 'comments')
     const commentId = this.commentId(comment)
     await this.db.transaction(async (trx) => {
-      const notifications = await this.ownComment(trx, name, id, commentId, actor)
+      const { notifications, grouped } = await this.lockQuoting(
+        trx,
+        await this.ownComment(trx, name, id, commentId, actor),
+        commentId
+      )
       await trx('comments').where('id', commentId).update({ deleted_at: trx.fn.now() })
-      await this.rewriteNotifications(trx, name, id, actor, notifications, DELETED_EXCERPT)
+      const kept = await this.requoteDigests(trx, name, id, grouped)
+      await this.rewriteNotifications(
+        trx,
+        name,
+        id,
+        actor,
+        notifications.filter((row) => !kept.has(row.id)),
+        DELETED_EXCERPT
+      )
+      // Withdrawing a grouped delivery and making it pending again on a later comment raced
+      // with the channel worker; it now sends whatever text the notification holds.
       await withdrawNotificationDelivery(
         trx,
-        notifications.map((row) => row.id)
+        notifications.filter((row) => !grouped.has(row.id)).map((row) => row.id)
       )
     })
+  }
+
+  /**
+   * Locks the grouped notifications (#298) among `notifications` in the order comment()
+   * updates them (user, then id), so a deletion or an edit and a concurrent comment wait for
+   * each other instead of deadlocking. Read after the lock, a grouped notification that a
+   * concurrent comment has since pointed at its own comment no longer quotes this one and is
+   * left out. Returns the notifications still quoting the comment and, by id, the grouped
+   * ones among them with their recipient and count.
+   */
+  private async lockQuoting(
+    trx: Knex.Transaction,
+    notifications: { id: number; key: string; userId: number }[],
+    commentId: number
+  ) {
+    const grouped = new Map<number, { userId: number; count: number }>()
+    if (!notifications.length) return { notifications, grouped }
+    const rows = await trx('notifications')
+      .whereIn(
+        'id',
+        notifications.map((row) => row.id)
+      )
+      .whereNotNull('digest_key')
+      .orderBy('user_id')
+      .orderBy('id')
+      .forUpdate()
+      .select('id', 'user_id', 'comment_id', 'digest_count')
+    const moved = new Set<number>()
+    for (const row of rows)
+      if (Number(row.comment_id) === commentId)
+        grouped.set(Number(row.id), {
+          userId: Number(row.user_id),
+          count: Number(row.digest_count),
+        })
+      else moved.add(Number(row.id))
+    return { notifications: notifications.filter((row) => !moved.has(row.id)), grouped }
+  }
+
+  /**
+   * Points each grouped notification of `grouped` at the latest live comment that joined its
+   * group (notification_digest_comments), while the recipient can still read the record. A
+   * comment written after the recipient lost access or stopped following never joined, so it
+   * is never quoted. Returns the ids it re-pointed; a group with no live member left, or whose
+   * recipient can no longer read the record, is not among them and takes the neutral note.
+   * The caller holds the notifications' locks (lockQuoting).
+   */
+  private async requoteDigests(
+    trx: Knex.Transaction,
+    name: string,
+    id: number,
+    grouped: Map<number, { userId: number; count: number }>
+  ) {
+    const kept = new Set<number>()
+    const templates = new MessageTemplates(trx)
+    for (const [notificationId, { userId, count }] of grouped) {
+      const latest = await this.latestMember(trx, name, id, notificationId)
+      if (!latest) continue
+      // Checked on this transaction's own connection, as editComment() does.
+      if (!(await this.canView(name, id, userId, trx))) continue
+      const message = await templates.render(
+        'comment.created',
+        {
+          author: latest.full_name ? String(latest.full_name) : `مستخدم #${latest.author_id}`,
+          resource: this.label(name),
+          id,
+          // An edited comment is quoted by the neutral note, as editComment() leaves it.
+          excerpt: latest.edited_at ? EDITED_EXCERPT : String(latest.body).slice(0, 200),
+          record: await this.recordName(name, id, userId, trx),
+          count,
+        },
+        trx
+      )
+      await trx('notifications')
+        .where('id', notificationId)
+        .update({ title: message.subject, body: message.body, comment_id: latest.id })
+      kept.add(notificationId)
+    }
+    return kept
+  }
+
+  /**
+   * The latest live comment of a group (#298), share-locked so it stays as read until this
+   * transaction commits. Without the lock, a concurrent deletion or edit of that comment
+   * would not find this notification (it still quotes the comment being deleted) and the
+   * comment's text would be written after it was deleted or edited. The lock makes such a
+   * deletion or edit wait; it then finds the notification quoting its comment and rewrites
+   * it. A member deleted while this one waited for its lock is skipped for the one before it.
+   */
+  private async latestMember(
+    trx: Knex.Transaction,
+    name: string,
+    id: number,
+    notificationId: number
+  ) {
+    const skipped: number[] = []
+    for (;;) {
+      const query = trx('comments as c')
+        .join('notification_digest_comments as g', (join) =>
+          join.on('g.comment_id', 'c.id').andOnVal('g.notification_id', notificationId)
+        )
+        .where({ 'c.resource': name, 'c.record_id': id })
+        .whereNull('c.deleted_at')
+      if (skipped.length) query.whereNotIn('c.id', skipped)
+      const candidate = await query.orderBy('c.id', 'desc').first('c.id')
+      if (!candidate) return null
+      // Read again under the lock: a deletion or an edit committed while it waited shows here.
+      const locked = await trx('comments as c')
+        .leftJoin('users as u', 'u.id', 'c.author_id')
+        .where('c.id', candidate.id)
+        .forShare('c')
+        .first('c.id', 'c.body', 'c.edited_at', 'c.deleted_at', 'c.author_id', 'u.full_name')
+      if (locked && !locked.deleted_at) return locked
+      skipped.push(Number(candidate.id))
+    }
   }
 
   /** Locks the actor's own live comment and returns the notifications quoting it. */
@@ -570,23 +705,33 @@ export class RecordCollaboration {
       excerpt,
     }
     const templates = new MessageTemplates(trx)
+    // A grouped notification (#298) keeps its count of new comments.
+    const stored = await trx('notifications')
+      .whereIn(
+        'id',
+        notifications.map((row) => row.id)
+      )
+      .select('id', 'digest_count')
+    const counts = new Map(stored.map((row) => [Number(row.id), Number(row.digest_count ?? 1)]))
     for (const userId of new Set(notifications.map((row) => row.userId))) {
       const own = notifications.filter((row) => row.userId === userId)
       const record = await this.recordName(name, id, userId, trx)
-      for (const key of new Set(own.map((row) => row.key))) {
+      const groups = new Map<string, { key: string; count: number; ids: number[] }>()
+      for (const row of own) {
+        const count = counts.get(row.id) ?? 1
+        const group = groups.get(`${row.key}:${count}`) ?? { key: row.key, count, ids: [] }
+        group.ids.push(row.id)
+        groups.set(`${row.key}:${count}`, group)
+      }
+      for (const { key, count, ids } of groups.values()) {
         let text = { title: DELETED_COMMENT_TITLE, body: excerpt }
         try {
-          const message = await templates.render(key, { ...variables, record }, trx)
+          const message = await templates.render(key, { ...variables, record, count }, trx)
           text = { title: message.subject, body: message.body }
         } catch {
           // An unknown key keeps the constant neutral text.
         }
-        await trx('notifications')
-          .whereIn(
-            'id',
-            own.filter((row) => row.key === key).map((row) => row.id)
-          )
-          .update(text)
+        await trx('notifications').whereIn('id', ids).update(text)
       }
     }
   }

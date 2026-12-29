@@ -586,12 +586,18 @@ export class NotificationChannels {
         continue
       }
       const attempts = Number(row.attempts) + 1
+      // The text is read again after the renewal: a comment deleted or edited since the batch
+      // was claimed has rewritten it (#298), and the claimed copy may quote that comment.
+      const current = await this.db('notifications')
+        .where('id', row.notification_id)
+        .first('title', 'body')
+      const text = current ?? row
       try {
         await channel.deliver(
           {
             id: Number(row.notification_id),
-            subject: String(row.title),
-            text: String(row.body),
+            subject: String(text.title),
+            text: String(text.body),
             target:
               row.resource && row.record_id !== null
                 ? { resource: String(row.resource), recordId: Number(row.record_id) }
