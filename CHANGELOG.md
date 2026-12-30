@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.8.0 — 2026-12-30
+
 * **Before upgrading an existing system to this version, back up the database.** The version
   has four migrations (`1770000000060` to `1770000000063`); run `node ace migration:run` once
   for all of them. The first merges duplicate tags and cannot be undone except by restoring
