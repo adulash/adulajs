@@ -77,5 +77,20 @@ test.group('My tasks: assigned by me', (group) => {
     await open.getByText('مفتوحة', { exact: true }).waitFor()
     await open.getByRole('button', { name: 'إلغاء المهمة' }).waitFor()
     await page.screenshot({ path: join(await screenshotDir(), 'my-tasks-by-me.png') })
+
+    // Five tabs are wider than a phone: the row scrolls inside the page and shows the current
+    // tab, instead of running off the screen.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('/my-tasks?tab=by_me')
+    await page.getByRole('tab', { name: 'أسندتها' }).waitFor()
+    const inView = () =>
+      page.evaluate<boolean>(
+        `(() => { const tab = document.querySelector('[role=tab][aria-selected=true]').getBoundingClientRect(); return tab.left >= -1 && tab.right <= innerWidth + 1 })()`
+      )
+    for (const started = Date.now(); !(await inView()) && Date.now() - started < 5_000;)
+      await page.waitForTimeout(50)
+    assert.isTrue(await inView(), 'the current tab is on screen')
+    assert.isAtMost(await page.evaluate<number>('document.documentElement.scrollWidth'), 375)
+    await page.screenshot({ path: join(await screenshotDir(), 'my-tasks-by-me-phone.png') })
   })
 })

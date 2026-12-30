@@ -47,6 +47,12 @@
     ". UserSummary": "optional signIn of a summary the framework returns (ADR 058)"
   },
   "2.8.0": {
+    ". Field": "optional display: 'plain' on integer fields (#112, PR #308); integer and money are listed apart, both otherwise unchanged",
+    "./types Field": "same as . Field",
+    ". ResourceField": "follows . Field (#112, PR #308)",
+    ". MentionCandidate": "optional detail of a candidate the framework returns (#124, PR #302)",
+    ". RecordCollaborationState": "optional commentsCursor (#123, PR #299) and followLevel (#126, PR #297) of a state the framework returns",
+    ". RelatedSection": "new lookups property of a related section the framework returns (#286, PR #325)",
     ". Resource": "optional scope.or and scope.fallback of an inherited scope (#132, PR #315); scope.from is unchanged",
     "./types Resource": "same as . Resource",
     ". ResourceDescription": "optional canShareViews of a description the framework returns (#147, PR #316)",

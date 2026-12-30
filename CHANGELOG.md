@@ -2,13 +2,25 @@
 
 ## Unreleased
 
+* **Before upgrading an existing system to this version, back up the database.** The version
+  has four migrations (`1770000000060` to `1770000000063`); run `node ace migration:run` once
+  for all of them. The first merges duplicate tags and cannot be undone except by restoring
+  the backup; see the tags entry (#121) below.
+
+* Fixes from the release review. «مهامي» keeps its five tabs on a phone screen: the row
+  scrolls sideways and shows the current tab instead of running past the edge (#129). In the
+  save-view dialog a long unit path wraps inside the dialog instead of pushing the picker and
+  the badge's remove button out of it, and the role and unit search matches any alef, ta
+  marbuta or ya form, as the form pickers do: «ادارة» finds «إدارة» (#147). Systems created
+  earlier copy `inertia/pages/work/my_tasks.tsx` and update `data-table` through `adula:ui`.
+
 * The assistant's proposal dialog and the import dialog's row report no longer scroll their
   shadcn `Table` in a native `overflow-auto` or `overflow-y-auto` element (#332). A long
   proposal or report scrolls down inside a shadcn Scroll Area with the theme's bar (ADR 055); a
   wide value still scrolls sideways in the Table's own area, and a short one shows no bar. The
   ADR 055 source check now refuses a Table wrapped in `overflow-auto` or `overflow-y-auto` as
   well as `overflow-x-auto`, and a browser spec proves the proposal dialog in the light and dark
-  themes.
+  themes. Systems created earlier update `shell` and `resource-import` through `adula:ui`.
 * Comment notifications are grouped per record (#298, ADR 066). While a follower's
   `comment.created` notification for a record is unread, a new comment updates it instead of
   inserting another: «3 تعليقات جديدة على …» with the latest comment as its body. After it is
@@ -26,14 +38,17 @@
   `{{comments}}`; edited templates keep their wording and may add `{{comments}}` or
   `{{count}}`. Additive migration `1770000000063_notification_digests` adds
   `notifications.digest_key`, `digest_count` and `digest_at` with a partial unique index, and
-  the table `notification_digest_comments`; existing notifications are not grouped.
+  the table `notification_digest_comments` (run `node ace migration:run`); existing
+  notifications are not grouped.
 * The role permissions matrix, the delegations table and the sync run history no longer wrap
   their shadcn `Table` in a plain `overflow-x-auto` element (#313). Since #177 the Table
   scrolls sideways inside its own Scroll Area (ADR 055), so the wrappers were leftover native
   scrollers that new systems copied. The delegations table keeps its rounded card frame, now
   clipping with `overflow-hidden`. The ADR 055 source check refuses a Table wrapped in
   `overflow-x-auto` again, and a browser spec proves the three wide tables still scroll with
-  the themed bar in the light and dark themes.
+  the themed bar in the light and dark themes. Systems created earlier may copy
+  `inertia/pages/admin/roles/show.tsx`, `inertia/components/delegations.tsx` and
+  `inertia/components/sync-jobs.tsx`.
 * Fixed: a record page opened by its own address no longer shrinks when its deferred
   sections (line items, related records, activity) replace their placeholders (#307). The
   registry's `resource-show` placeholder had a fixed height of three or four rows, taller
@@ -103,20 +118,26 @@
   Publishing a view now takes a `share` action of its own, which the role matrix offers on
   resources with saved views; `describe()` returns `canShareViews`. Migration
   `1770000000062_saved_view_audiences` adds the audience columns and mirrors each `update`
-  allow and denial as a `share` rule, so nobody gains or loses the right on upgrade. A
-  deleted role or unit narrows an audience and never widens it.
+  allow and denial as a `share` rule, so nobody gains or loses the right on upgrade; run
+  `node ace migration:run`. A role created after the upgrade shares only once an
+  administrator grants it `share`. A deleted role or unit narrows an audience and never
+  widens it.
 
 * «حفظ العرض الحالي» in the list opens a Dialog (#147, ADR 065) with the view's name and,
   only when `describe()` returns `canShareViews`, «مشترك» with searchable role and unit
   pickers loaded from `GET /resources/:resource/views/audience`. Leaving both empty shares
-  the view with every reader of the resource. Consumers update `data-table` through
-  `node ace adula:ui` (it now also needs `dialog`, `long-dialog` and `label`).
+  the view with every reader of the resource. Systems created earlier update `data-table`
+  through `node ace adula:ui` (it now also needs `dialog`, `long-dialog` and `label`), and
+  copy `app/controllers/saved_views_controller.ts`, `app/validators/saved_view.ts` and the
+  audience route in `start/routes.ts` from a new system; without them the dialog cannot load
+  the roles and units.
 
 * The role page warns about a role that may create or edit a scope-inheriting resource
   without «عرض» on its parent (#149): one entry per gap names the resource and the parent,
   it appears as soon as a saved or removed rule leaves such a gap, and it goes once the
   parent is granted. `GET /admin/roles/:id` returns `warnings`, and so does
-  each rule write as JSON.
+  each rule write as JSON. Systems created earlier copy
+  `app/controllers/admin/roles_controller.ts` and `inertia/pages/admin/roles/show.tsx`.
 
 * The reference application takes a saved view's audience over HTTP (#147, ADR 065):
   `POST /resources/:resource/views` accepts an optional `audience` of role and unit ids
@@ -135,7 +156,9 @@
   without an e-mail exists (#218, ADR 058 §6): signup is open, at least one provider is
   configured and not switched off, and such a person is stored. That person's first sign-in
   through the provider would create a second user; the warning says to store their e-mail,
-  then invite them. The page receives the condition as the `ssoPersonWarning` prop.
+  then invite them. The page receives the condition as the `ssoPersonWarning` prop. Systems
+  created earlier copy `app/controllers/admin/users_controller.ts` and
+  `inertia/pages/admin/users/index.tsx`.
 
 * Tests and records for the shared organization structure and persons without sign-in
   (#218): a workflow step whose only role holder cannot sign in behaves as with no holder,
@@ -172,7 +195,7 @@
   `scroll-region` (and `[data-page-scroll]`), so its thin bar uses the theme's colours, stays
   at the inline end and Inertia still restores the position on Back. shadcn `Table` wraps its
   container in a horizontal Scroll Area by default; `scrollArea={false}` keeps the plain
-  `overflow-x-auto` container, which `data-table` uses. ADR 055's exceptions are updated.
+  `overflow-x-auto` container. ADR 055's exceptions are updated.
   Systems created earlier update `table` and `data-table` through `adula:ui` (`table` now
   depends on `scroll-area` and `messages`) and copy `inertia/layouts/workspace.tsx` from a
   new system.
@@ -235,8 +258,8 @@
   never followed). `POST …/comments` accepts `follow` and `PUT …/follow` accepts `level`;
   the panel offers «كل النشاط» / «الإشارات فقط» beside «إلغاء المتابعة» and a «تابع السجل»
   box in the comment form, unchecked after an unfollow and shown only while the user does
-  not follow the record (a follower's comment keeps their level). Grouping notifications into a digest
-  is left to a follow-up. Systems created earlier copy
+  not follow the record (a follower's comment keeps their level). Comment
+  notifications are also grouped per record (#298). Systems created earlier copy
   `app/controllers/record_collaboration_controller.ts` and update `record-collaboration`
   through `adula:ui` (#126).
 
@@ -277,6 +300,10 @@
   match either spelling. Migration `1770000000060_tag_keys` adds `tags.key` and merges
   existing tags that differ only by harakat, tatweel, letter case or alef form into the
   oldest one, keeping every record they were on; run `node ace migration:run` (#121).
+  **The merge cannot be undone:** the other spellings are deleted, and the migration refuses
+  a rollback, so back up the database first and return to an earlier version only by restoring
+  that backup. Code of your own that inserts into `tags` directly must now set `key`, which is
+  required and unique in place of `name`; `RecordCollaboration.setTags` does it for you.
 
 * «مهامي» has a «أسندتها» tab (`/my-tasks?tab=by_me`) listing the manual tasks the user
   assigned to others, open and closed, with the assignee, the status, the closing date and
