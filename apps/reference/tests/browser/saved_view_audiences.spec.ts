@@ -146,6 +146,57 @@ test.group('Saved view audiences in the list', (group) => {
     assert.equal(await outside.getByRole('button', { name: /عرض الدور/ }).count(), 0)
   })
 
+  test('a long unit path stays inside the dialog and is found by any alef form', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const name = 'إدارة المشتريات والعقود والمستودعات المركزية في المنطقة الشرقية الكبرى'
+    const parent = await knex()('org_units').where('id', sharer.orgUnitId).first()
+    const [unit] = await knex()('org_units')
+      .insert({
+        name,
+        type: parent.type,
+        parent_id: parent.id,
+        path: `${parent.path}.long_unit_path`,
+      })
+      .returning('id')
+    try {
+      await browserContext.loginAs(sharer.user)
+      const page = await visit(list)
+      for (const width of [375, 1440]) {
+        await page.setViewportSize({ width, height: 812 })
+        await page.goto(list)
+        const dialog = await openDialog(page)
+        await dialog.getByRole('checkbox', { name: 'مشترك', exact: true }).click()
+        const units = dialog.getByRole('button', { name: 'الوحدات', exact: true })
+        await dialog.getByText('اختر الوحدات', { exact: true }).waitFor()
+        await units.click()
+        // Written without the hamza, as people type it (#114).
+        await page.getByRole('combobox', { name: 'ابحث في الوحدات' }).fill('ادارة المشتريات')
+        await page.getByRole('option', { name }).click()
+        await page.keyboard.press('Escape')
+        await page.getByRole('listbox').waitFor({ state: 'detached' })
+        const remove = dialog.getByRole('button', { name: /^إزالة .*إدارة المشتريات/ })
+        await remove.waitFor()
+        const frame = (await dialog.boundingBox())!
+        for (const [part, control] of [
+          ['remove button', remove],
+          ['picker', units],
+        ] as const) {
+          const box = (await control.boundingBox())!
+          assert.isAtLeast(box.x, frame.x, `${part} at ${width}`)
+          assert.isAtMost(box.x + box.width, frame.x + frame.width, `${part} at ${width}`)
+        }
+        await page.screenshot({
+          path: join(await screenshotDir(), `saved-view-long-unit-${width}.png`),
+        })
+      }
+    } finally {
+      await knex()('org_units').where('id', unit.id).del()
+    }
+  })
+
   test('re-saving a shared view under its name keeps its audience', async ({
     browserContext,
     visit,

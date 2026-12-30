@@ -100,7 +100,7 @@ import {
   type LookupOptions,
   type Option,
 } from '~/components/ui/resource-value'
-import { relationText } from '~/components/ui/field_values'
+import { foldedFilter, relationText } from '~/components/ui/field_values'
 import { UserAvatar } from '~/components/ui/user-avatar'
 import {
   FilterControl,
@@ -1552,7 +1552,7 @@ function AudiencePicker({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-          <Command>
+          <Command filter={foldedFilter}>
             <CommandInput placeholder={search} aria-label={search} />
             <CommandList className="max-h-56">
               <CommandEmpty>{t('لا توجد خيارات مطابقة')}</CommandEmpty>
@@ -1572,7 +1572,8 @@ function AudiencePicker({
                         aria-hidden
                         className="pointer-events-none"
                       />
-                      <bdi dir="auto" className="truncate">
+                      {/* A long unit path wraps: its last part, the unit itself, stays readable. */}
+                      <bdi dir="auto" className="min-w-0 wrap-anywhere">
                         {option.label}
                       </bdi>
                     </CommandItem>
@@ -1588,8 +1589,15 @@ function AudiencePicker({
           {values.map((value) => {
             const text = labelOf.get(value) ?? `#${value}`
             return (
-              <Badge key={value} variant="secondary" className="gap-1 pe-1 font-normal">
-                <bdi dir="auto">{text}</bdi>
+              // A unit's path can be longer than the dialog: the badge wraps instead of widening it.
+              <Badge
+                key={value}
+                variant="secondary"
+                className="max-w-full shrink gap-1 pe-1 font-normal whitespace-normal"
+              >
+                <bdi dir="auto" className="min-w-0 wrap-anywhere">
+                  {text}
+                </bdi>
                 <Button
                   type="button"
                   variant="ghost"

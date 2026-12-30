@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import axios from 'axios'
@@ -147,6 +147,13 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
       setBusy(null)
     }
   }
+  // On a phone the tabs scroll sideways; the current one is brought into view (as PageTabs does).
+  const tabList = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tabList.current
+      ?.querySelector<HTMLElement>('[data-state="active"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
   return (
     <>
       <Head title="مهامي" />
@@ -162,8 +169,12 @@ export default function MyTasks({ assignments, tab, decisions, focus }: Props) {
                 : 'لا مهام مفتوحة'}
           </p>
         </div>
-        <Tabs value={tab} onValueChange={(value) => router.get('/my-tasks', { tab: value })}>
-          <TabsList>
+        <Tabs
+          value={tab}
+          onValueChange={(value) => router.get('/my-tasks', { tab: value })}
+          className="max-w-full min-w-0"
+        >
+          <TabsList ref={tabList} aria-label="أقسام مهامي" wrap>
             <TabsTrigger value="all">
               الكل{assignments.open ? ` (${assignments.open})` : ''}
             </TabsTrigger>
