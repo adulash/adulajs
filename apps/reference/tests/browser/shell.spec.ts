@@ -75,6 +75,34 @@ async function systemLayout(layout: 'sidebar' | 'top' | null, layoutUserChoice =
   })
 }
 
+/** Inertia requests in flight and started, from the page's first script on (see scrollPage). */
+const trackInertia = `(() => {
+  window.__inertiaInFlight = 0
+  window.__inertiaStarted = 0
+  document.addEventListener('inertia:start', () => { window.__inertiaInFlight++; window.__inertiaStarted++ })
+  document.addEventListener('inertia:finish', () => { window.__inertiaInFlight-- })
+})()`
+
+/**
+ * Scrolls the page's scroll region to `top` (its end by default) and returns where it is.
+ * Prop reloads land after the page: the header's deferred task count and the bell's catch-up.
+ * Inertia notes the region's position as one lands and puts it back on the next frame, so a
+ * scroll made in between is undone (a slow runner scrolled at that moment and read 0). This
+ * scrolls while none is in flight and accepts the position once it holds two frames with no
+ * reload started, as collaboration.spec.ts does. Needs `trackInertia` as an init script.
+ */
+async function scrollPage(page: Page, top?: number) {
+  const attempt = `new Promise((resolve) => { const started = window.__inertiaStarted; const region = document.querySelector('[data-page-scroll]'); region.scrollTop = ${top ?? 'region.scrollHeight'}; requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.__inertiaInFlight === 0 && window.__inertiaStarted === started ? region.scrollTop : -1))) })`
+  for (const started = Date.now(); Date.now() - started < 20_000;) {
+    if (await page.evaluate<boolean>('window.__inertiaInFlight === 0')) {
+      const reached = await page.evaluate<number>(attempt)
+      if (reached !== -1) return reached
+    }
+    await page.waitForTimeout(50)
+  }
+  throw new Error('Inertia requests kept starting for 20 seconds; the page never settled')
+}
+
 /** The workspace shell (ADR 049): sidebar modes, the top layout, the theme, «مهامي» and admin. */
 test.group('Workspace shell in the browser', (group) => {
   let admin: UiActor
@@ -236,6 +264,7 @@ test.group('Workspace shell in the browser', (group) => {
     })
     try {
       await browserContext.loginAs(admin.user)
+      await browserContext.addInitScript(trackInertia)
       const page = await visit('/admin/settings')
       await page.setViewportSize({ width: 1024, height: 500 })
       const region = '[data-page-scroll]'
@@ -339,7 +368,7 @@ test.group('Workspace shell in the browser', (group) => {
         }
         assert.equal(await scrollTop(), expected)
       }
-      await page.evaluate(`document.querySelector('${region}').scrollTop = 240`)
+      await scrollPage(page, 240)
       // Inertia saves scroll regions in the history entry on their scroll events, after a
       // debounce and through its own queue: Back restores what the entry holds.
       for (const started = Date.now(); Date.now() - started < 5_000;) {
@@ -376,6 +405,7 @@ test.group('Workspace shell in the browser', (group) => {
     assert,
   }) => {
     await browserContext.loginAs(admin.user)
+    await browserContext.addInitScript(trackInertia)
     const page = await visit('/admin/settings')
     await page.setViewportSize({ width: 1366, height: 768 })
     const region = '[data-page-scroll]'
@@ -416,7 +446,7 @@ test.group('Workspace shell in the browser', (group) => {
               ),
             `${label}: the settings page scrolls at least 240 px`
           )
-          await page.evaluate(`document.querySelector('${region}').scrollTop = 240`)
+          await scrollPage(page, 240)
           // The position is in the history entry before the visit, as after a person's scroll.
           await until(
             () => page.evaluate<boolean>('window.history.state?.scrollRegions?.[0]?.top === 240'),
@@ -1034,6 +1064,7 @@ test.group('Workspace shell in the browser', (group) => {
         )
     })
     await browserContext.loginAs(admin.user)
+    await browserContext.addInitScript(trackInertia)
     const page = await visit('/admin/users')
     await page.setViewportSize({ width: 1440, height: 900 })
     const sections = page.getByRole('navigation', { name: 'التنقل الإداري' })
@@ -1203,13 +1234,7 @@ test.group('Workspace shell in the browser', (group) => {
     const tabsRow = page.locator('[data-admin-tabs-row]')
     const region = '[data-page-scroll]'
     const before = (await tabsRow.boundingBox())!
-    await page.evaluate(
-      `(() => { const element = document.querySelector('${region}'); element.scrollTop = element.scrollHeight })()`
-    )
-    assert.isAbove(
-      await page.evaluate<number>(`document.querySelector('${region}').scrollTop`),
-      100
-    )
+    assert.isAbove(await scrollPage(page), 100)
     await page.waitForTimeout(150)
     const headerBox = (await header.boundingBox())!
     assert.isAtMost(Math.abs(headerBox.y), 0.5)
