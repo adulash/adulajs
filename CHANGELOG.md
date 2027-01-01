@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* The shell's browser tests no longer fail on a slow runner because their scroll was undone.
+  The page's deferred task count lands just after the page; Inertia notes the scroll position
+  as it lands and puts it back on the next frame, so a scroll made in between returned to 0.
+  The tests now scroll while no Inertia request is in flight, as `collaboration.spec.ts`
+  already did. No package changes.
+
 ## 2.8.0 — 2026-12-30
 
 * **Before upgrading an existing system to this version, back up the database.** The version
