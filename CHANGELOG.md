@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* A write's success message no longer disappears when the notification bell's live connection
+  reaches the server between the write and its page (#337). The message was lost and the data
+  saved, so a save could look as if it had failed. The starter's session middleware now keeps
+  waiting messages through `/__transmit/events`, `subscribe` and `unsubscribe`, as it does for
+  background JSON reads. Systems created earlier copy `app/middleware/session_middleware.ts`.
+
 * The shell's browser tests no longer fail on a slow runner because their scroll was undone.
   The page's deferred task count lands just after the page; Inertia notes the scroll position
   as it lands and puts it back on the next frame, so a scroll made in between returned to 0.
