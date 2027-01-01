@@ -72,6 +72,8 @@ type RequestOptions = {
   accept?: string
   headers?: Record<string, string>
   url?: string
+  /** The pattern of the route the request matched. */
+  route?: string
 }
 
 /** A request context as AdonisJS builds one: `GET` JSON (a background read) unless told. */
@@ -88,7 +90,14 @@ function context(options: RequestOptions = {}) {
   const response = new ResponseFactory()
     .merge({ req, res, encryption: encryption(), router })
     .create()
-  return new HttpContextFactory().merge({ request, response }).create()
+  const ctx = new HttpContextFactory().merge({ request, response }).create()
+  if (options.route) {
+    // The application's own route, so a pattern the router stores differently fails here.
+    const route = router.match(options.route, req.method, false)?.route
+    if (!route) throw new Error(`No ${req.method} route ${options.route}`)
+    ctx.route = route
+  }
+  return ctx
 }
 
 /** One request through the middleware. */
@@ -185,6 +194,38 @@ test.group('Session middleware keeps flash messages for their page', () => {
     await send(store, () => {}, { sessionId: id, method: 'POST' })
     assert.isUndefined(flashOf(store, id), 'the POST took the messages and was written')
   })
+
+  // The bell's live connection: the stream accepts text/event-stream, the other two are POSTs.
+  const live = [
+    { method: 'GET', route: '/__transmit/events', accept: 'text/event-stream' },
+    { method: 'POST', route: '/__transmit/subscribe', accept: '*/*' },
+    { method: 'POST', route: '/__transmit/unsubscribe', accept: '*/*' },
+  ]
+  for (const request of live) {
+    test(`${request.method} ${request.route} leaves the messages for the page`, async ({
+      assert,
+    }) => {
+      const store = new Store()
+      const id = await withMessage(store)
+      const writes = store.writes
+      await send(store, () => {}, { ...request, sessionId: id })
+      assert.equal(store.writes, writes, 'not written back')
+      assert.deepEqual(flashOf(store, id), { success: 'تم الحفظ' })
+    })
+
+    test(`${request.method} ${request.route} is written when it changed the session`, async ({
+      assert,
+    }) => {
+      const store = new Store()
+      const id = await withMessage(store)
+      await send(store, ({ session }) => session.put('csrf-secret', 'x'), {
+        ...request,
+        sessionId: id,
+      })
+      assert.equal(store.sessions.get(id)?.['csrf-secret'], 'x')
+      assert.deepEqual(flashOf(store, id), { success: 'تم الحفظ' })
+    })
+  }
 
   test('with sessions turned off it passes the request on', async ({ assert }) => {
     const store = new Store()

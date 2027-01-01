@@ -34,16 +34,20 @@ import { endSuccessor, recordRotation, rotationOf, signedOutIn } from '#services
  * كمقروءة». Such a read cannot show a message, so when taking the messages was its only change
  * to the session, the session is not written back and the messages stay for the next page; when
  * it changed something else, the session is written as usual, with the messages kept
- * (reflashed) unless the read regenerated or emptied the session.
+ * (reflashed) unless the read regenerated or emptied the session. The live connection's own
+ * requests (the bell's stream, subscribe and unsubscribe) cannot show a message either and are
+ * sent at any moment, so they keep the messages the same way, although two of them are POSTs.
  *
  * What it never does, by construction (the session is written whenever anything but the taken
  * messages differs):
  * - skip the write of a request that regenerated the session (sign-in, sign-out, rotation),
  *   changed a value (impersonation, a CSRF secret, the intended URL) or flashed a message;
- * - treat a write as a read: only GET and HEAD qualify, by the method the server routed. Accept
- *   and X-Inertia are the client's to set, but a request that misstates them can at most leave
- *   its own pending messages for the next page; it cannot lose a change it made.
- * It does skip, for those reads only, the store's expiry refresh and the cookie's: the next
+ * - treat a write as a read: only GET and HEAD qualify, by the method the server routed, and
+ *   the live connection's routes, by the route it matched; a rotation still treats those two
+ *   POSTs as writes. Accept and X-Inertia are the client's to set, but a request that misstates
+ *   them can at most leave its own pending messages for the next page; it cannot lose a change
+ *   it made.
+ * It does skip, for those requests only, the store's expiry refresh and the cookie's: the next
  * page request refreshes both, and a session with messages waiting gets one at once.
  */
 @inject()
@@ -59,7 +63,7 @@ export default class FlashKeepingSessionMiddleware {
       const presented = session.fresh ? undefined : session.sessionId
       const rotated = presented ? await rotationOf(presented) : null
       if (rotated?.recent) throw new ReplacedSessionException()
-      const background = isBackgroundRead(ctx) && !session.flashMessages.isEmpty
+      const background = keepsMessages(ctx) && !session.flashMessages.isEmpty
       const before = background ? JSON.stringify(session.all()) : ''
       const response = await next()
       if (presented && session.hasRegeneratedSession) {
@@ -109,6 +113,18 @@ async function rotatedSince(sessionId: string, seen: string | undefined) {
 function isRead({ request }: HttpContext) {
   const method = request.method()
   return method === 'GET' || method === 'HEAD'
+}
+
+/** The routes transmit.registerRoutes() adds (start/routes.ts), as the router stores them. */
+const LIVE_CONNECTION = new Set([
+  '/__transmit/events',
+  '/__transmit/subscribe',
+  '/__transmit/unsubscribe',
+])
+
+/** A request that cannot show a flash message: a background read or the live connection's. */
+function keepsMessages(ctx: HttpContext) {
+  return isBackgroundRead(ctx) || LIVE_CONNECTION.has(ctx.route?.pattern ?? '')
 }
 
 /** A read for data, not a page: JSON accepted, not an Inertia page visit or partial reload. */
